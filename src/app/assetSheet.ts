@@ -2,7 +2,7 @@ import { listStarterFighters } from '../fighters/registry';
 import type { FighterDef } from '../fighters/types';
 import { MatchEngine, type FighterBody } from '../physics/engine';
 import { PALETTE } from '../render25d/arenas';
-import { drawContactShadow, drawFighter } from '../render25d/spriteStack';
+import { drawContactShadow, drawFighter, drawWeapon } from '../render25d/spriteStack';
 import { drawBeveledTile, drawPowerTile } from '../render25d/territoryTiles';
 
 /**
@@ -286,22 +286,34 @@ export function renderAssetSheet(canvas: HTMLCanvasElement, timeMs: number): voi
   ctx.stroke();
   label(ctx, '5s ASYMMETRIC DOUBLING', cX + cW / 2, stripY + 28, `800 15px ${MONO}`, PALETTE.gold, 'center');
 
-  const tiers = ['2x', '4x', '8x', '16x', '32x', '64x', '128x'];
-  const times = ['0:05', '0:10', '0:15', '0:20', '0:25', '0:30', '0:35'];
-  const colsT = 4;
+  // Physical doubling: 1x -> 4x -> 16x real sword instances drawn by the renderer.
+  const tiers = [1, 4, 16];
+  const times = ['0:00 · 1x', '0:10 · 4x', '0:20 · 16x'];
+  const cellT = 138;
   for (let i = 0; i < tiers.length; i++) {
-    const col = i % colsT;
-    const row = Math.floor(i / colsT);
-    const bx = cX + 26 + col * 124;
-    const by = stripY + 54 + row * 80;
-    rr(ctx, bx, by, 112, 66, 12);
-    ctx.fillStyle = i >= 5 ? 'rgba(255, 90, 78, 0.25)' : 'rgba(255, 207, 63, 0.14)';
+    const bx = cX + 14 + i * (cellT + 8);
+    const by = stripY + 54;
+    rr(ctx, bx, by, cellT, 172, 12);
+    ctx.fillStyle = 'rgba(255, 207, 63, 0.14)';
     ctx.fill();
     ctx.lineWidth = 2.2;
-    ctx.strokeStyle = i >= 5 ? '#ff5a4e' : PALETTE.gold;
+    ctx.strokeStyle = PALETTE.gold;
     ctx.stroke();
-    label(ctx, tiers[i], bx + 56, by + 35, `400 28px ${DISPLAY}`, i >= 5 ? '#ffd0c7' : '#ffcf3f', 'center', PALETTE.ink, 5);
-    label(ctx, times[i], bx + 56, by + 56, `700 11px ${MONO}`, '#cbd5e1', 'center');
+    ctx.save();
+    rr(ctx, bx, by, cellT, 172, 12);
+    ctx.clip();
+    const demo = makeShowcaseBody(defs.find((d) => d.id === 'sword') ?? defs[0]);
+    demo.x = 0;
+    demo.y = 0;
+    demo.weaponCount = tiers[i];
+    demo.weaponAngle = -Math.PI / 2;
+    demo.sizeMult = 1.0;
+    ctx.translate(bx + cellT / 2, by + 86);
+    const fit = tiers[i] === 1 ? 1.25 : tiers[i] === 4 ? 0.92 : 0.52;
+    ctx.scale(fit, fit);
+    drawWeapon(ctx, demo, time);
+    ctx.restore();
+    label(ctx, times[i], bx + cellT / 2, by + 160, `800 11px ${MONO}`, '#cbd5e1', 'center');
   }
 
   label(ctx, 'V3 QUALITY GATE · 12 UNMISTAKABLE 2.5D ASSETS + TERRITORY TILES · LOCKED 60 FPS', W / 2, H - 6, `700 12px ${MONO}`, 'rgba(255,255,255,0.45)', 'center');

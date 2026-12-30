@@ -101,6 +101,25 @@ export class WorldRenderer {
     // 6. Directional telegraph lines & fighter bodies, sorted by y depth.
     const bodies = engine.bodies.filter((b) => b.alive).sort((p, q) => p.y - q.y);
     for (const b of bodies) this.drawTelegraph(ctx, b, time);
+    // Tier-up radial ring on each fighter (replaces the giant POWER DOUBLED banner).
+    for (const b of bodies) {
+      if (b.tierPulse <= 0) continue;
+      const u = 1 - b.tierPulse / 0.5;
+      const r = b.radius * b.sizeMult * (1.1 + u * 1.9);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - u) * 0.9;
+      ctx.strokeStyle = '#ffcf3f';
+      ctx.lineWidth = 10 * (1 - u * 0.6);
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     for (const b of bodies) drawFighter(ctx, b, time);
 
     // 7. Projectiles (arrows, homing boomerangs).
@@ -108,6 +127,9 @@ export class WorldRenderer {
 
     // 8. Laser beams (additive).
     for (const beam of engine.beams) drawBeam(ctx, beam);
+
+    // 8b. 60 FPS weapon motion FX: slash smears, muzzle flashes, beam sparks, shield arcs.
+    this.drawWeaponFx(ctx, engine, time);
 
     // 9. World-space juice (rings, shards, sparks, floating numbers).
     this.juice.drawWorld(ctx);
@@ -118,6 +140,128 @@ export class WorldRenderer {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.juice.drawScreen(ctx, W, H);
+    ctx.restore();
+  }
+
+  /** Motion FX drawn on top of weapons. All fade in 60 FPS frames, no text, no banners. */
+  private drawWeaponFx(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const b of engine.bodies) {
+      if (!b.alive) continue;
+      const beh = b.kit.behavior;
+      const w = b.kit.weapon;
+      const s = b.sizeMult;
+      const grow = b.kit.bladeGrow || 1;
+      const tipR = (w.orbit + w.reach * grow) * s;
+      const n = Math.max(1, Math.min(16, b.weaponCount || 1));
+      const spin = w.spin * b.spinMult;
+
+      if (beh === 'melee' || beh === 'scythe') {
+        // 60 FPS slash smear: a fading arc behind every swinging blade.
+        const span = Math.min(1.5, Math.abs(spin) * 0.085);
+        const dir = spin >= 0 ? -1 : 1;
+        for (let k = 0; k < n; k++) {
+          const a = b.weaponAngle + (k * Math.PI * 2) / n;
+          const g = ctx.createLinearGradient(
+            b.x + Math.cos(a) * tipR * 0.35, b.y + Math.sin(a) * tipR * 0.35,
+            b.x + Math.cos(a + dir * span) * tipR, b.y + Math.sin(a + dir * span) * tipR,
+          );
+          g.addColorStop(0, 'rgba(255,255,255,0)');
+          g.addColorStop(0.55, b.accent);
+          g.addColorStop(1, 'rgba(255,255,255,0.85)');
+          ctx.globalAlpha = 0.42;
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 9 * s;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, tipR, a, a + dir * span, dir < 0);
+          ctx.stroke();
+          ctx.globalAlpha = 0.8;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.4 * s;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, tipR * 0.98, a + dir * span * 0.55, a + dir * span, dir < 0);
+          ctx.stroke();
+        }
+      } else if (beh === 'bow' || beh === 'laser' || beh === 'boomerang') {
+        // Muzzle flash at the launch point (bow nock / laser emitter / glaive grip).
+        const flick = 0.55 + 0.45 * Math.sin(time * 42 + b.uid * 1.7);
+        const mx = b.x + Math.cos(b.weaponAngle) * (w.orbit + 10) * s;
+        const my = b.y + Math.sin(b.weaponAngle) * (w.orbit + 10) * s;
+        const R = (beh === 'laser' ? 26 : 16) * s * (0.8 + 0.3 * flick);
+        ctx.globalAlpha = 0.9;
+        const fg = ctx.createRadialGradient(mx, my, 1, mx, my, R);
+        fg.addColorStop(0, '#ffffff');
+        fg.addColorStop(0.35, b.accent);
+        fg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(mx, my, R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6 * s;
+        for (let r = 0; r < 4; r++) {
+          const ra = b.weaponAngle + (r * Math.PI) / 2 + flick * 0.35;
+          ctx.beginPath();
+          ctx.moveTo(mx - Math.cos(ra) * R * 1.3, my - Math.sin(ra) * R * 1.3);
+          ctx.lineTo(mx + Math.cos(ra) * R * 1.3, my + Math.sin(ra) * R * 1.3);
+          ctx.stroke();
+        }
+      }
+
+      if (beh === 'laser') {
+        // Beam sparks along the ray up to its first blocker (or max range).
+        const len = Math.min(1450, b.kit.tuning.beamRange ?? 1450) * s;
+        const ca = Math.cos(b.weaponAngle);
+        const sa = Math.sin(b.weaponAngle);
+        const sx = b.x + ca * (w.orbit + 18) * s;
+        const sy = b.y + sa * (w.orbit + 18) * s;
+        for (let k = 0; k < 12; k++) {
+          const t = ((time * 0.9 + k * 0.083 + b.uid * 0.21) % 1) * len;
+          const jitter = Math.sin(k * 12.9898 + time * 30) * 0.5;
+          const px = sx + ca * t - sa * jitter * 22;
+          const py = sy + sa * t + ca * jitter * 22;
+          ctx.globalAlpha = 0.85 * (1 - t / len);
+          ctx.fillStyle = k % 3 === 0 ? '#ffffff' : b.accent;
+          ctx.beginPath();
+          ctx.arc(px, py, (3 + (k % 3) * 1.6) * s, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - ca * 16 * s + sa * jitter * 14, py - sa * 16 * s - ca * jitter * 14);
+          ctx.stroke();
+        }
+      }
+
+      if (beh === 'shield') {
+        // Layered shield arc in front of the guard, pulsing with the block timer.
+        const half = 0.72;
+        const pulse = 0.75 + 0.25 * Math.sin(time * 6 + b.uid);
+        for (let k = 0; k < n; k++) {
+          const a = b.weaponAngle + (k * Math.PI * 2) / n;
+          ctx.globalAlpha = 0.7 * pulse;
+          ctx.strokeStyle = b.accent;
+          ctx.lineWidth = 13 * s;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, tipR, a - half, a + half);
+          ctx.stroke();
+          ctx.globalAlpha = 0.95;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4 * s;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, tipR + 5 * s, a - half * 0.85, a + half * 0.85);
+          ctx.stroke();
+          ctx.globalAlpha = 0.55;
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 3 * s;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, tipR - 9 * s, a - half * 0.6, a + half * 0.6);
+          ctx.stroke();
+        }
+      }
+    }
     ctx.restore();
   }
 
@@ -170,8 +314,11 @@ export class WorldRenderer {
       const tx = a.x + c * tw;
       const ty = a.y + r * th;
       const owner = t.owners[idx];
-      const u = Math.min(1, t.flipTimers[idx] / 0.24);
-      const scale = 1 + 0.16 * Math.sin(u * Math.PI);
+      // 140 ms 3D pop-flip: squash to 0.35, overshoot to 1.12, settle at 1.0.
+      const u = Math.min(1, t.flipTimers[idx] / 0.14);
+      const scale = u < 0.4 ? 1 - (u / 0.4) * 0.65 : u < 0.75 ? 0.35 + ((u - 0.4) / 0.35) * 0.77 : 1.12 - ((u - 0.75) / 0.25) * 0.12;
+      // White edge flash that fades out during the flip.
+      const flash = 1 - u;
       drawBeveledTile(
         ctx,
         tx,
@@ -180,7 +327,7 @@ export class WorldRenderer {
         th,
         owner === 0 ? s0Color : s1Color,
         owner === 0 ? s0Acc : s1Acc,
-        { scale, flash: u },
+        { scale, flash: Math.min(1, flash) },
       );
     }
 

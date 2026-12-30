@@ -127,7 +127,7 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
     const span = Math.max(1, facts.koT - start);
     const end = Math.min(facts.koT - 0.8, start + span * 0.55);
     doubleEnd = end;
-    const surgeText = `Five-second doubling kicks in—power surges all the way to ${summary.maxMultiplier}x! Power-Up Tiles erupt inside the grid as both fighters flip whole lanes at once!`;
+    const surgeText = `Five-second doubling kicks in—every fighter's real weapons and projectiles double, all the way to ${summary.maxMultiplier}x! More blades, more hammers, more shots cut across the arena!`;
     sections.push({ key: 'overtime', tag: `${summary.maxMultiplier}X POWER SURGE`, start, end, text: surgeText });
   }
 

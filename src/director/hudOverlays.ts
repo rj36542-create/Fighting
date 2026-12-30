@@ -6,7 +6,7 @@ import type { MatchEngine } from '../physics/engine';
 import { clamp, easeInOutCubic, easeOutBack, easeOutCubic, lerp } from '../physics/rng';
 import type { Camera } from '../render25d/camera';
 import type { PhysicsCards } from '../render25d/physicsCards';
-import { drawEmblem, drawPuck } from '../render25d/spriteStack';
+import { drawEmblem, drawFighterBadge } from '../render25d/spriteStack';
 import { drawCard, drawText, fitSize, fontString, formatClock, measureText, roundRectPath, wrapLines } from '../render25d/text';
 import type { LeaderboardData, MatchResultSummary, RankedEntry } from '../state/leaderboard';
 
@@ -54,6 +54,9 @@ export interface HudState {
   outro: OutroData | null;
   cards: PhysicsCards;
   camera: Camera;
+  /** 0..1 HUD pulse (tier-up / power tile). 0 = idle. */
+  tierPulse: number;
+  tierPulseColor: string;
   showSafeGuides?: boolean;
 }
 
@@ -257,14 +260,9 @@ export function commentBaitLine2Anchors(): WordAnchor[] {
 export class HudRenderer {
   private lagHp: [number, number] = [0, 0];
   private lagInit = false;
-  private lastPill: [string, string] = ['', ''];
-  private pillChangedAt: [number, number] = [-10, -10];
-
   reset(): void {
     this.lagHp = [0, 0];
     this.lagInit = false;
-    this.lastPill = ['', ''];
-    this.pillChangedAt = [-10, -10];
   }
 
   draw(ctx: CanvasRenderingContext2D, s: HudState): void {
@@ -549,6 +547,21 @@ export class HudRenderer {
     drawCard(ctx, 480, 106, 120, 48, 14, { fill: sd ? '#3a1518' : 'rgba(20,24,36,0.94)', stroke: sd ? PALETTE.red : withAlpha(PALETTE.gold, 0.72), strokeWidth: 3.5, shadowColor: '#070a12', shadowY: 5 });
     drawText(ctx, formatClock(e.time), 540, 131, { size: 25, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null });
 
+    // 2b. Tier-up HUD pulse: the top HUD scale bars and clock glow and swell briefly. No text.
+    const pulse = clamp(s.tierPulse, 0, 1);
+    if (pulse > 0.01) {
+      const sw = 1 + 0.045 * pulse * Math.abs(Math.sin(pulse * Math.PI * 3));
+      ctx.save();
+      ctx.translate(OUTRO_GEOM.cx, 118);
+      ctx.scale(sw, sw);
+      ctx.globalAlpha = 0.55 * pulse;
+      roundRectPath(ctx, -500, -84, 1000, 96, 22);
+      ctx.strokeStyle = s.tierPulseColor;
+      ctx.lineWidth = 6 + 6 * pulse;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 3. Territory Tug-of-War Bar (x: 56..1024, y: 164, w: 968, h: 48).
     const bx = 56;
     const by = 164;
@@ -653,40 +666,6 @@ export class HudRenderer {
       maxWidth: nw - 20,
       minSize: 13,
     });
-
-    // 4. Live scaling pills above each fighter (world → screen).
-    for (const side of [0, 1] as const) {
-      const body = e.getPrimary(side);
-      if (!body || !body.alive) continue;
-      const pill = e.getScalePill(body);
-      const text = `${pill.label}: ${pill.value}`;
-      if (this.lastPill[side] !== text) {
-        if (this.lastPill[side] !== '') this.pillChangedAt[side] = s.timelineT;
-        this.lastPill[side] = text;
-      }
-      const age = s.timelineT - this.pillChangedAt[side];
-      const pop = age >= 0 && age < 0.24 ? 1 + 0.24 * Math.exp(-age * 14) : 1;
-      const sp = s.camera.worldToScreen(body.x, body.y - body.radius * body.sizeMult - 42);
-      const x = clamp(sp.x, 100, 980);
-      const y = Math.max(292, sp.y);
-      const w = measureText(ctx, text, { size: 22, role: 'mono', weight: 800 }) + 34;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(pop, pop);
-      drawCard(ctx, -w / 2, -20, w, 40, 12, { fill: 'rgba(20,24,36,0.92)', stroke: e.sideColors[side], strokeWidth: 3.5, shadowColor: '#0a0d16', shadowY: 4 });
-      drawText(ctx, text, 0, 1, { size: 22, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null, maxWidth: w - 16, minSize: 14 });
-      ctx.beginPath();
-      ctx.moveTo(-8, 19);
-      ctx.lineTo(0, 29);
-      ctx.lineTo(8, 19);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(20,24,36,0.92)';
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = e.sideColors[side];
-      ctx.stroke();
-      ctx.restore();
-    }
 
     // 5. Event banners.
     this.drawBanners(ctx, s);
@@ -864,7 +843,7 @@ export class HudRenderer {
       ctx.fillStyle = sg;
       ctx.fillRect(-nw / 2, -66, nw, 132);
       ctx.restore();
-      drawPuck(ctx, -nw / 2 + 72, 0, 32, o.winnerDef.color, o.winnerDef.accent, { layers: 5, emblem: o.winnerDef.archetype });
+      drawFighterBadge(ctx, -nw / 2 + 72, 0, 32, o.winnerDef.color, o.winnerDef.accent, { emblem: o.winnerDef.archetype });
       drawText(ctx, name, 34, -14, {
         size: 56,
         role: 'display',
@@ -977,16 +956,14 @@ export class HudRenderer {
       const beforeSlot = beforeIdx >= 0 && beforeIdx < 5 ? beforeIdx : 5.45;
       const slot = lerp(beforeSlot, i, reorder);
       const rowY = G.panelY + G.pad + slot * rowStep;
-      const appear = clamp((t - 0.18 - i * 0.035) / 0.24, 0, 1);
-      if (appear <= 0) continue;
+      // Rows are pre-populated: fully visible from t = 0 (before the panel slides in). No blank flash.
+      const appear = 1;
       this.drawLeaderboardRow(ctx, row, G.x + 8, rowY + G.rowH / 2, G.w - 16, G.rowH, o, t, appear, reorder);
     }
     // Winner strip when the winner is outside the top 5.
     if (o.hasWinnerStrip) {
       const wsY = G.panelY + G.panelH + 8;
-      const appear = clamp((t - 0.35) / 0.25, 0, 1);
       ctx.save();
-      ctx.globalAlpha = appear;
       drawCard(ctx, G.x + 8, wsY, G.w - 16, G.stripH, 22, { fill: '#33290f', stroke: PALETTE.gold, strokeWidth: 4, shadowColor: '#04060c', shadowY: 8 });
       const cy = wsY + G.stripH / 2;
       const winnerRow = o.rowsAfter.find((r) => r.id === o.summary.winnerId);
@@ -1062,12 +1039,12 @@ export class HudRenderer {
           // Mini pucks + names (gentle idle bob keeps the strip alive).
           const bobA = Math.sin(t * 3.1) * 2.4;
           const bobB = Math.sin(t * 3.1 + Math.PI) * 2.4;
-          drawPuck(ctx, 326, ny + G.nextH / 2 + bobA, 22, dA.color, dA.accent, { layers: 4, emblem: dA.archetype });
+          drawFighterBadge(ctx, 326, ny + G.nextH / 2 + bobA, 22, dA.color, dA.accent, { emblem: dA.archetype });
           const size = 31;
           drawText(ctx, labelA, 358, ny + 46, { size, role: 'display', fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left', maxWidth: 262, minSize: 20 });
           const vsW = 46;
           drawText(ctx, 'VS', 660, ny + 46, { size: 32, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink } });
-          drawPuck(ctx, 726, ny + G.nextH / 2 + bobB, 22, dB.color, dB.accent, { layers: 4, emblem: dB.archetype });
+          drawFighterBadge(ctx, 726, ny + G.nextH / 2 + bobB, 22, dB.color, dB.accent, { emblem: dB.archetype });
           drawText(ctx, labelB, 758, ny + 46, { size, role: 'display', fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left', maxWidth: 246, minSize: 20 });
           void vsW;
         }
@@ -1151,7 +1128,7 @@ export class HudRenderer {
 
     // Mini 2.5D puck.
     const def = getFighter(row.id);
-    drawPuck(ctx, x + 104, cy, compact ? 20 : 22, row.color, row.accent, { layers: 4, emblem: def?.archetype ?? null, rotation: 0 });
+    drawFighterBadge(ctx, x + 104, cy, compact ? 20 : 22, row.color, row.accent, { emblem: def?.archetype ?? null });
 
     // Name + record.
     const nameX = x + 142;

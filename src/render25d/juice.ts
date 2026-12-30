@@ -112,9 +112,10 @@ export class JuiceSystem {
   fragments: Fragment[] = [];
   confettiPieces: Confetti[] = [];
   orbs: DrainOrb[] = [];
+  /** HUD pulse driven by tier-up / power tile. 0..1, decays in ~0.7 s. No text, no banner. */
+  tierPulse = 0;
+  tierPulseColor = '#ffcf3f';
   private rng: Rng;
-  private lastPopKey = '';
-  private lastPopAt = -10;
 
   constructor(seed: number) {
     this.rng = new Rng((seed ^ 0x9e3779b9) >>> 0);
@@ -129,8 +130,7 @@ export class JuiceSystem {
     this.fragments.length = 0;
     this.confettiPieces.length = 0;
     this.orbs.length = 0;
-    this.lastPopKey = '';
-    this.lastPopAt = -10;
+    this.tierPulse = 0;
   }
 
   addShake(v: number): void {
@@ -248,7 +248,7 @@ export class JuiceSystem {
     for (const ev of events) this.handleEvent(ev, time);
   }
 
-  private handleEvent(ev: EngineEvent, time: number): void {
+  private handleEvent(ev: EngineEvent, _time: number): void {
     const x = ev.x ?? 540;
     const y = ev.y ?? 900;
     switch (ev.type) {
@@ -267,17 +267,6 @@ export class JuiceSystem {
         if (kind !== 'lava' && kind !== 'venom' && kind !== 'aura') this.addShake(shake);
         if (heavy) this.addFlash(0.09);
 
-        // Tile capture burst callouts (throttled cleanly so grid flips pop without clutter).
-        if (tiles >= 4 && kind !== 'lava' && kind !== 'aura') {
-          const key = `${ev.targetUid ?? ev.side ?? 0}`;
-          if (key !== this.lastPopKey || time - this.lastPopAt > 0.14) {
-            this.lastPopKey = key;
-            this.lastPopAt = time;
-            const size = Math.min(52, 26 + tiles * 1.1) * (heavy ? 1.16 : 1);
-            const fill = kind === 'venom' ? '#bef264' : kind === 'slam' ? '#ffcf3f' : ev.side === 0 ? '#ffe9a8' : '#b8f2ff';
-            this.floatText(x + this.rng.range(-14, 14), y - 20, `+${Math.round(tiles)}`, fill, size);
-          }
-        }
         break;
       }
       case 'wall_slam': {
@@ -286,8 +275,6 @@ export class JuiceSystem {
         this.addRing(x, y, 20, 190, 0.46, PALETTE.gold, 14);
         this.addRing(x, y, 10, 120, 0.34, '#ffffff', 8);
         this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 18, 220, 700);
-        const slamTiles = Math.round(ev.damage ?? 0);
-        this.floatText(x, y - 46, slamTiles > 0 ? `SLAM +${slamTiles}!` : 'WALL SLAM!', PALETTE.gold, 40, {}, 0.95);
         break;
       }
       case 'parry': {
@@ -298,7 +285,6 @@ export class JuiceSystem {
         this.sparkBurst(x, y, PALETTE.gold, '#fff7e6', 8, 90, 300);
         this.addFlash(0.14, '#e0e7ff');
         this.addShake(0.36);
-        this.floatText(x, y - 58, ev.value ?? 'PARRY WAVE!', '#e0e7ff', 46, {}, 0.8);
         break;
       }
       case 'reflect': {
@@ -318,15 +304,12 @@ export class JuiceSystem {
         this.addShake(0.3);
         this.addRing(x, y, 14, 120, 0.3, PALETTE.gold, 10);
         this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 12, 180, 480);
-        this.floatText(x, y - 34, 'CLASH!', PALETTE.gold, 40);
         break;
       }
       case 'ricochet': {
         this.addShake(0.3);
         this.addRing(x, y, 10, 110, 0.32, PALETTE.cyan, 9);
         this.sparkBurst(x, y, PALETTE.cyan, '#ffffff', 10, 200, 520);
-        const ricTiles = Math.round(ev.damage ?? 0);
-        if (ricTiles > 0) this.floatText(x, y - 28, `+${ricTiles}`, '#b8f2ff', 34);
         break;
       }
       case 'clone_spawn': {
@@ -339,13 +322,11 @@ export class JuiceSystem {
         break;
       }
       case 'power_double': {
-        const mult = ev.value ?? '2x';
-        this.addFlash(0.24, '#ffcf3f');
-        this.addShake(0.62);
-        this.addRing(540, 895, 40, 480, 0.6, '#ffcf3f', 16);
-        this.addRing(540, 895, 24, 340, 0.48, '#38bdf8', 10);
-        this.sparkBurst(540, 895, '#ffcf3f', '#ffffff', 28, 220, 760);
-        this.floatText(540, 830, `POWER DOUBLED! ${mult}`, '#ffcf3f', 52, { strokeWidth: 11 }, 1.15);
+        // Tier-up: HUD pulse + radial ring on every fighter. No giant banner and no float text.
+        this.tierPulse = 1;
+        this.tierPulseColor = '#ffcf3f';
+        this.addFlash(0.2, '#ffcf3f');
+        this.addShake(0.58);
         break;
       }
       case 'power_tile_spawn': {
@@ -362,9 +343,8 @@ export class JuiceSystem {
         this.sparkBurst(x, y, col, '#ffffff', 24, 210, 720);
         this.addShake(0.5);
         this.addFlash(0.14, col);
-        const tag = ev.value ?? (isOver ? 'OVERCLOCK!' : isNova ? 'NOVA CROSS!' : 'SURGE BOMB!');
-        const countStr = (ev.damage ?? 0) > 0 ? ` +${Math.round(ev.damage ?? 0)}` : '';
-        this.floatText(x, y - 50, `${tag}${countStr}`, col, 40, { strokeWidth: 10 }, 1.0);
+        this.tierPulse = Math.max(this.tierPulse, 0.85);
+        this.tierPulseColor = col;
         break;
       }
       case 'crate_collect': {
@@ -396,7 +376,8 @@ export class JuiceSystem {
       }
       case 'scale': {
         this.addRing(x, y - 10, 12, 70, 0.32, '#fff1b8', 6);
-        if (ev.label) this.floatText(x, y - 52, `${ev.label} ${ev.value ?? ''}`.trim(), '#fff1b8', 32, {}, 0.8);
+        this.tierPulse = Math.max(this.tierPulse, 0.7);
+        this.tierPulseColor = '#fff1b8';
         break;
       }
       case 'repel': {
@@ -447,6 +428,7 @@ export class JuiceSystem {
     this.shake *= Math.exp(-7.5 * dt);
     if (this.shake < 0.002) this.shake = 0;
     this.flash = Math.max(0, this.flash - dt * 2.4);
+    if (this.tierPulse > 0) this.tierPulse = Math.max(0, this.tierPulse - dt / 0.7);
 
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];

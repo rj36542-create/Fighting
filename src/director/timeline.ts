@@ -238,6 +238,8 @@ export class Director {
       outro: this.outroData,
       cards: this.cards,
       camera: this.renderer.camera,
+      tierPulse: this.renderer.juice.tierPulse,
+      tierPulseColor: this.renderer.juice.tierPulseColor,
       showSafeGuides: this.debugShowSafe,
     };
   }
@@ -533,20 +535,7 @@ export class Director {
 
   private bannerForEvent(ev: EngineEvent): void {
     switch (ev.type) {
-      case 'power_double': {
-        const mult = ev.value ?? '2x';
-        this.addBanner('power_double', `POWER DOUBLED! ${mult}`, 'ASYMMETRIC SIGNATURE SCALING', '#ffcf3f', 1.35);
-        this.setMicro(0.45);
-        break;
-      }
-      case 'power_tile_collect': {
-        const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
-        const label = ev.value ?? 'POWER TILE!';
-        const col = ev.kind === 'overclock' ? '#38bdf8' : ev.kind === 'nova_cross' ? '#e879f9' : '#ffcf3f';
-        this.addBanner('power_tile', label, `${who} CLAIMS GRID SURGE`, col, 1.3);
-        this.setMicro(0.35);
-        break;
-      }
+      // Tier-up and power tiles never show a giant banner. The HUD pulses and fighters get a radial ring.
       case 'sudden_death':
         this.addBanner('sudden_death', 'SUDDEN DEATH!', 'WALLS CLOSING · CAPTURE SURGE', '#ff5a4e', 1.85);
         this.setMicro(0.55);

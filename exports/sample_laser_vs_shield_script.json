@@ -1,0 +1,153 @@
+{
+  "matchId": "laser_vs_shield_s777",
+  "title": "LASER vs SHIELD",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs SHIELD · Chaos: standard · Seed 777\nVideo: 1:17 (77.0s = intro 4.0s + fight 63.5s + victory 2.2s + outro 7.3s)\nResult: LASER 100% Territory Conquest in 61.3s · max 16x · hits 195–2 · rank #4 → #4 (+26 RP)",
+  "totalDuration": 77.03333333333025,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "LASER is riding a 1-win streak—facing SHIELD in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CONQUEST",
+      "start": 4.016666666666658,
+      "end": 14.016666666666659,
+      "text": "Right off the bell, SHIELD carves out early tiles and scales WAVE, while LASER runs their signature path across the border!"
+    },
+    {
+      "key": "overtime",
+      "tag": "16X POWER SURGE",
+      "start": 14.016666666666659,
+      "end": 43.4324999999986,
+      "text": "Five-second doubling kicks in—every fighter's real weapons and projectiles double, all the way to 16x! More blades, more hammers, more shots cut across the arena!"
+    },
+    {
+      "key": "climax",
+      "tag": "100% CONQUEST",
+      "start": 43.4324999999986,
+      "end": 67.49999999999746,
+      "text": "LASER explodes across the board at 16x power and sweeps to ONE HUNDRED PERCENT territory conquest!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 69.716666666664,
+      "end": 77.03333333333025,
+      "text": "LASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "LASER is riding a 1-win streak—facing SHIELD in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!\n\nRight off the bell, SHIELD carves out early tiles and scales WAVE, while LASER runs their signature path across the border!\n\nFive-second doubling kicks in—every fighter's real weapons and projectiles double, all the way to 16x! More blades, more hammers, more shots cut across the arena!\n\nLASER explodes across the board at 16x power and sweeps to ONE HUNDRED PERCENT territory conquest!\n\nLASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs SHIELD · Chaos: standard · Seed 777\nVideo: 1:17 (77.0s = intro 4.0s + fight 63.5s + victory 2.2s + outro 7.3s)\nResult: LASER 100% Territory Conquest in 61.3s · max 16x · hits 195–2 · rank #4 → #4 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"LASER is riding a 1-win streak—facing SHIELD in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!\"\n\n[0:04–0:14 | EARLY CONQUEST]\n\"Right off the bell, SHIELD carves out early tiles and scales WAVE, while LASER runs their signature path across the border!\"\n\n[0:14–0:43 | 16X POWER SURGE]\n\"Five-second doubling kicks in—every fighter's real weapons and projectiles double, all the way to 16x! More blades, more hammers, more shots cut across the arena!\"\n\n[0:43–1:07 | 100% CONQUEST]\n\"LASER explodes across the board at 16x power and sweeps to ONE HUNDRED PERCENT territory conquest!\"\n\n[1:10–1:17 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"LASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "laser_vs_shield_s777",
+    "fighterA": "laser",
+    "fighterB": "shield",
+    "fighterAName": "LASER",
+    "fighterBName": "SHIELD",
+    "chaos": "standard",
+    "seed": 777,
+    "winnerId": "laser",
+    "loserId": "shield",
+    "winnerName": "LASER",
+    "durationEngine": 61.31666666666447,
+    "totalDuration": 77.03333333333025,
+    "maxMultiplier": 16,
+    "powerTilesClaimed": [
+      4,
+      3
+    ],
+    "lowestTerritoryPct": [
+      45.089285714285715,
+      1.7857142857142856
+    ],
+    "finalTerritoryPct": [
+      100,
+      0
+    ],
+    "suddenDeath": false,
+    "hits": [
+      195,
+      2
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 0,
+    "winnerRankBefore": 4,
+    "winnerRankAfter": 4,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 2,
+    "seasonReset": false,
+    "nextMatchup": [
+      "hammer",
+      "vampire"
+    ],
+    "remaining": [
+      "hammer",
+      "vampire",
+      "sword",
+      "clone",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet",
+      "wildcard"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 7.316666666666646,
+      "crateT": null,
+      "clutchT": null,
+      "suddenT": null,
+      "koT": 67.49999999999746,
+      "koEngineTime": 61.31666666666447,
+      "outroStart": 69.716666666664,
+      "totalDuration": 77.03333333333025
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "LASER is riding a 1-win streak—facing SHIELD in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CONQUEST",
+        "start": 4.016666666666658,
+        "end": 14.016666666666659,
+        "text": "Right off the bell, SHIELD carves out early tiles and scales WAVE, while LASER runs their signature path across the border!"
+      },
+      {
+        "key": "overtime",
+        "tag": "16X POWER SURGE",
+        "start": 14.016666666666659,
+        "end": 43.4324999999986,
+        "text": "Five-second doubling kicks in—every fighter's real weapons and projectiles double, all the way to 16x! More blades, more hammers, more shots cut across the arena!"
+      },
+      {
+        "key": "climax",
+        "tag": "100% CONQUEST",
+        "start": 43.4324999999986,
+        "end": 67.49999999999746,
+        "text": "LASER explodes across the board at 16x power and sweeps to ONE HUNDRED PERCENT territory conquest!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 69.716666666664,
+        "end": 77.03333333333025,
+        "text": "LASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

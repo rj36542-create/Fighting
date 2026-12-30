@@ -23,7 +23,7 @@ import {
   saveLeaderboardToStorage,
   type LeaderboardData,
 } from '../state/leaderboard';
-import { drawPuck } from '../render25d/spriteStack';
+import { drawFighterBadge } from '../render25d/spriteStack';
 import { clear, h, ICONS, svgIcon } from '../ui/dom';
 
 /** V2: real game-icons.net (CC BY 3.0) weapon SVGs used on cards, previews and the roster. */
@@ -403,8 +403,7 @@ export class App {
       cv.height = size;
       const ctx = cv.getContext('2d');
       if (!ctx) return '';
-      drawPuck(ctx, size / 2, size / 2 + size * 0.05, size * 0.34, def.color, def.accent, {
-        layers: 6,
+      drawFighterBadge(ctx, size / 2, size / 2 + size * 0.05, size * 0.34, def.color, def.accent, {
         emblem: def.archetype,
         glow: def.color,
       });

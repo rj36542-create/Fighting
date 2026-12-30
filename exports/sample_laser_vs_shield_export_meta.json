@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-12-30T21:40:10.443Z",
+  "results": [
+    {
+      "label": "sample_laser_vs_shield",
+      "video": "exports/sample_laser_vs_shield.mp4",
+      "script": "exports/sample_laser_vs_shield_script.txt",
+      "scriptJson": "exports/sample_laser_vs_shield_script.json",
+      "frames": 4622,
+      "duration": 77.03333333333025,
+      "fightDuration": 61.31666666666447,
+      "winner": "laser",
+      "loser": "shield",
+      "chaos": "standard",
+      "seed": 777,
+      "keyframes": [
+        "intro",
+        "outro"
+      ],
+      "scriptHeader": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT | Match: LASER vs SHIELD · Chaos: standard · Seed 777 | Video: 1:17 (77.0s = intro 4.0s + fight 63.5s + victory 2.2s + outro 7.3s) | Result: LASER 100% Territory Conquest in 61.3s · max 16x · hits 195–2 · rank #4 → #4 (+26 RP)"
+    }
+  ]
+}

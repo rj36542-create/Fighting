@@ -1,0 +1,19 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: LASER vs SHIELD · Chaos: standard · Seed 777
+Video: 1:17 (77.0s = intro 4.0s + fight 63.5s + victory 2.2s + outro 7.3s)
+Result: LASER 100% Territory Conquest in 61.3s · max 16x · hits 195–2 · rank #4 → #4 (+26 RP)
+
+[0:00–0:04 | INTRO HOOK]
+"LASER is riding a 1-win streak—facing SHIELD in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+
+[0:04–0:14 | EARLY CONQUEST]
+"Right off the bell, SHIELD carves out early tiles and scales WAVE, while LASER runs their signature path across the border!"
+
+[0:14–0:43 | 16X POWER SURGE]
+"Five-second doubling kicks in—every fighter's real weapons and projectiles double, all the way to 16x! More blades, more hammers, more shots cut across the arena!"
+
+[0:43–1:07 | 100% CONQUEST]
+"LASER explodes across the board at 16x power and sweeps to ONE HUNDRED PERCENT territory conquest!"
+
+[1:10–1:17 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"LASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!"

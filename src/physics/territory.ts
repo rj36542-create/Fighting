@@ -355,12 +355,15 @@ export class TerritoryGrid {
     let bestC = -1;
     let bestR = -1;
     const step = 3;
-    for (let r = 0; r < this.rows - 3; r += step) {
-      for (let c = 0; c < this.cols - 3; c += step) {
+    for (let r = 0; r < this.rows - 1; r += step) {
+      for (let c = 0; c < this.cols - 1; c += step) {
         let score = 0;
         for (let dr = 0; dr < 4; dr++) {
           for (let dc = 0; dc < 4; dc++) {
-            if (this.owners[(r + dr) * this.cols + (c + dc)] === enemySide) score++;
+            const rr = r + dr;
+            const cc = c + dc;
+            if (rr >= this.rows || cc >= this.cols) continue;
+            if (this.owners[rr * this.cols + cc] === enemySide) score++;
           }
         }
         if (score > bestScore) {
@@ -375,6 +378,26 @@ export class TerritoryGrid {
       x: ARENA.x + (bestC + 0.5) * this.tileW,
       y: ARENA.y + (bestR + 0.5) * this.tileH,
     };
+  }
+
+  /**
+   * Centroid of every enemy tile (true remaining mass, not a block). Used by the late-game press.
+   */
+  findEnemyCentroid(mySide: 0 | 1): { x: number; y: number; count: number } {
+    const enemySide = 1 - mySide;
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (this.owners[r * this.cols + c] !== enemySide) continue;
+        sx += ARENA.x + (c + 0.5) * this.tileW;
+        sy += ARENA.y + (r + 0.5) * this.tileH;
+        n++;
+      }
+    }
+    if (n === 0) return { x: 0, y: 0, count: 0 };
+    return { x: sx / n, y: sy / n, count: n };
   }
 
   /** Find a contested borderline tile near (fromX, fromY) for Poison's Border Snake AI. */

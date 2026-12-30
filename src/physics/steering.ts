@@ -128,6 +128,13 @@ export function applyDirectionalSteering(
   const st = body.steering;
   st.timer += dt;
 
+  // Hard separation window: after a clash or hit, no seek force is applied. The body only tumbles.
+  if (body.seekLockTimer > 0) {
+    body.telegraphRatio = 0;
+    clampSpeed(body);
+    return;
+  }
+
   // Mini-clones / swarm units always use divergent flanking vectors toward enemy corners (cached every 0.3s).
   if (body.role === 'clone' || body.role === 'swarm') {
     if (st.scanAt < 0 || time - st.scanAt >= 0.3) {
@@ -152,6 +159,22 @@ export function applyDirectionalSteering(
 
   body.aiLocked = false;
   body.telegraphRatio = 0;
+
+  // Late-game press: a side that already owns most of the board attacks the enemy's
+  // remaining tiles directly. Without this, kite/sniper steering keeps its distance
+  // forever and the last enemy corner never gets swept.
+  if (territory.pct(body.side) >= 80) {
+    if (st.scanAt < 0 || time - st.scanAt >= 0.2) {
+      st.scanAt = time;
+      const cluster = territory.findDensestEnemyCluster(body.side, ex, ey);
+      st.targetX = cluster.x;
+      st.targetY = cluster.y;
+    }
+    body.telegraphRatio = 0;
+    steerToward(body, st.targetX, st.targetY, baseSp * 1.1, 6.0, dt);
+    clampSpeed(body);
+    return;
+  }
 
   switch (effectiveKind) {
     /* 1. SWORD: Relentless Straight-Line Dasher */

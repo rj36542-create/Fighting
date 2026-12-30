@@ -660,13 +660,24 @@ function drawWeaponInLocal(ctx: CanvasRenderingContext2D, body: FighterBody, tim
   void time;
 }
 
-/** Draw a fighter's orbiting weapon (all 12 V3 layered 2.5D weapons). */
+/** Draw a fighter's orbiting weapons (all 12 V3 layered 2.5D weapons).
+ *  `body.weaponCount` copies are real, visible, evenly spaced instances. */
 export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, time: number): void {
   const layers = body.isMini ? 5 : PUCK_LAYERS;
   const liftY = (layers - 1) * LAYER_STEP * 0.55;
+  const n = Math.max(1, Math.min(16, body.weaponCount || 1));
   ctx.save();
   ctx.translate(body.x, body.y - liftY);
-  if (!drawWeaponArt(ctx, body, time)) drawWeaponInLocal(ctx, body, time);
+  for (let k = 0; k < n; k++) {
+    ctx.save();
+    if (k > 0) {
+      ctx.rotate((k * Math.PI * 2) / n);
+      const shrink = 1 - 0.1 - (k % 2) * 0.06;
+      ctx.scale(shrink, shrink);
+    }
+    if (!drawWeaponArt(ctx, body, time)) drawWeaponInLocal(ctx, body, time);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -866,8 +877,130 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, tim
 LEGACY_V1_WEAPON_SWITCH_END */
 
 /* ------------------------------------------------------------------ */
-/* Fighters: puck + shield ring + weapon + status                      */
+/* Fighters: layered 2.5D humanoid + shield ring + weapon + status     */
 /* ------------------------------------------------------------------ */
+
+/** Body outline (head, torso, legs) in body-local units scaled by `s`. */
+function humanoidSilhouette(ctx: CanvasRenderingContext2D, s: number, stride: number, bob: number): void {
+  ctx.beginPath();
+  ctx.roundRect(-10 * s, -46 * s + bob, 20 * s, 18 * s, 6 * s);
+  ctx.roundRect(-13 * s, -28 * s + bob, 26 * s, 24 * s, 5 * s);
+  ctx.roundRect(-11 * s, -6 * s, 9 * s, 16 * s + stride, 3 * s);
+  ctx.roundRect(2 * s, -6 * s, 9 * s, 16 * s - stride, 3 * s);
+}
+
+interface HumanoidLook {
+  color: string;
+  accent: string;
+  emblem: Archetype | null;
+  angle?: number;
+  flash?: boolean;
+  alive?: boolean;
+  mini?: boolean;
+  phase?: number;
+  glow?: string | null;
+}
+
+/** Layered 2.5D fighter: grounded shadow, stacked depth, legs, torso, visor, emblem. */
+function drawHumanoid(ctx: CanvasRenderingContext2D, r: number, time: number, look: HumanoidLook): void {
+  const flash = look.flash ?? false;
+  const mini = look.mini ?? false;
+  const s = r / 36;
+  const ph = time * 9 + (look.phase ?? 0);
+  const stride = (look.alive ?? true) ? Math.sin(ph) * 4 * s : 0;
+  const bob = (look.alive ?? true) ? Math.abs(Math.sin(ph)) * -3 * s : 0;
+  const base = shade(look.color, 0.5);
+  const mid = look.color;
+  const hi = shade(look.accent, 1.05);
+  const layers = mini ? 3 : 5;
+
+  drawContactShadow(ctx, 0, 0, r * 0.9);
+
+  if (look.glow) {
+    const g = ctx.createRadialGradient(0, -r * 0.5, r * 0.3, 0, -r * 0.5, r * 1.8);
+    g.addColorStop(0, rgba(look.glow, 0.45));
+    g.addColorStop(1, rgba(look.glow, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.5, r * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Stacked depth slices: the same silhouette repeated lower, darkest first.
+  for (let L = layers - 1; L >= 1; L--) {
+    const t = 1 - L / layers;
+    ctx.save();
+    ctx.translate(0, L * 2.2 * s);
+    ctx.fillStyle = flash && L <= 2 ? '#f4f7ff' : shade(mid, 0.42 + 0.3 * t);
+    humanoidSilhouette(ctx, s, stride, bob);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Top face.
+  ctx.save();
+  ctx.fillStyle = flash ? '#ffffff' : mid;
+  humanoidSilhouette(ctx, s, stride, bob);
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, 2.4 * s);
+  ctx.strokeStyle = 'rgba(10, 13, 20, 0.7)';
+  ctx.lineJoin = 'round';
+  humanoidSilhouette(ctx, s, stride, bob);
+  ctx.stroke();
+
+  if (!flash) {
+    // Torso plate with the accent color and an emblem.
+    ctx.beginPath();
+    ctx.roundRect(-11 * s, -22 * s + bob, 22 * s, 18 * s, 4 * s);
+    ctx.fillStyle = base;
+    ctx.fill();
+    ctx.fillStyle = hi;
+    ctx.beginPath();
+    ctx.roundRect(-8 * s, -20 * s + bob, 16 * s, 8 * s, 3 * s);
+    ctx.fill();
+    if (look.emblem) {
+      ctx.save();
+      ctx.translate(0, -12 * s + bob);
+      ctx.rotate((look.angle ?? 0) * 0.2);
+      drawEmblem(ctx, mini ? 'clone' : look.emblem, 0, 0, 5.5 * s, 'rgba(15, 20, 30, 0.9)', '#ffffff');
+      ctx.restore();
+    }
+    // Visor.
+    ctx.fillStyle = 'rgba(12, 16, 26, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(-9 * s, -40 * s + bob, 18 * s, 7 * s, 3 * s);
+    ctx.fill();
+    ctx.fillStyle = rgba(look.accent, 0.95);
+    ctx.beginPath();
+    ctx.roundRect(-6 * s, -38.4 * s + bob, 12 * s, 3 * s, 1.5 * s);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Small humanoid badge for HUD rows, leaderboard and portraits (replaces the old puck). */
+export function drawFighterBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  accent: string,
+  opts: { emblem?: Archetype | null; glow?: string | null; phase?: number } = {},
+): void {
+  ctx.save();
+  ctx.translate(x, y + radius * 0.95);
+  drawHumanoid(ctx, radius, 0, {
+    color,
+    accent,
+    emblem: opts.emblem ?? null,
+    mini: radius < 26,
+    alive: false,
+    glow: opts.glow ?? null,
+    phase: opts.phase ?? 0,
+  });
+  ctx.restore();
+}
 
 export function drawFighter(ctx: CanvasRenderingContext2D, body: FighterBody, time: number): void {
   if (!body.alive && body.role === 'clone') return;
@@ -953,17 +1086,20 @@ export function drawFighter(ctx: CanvasRenderingContext2D, body: FighterBody, ti
     ctx.restore();
   }
 
-  // Trails for escalated speed / damage (afterimage ghosts).
+  // Trails for escalated speed / damage (humanoid afterimage ghosts).
   const escalated = body.speedMult >= 1.5 || body.kit.bonusDamage >= 3 || body.buffs.includes('berserk') || body.buffs.includes('giant');
   if (escalated && body.alive) {
     ctx.save();
     for (let i = 1; i <= 3; i++) {
       const back = 1 - i * 0.055;
+      const gs = r / 36;
+      ctx.save();
+      ctx.translate(body.x - body.vx * 0.018 * i * back, body.y - body.vy * 0.018 * i);
       ctx.globalAlpha = 0.16 - i * 0.035;
       ctx.fillStyle = body.color;
-      ctx.beginPath();
-      ctx.arc(body.x - body.vx * 0.018 * i * back, body.y - body.vy * 0.018 * i, r * (1 - i * 0.07), 0, Math.PI * 2);
+      humanoidSilhouette(ctx, gs * (1 - i * 0.07), 0, 0);
       ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -979,15 +1115,16 @@ export function drawFighter(ctx: CanvasRenderingContext2D, body: FighterBody, ti
     ctx.rotate(-rot);
   }
   const glow = body.buffs.includes('giant') ? '#ffcf3f' : body.buffs.includes('berserk') ? '#ff8a2a' : null;
-  const speed = Math.hypot(body.vx, body.vy);
-  const facingAngle = speed > 24 ? Math.atan2(body.vy, body.vx) : body.weaponAngle;
-  drawPuck(ctx, 0, 0, r, body.color, body.accent, {
-    flash: body.flashFrames > 0,
+  drawHumanoid(ctx, r, time, {
+    color: body.color,
+    accent: body.accent,
     emblem: body.role === 'clone' && body.isMini ? 'clone' : body.emblem,
-    rotation: body.angle * 0.25,
-    facingAngle,
+    angle: body.angle,
+    flash: body.flashFrames > 0,
+    alive: body.alive,
+    mini: body.isMini,
+    phase: body.uid,
     glow,
-    layers: body.isMini ? 5 : PUCK_LAYERS,
   });
   ctx.restore();
 
