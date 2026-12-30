@@ -253,52 +253,52 @@ export class JuiceSystem {
     const y = ev.y ?? 900;
     switch (ev.type) {
       case 'hit': {
-        const dmg = ev.damage ?? 0;
+        const tiles = ev.damage ?? 0;
         const kind = ev.kind ?? 'melee';
-        const heavy = !!ev.heavy || dmg >= 7.5;
-        const color = kind === 'lava' ? PALETTE.lavaGlow : kind === 'beam' ? PALETTE.cyan : kind === 'venom' ? '#a3e635' : kind === 'slam' ? PALETTE.gold : PALETTE.gold;
+        const heavy = !!ev.heavy || tiles >= 12;
+        const color = kind === 'lava' ? PALETTE.lavaGlow : kind === 'beam' ? PALETTE.cyan : kind === 'venom' ? '#a3e635' : PALETTE.gold;
         if (kind !== 'lava' && kind !== 'venom' && kind !== 'aura') {
           this.sparkBurst(x, y, color, '#ffffff', heavy ? 12 : 6, heavy ? 220 : 130, heavy ? 620 : 380);
           this.addRing(x, y, heavy ? 16 : 10, heavy ? 92 : 54, 0.24, '#fff7e6', heavy ? 8 : 5);
         } else if (kind === 'lava') {
           this.sparkBurst(x, y, PALETTE.lavaGlow, '#ffe066', 4, 70, 220);
         }
-        const shake = kind === 'slam' ? 0.6 : heavy ? 0.42 : Math.min(0.27, 0.1 + dmg * 0.014);
+        const shake = kind === 'slam' ? 0.56 : heavy ? 0.38 : Math.min(0.24, 0.08 + tiles * 0.008);
         if (kind !== 'lava' && kind !== 'venom' && kind !== 'aura') this.addShake(shake);
-        if (heavy) this.addFlash(0.1);
+        if (heavy) this.addFlash(0.09);
 
-        // Floating damage numbers (throttled per target so 60 Hz DOT ticks never flood).
-        if (dmg >= 1.5 && kind !== 'lava' && kind !== 'aura') {
-          const key = `${ev.targetUid ?? ev.otherSide ?? 0}`;
-          if (key !== this.lastPopKey || time - this.lastPopAt > 0.1) {
+        // Tile capture burst callouts (throttled cleanly so grid flips pop without clutter).
+        if (tiles >= 4 && kind !== 'lava' && kind !== 'aura') {
+          const key = `${ev.targetUid ?? ev.side ?? 0}`;
+          if (key !== this.lastPopKey || time - this.lastPopAt > 0.14) {
             this.lastPopKey = key;
             this.lastPopAt = time;
-            const size = Math.min(58, 28 + dmg * 2.2) * (heavy ? 1.22 : 1);
-            const fill = kind === 'venom' ? '#bef264' : kind === 'slam' ? '#ffcf3f' : ev.side === 0 ? '#ffe9a8' : '#ffd0c2';
-            this.floatText(x + this.rng.range(-14, 14), y - 18, `-${Math.round(dmg)}`, fill, size);
+            const size = Math.min(52, 26 + tiles * 1.1) * (heavy ? 1.16 : 1);
+            const fill = kind === 'venom' ? '#bef264' : kind === 'slam' ? '#ffcf3f' : ev.side === 0 ? '#ffe9a8' : '#b8f2ff';
+            this.floatText(x + this.rng.range(-14, 14), y - 20, `+${Math.round(tiles)}`, fill, size);
           }
         }
         break;
       }
       case 'wall_slam': {
-        this.addShake(0.72);
-        this.addFlash(0.18);
+        this.addShake(0.66);
+        this.addFlash(0.16);
         this.addRing(x, y, 20, 190, 0.46, PALETTE.gold, 14);
         this.addRing(x, y, 10, 120, 0.34, '#ffffff', 8);
         this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 18, 220, 700);
-        this.floatText(x, y - 46, `WALL SLAM! -${Math.round(ev.damage ?? 0)}`, PALETTE.gold, 42, {}, 1.05);
+        const slamTiles = Math.round(ev.damage ?? 0);
+        this.floatText(x, y - 46, slamTiles > 0 ? `SLAM +${slamTiles}!` : 'WALL SLAM!', PALETTE.gold, 40, {}, 0.95);
         break;
       }
       case 'parry': {
-        // V2 PARRY! starburst: bright double ring, radial sparks and bold text.
-        this.addRing(x, y, 12, 108, 0.34, '#c7d2fe', 14);
-        this.addRing(x, y, 6, 64, 0.26, '#ffffff', 8);
-        this.addRing(x, y, 4, 34, 0.2, PALETTE.gold, 6);
+        this.addRing(x, y, 12, 118, 0.34, '#c7d2fe', 14);
+        this.addRing(x, y, 6, 68, 0.26, '#ffffff', 8);
+        this.addRing(x, y, 4, 36, 0.2, PALETTE.gold, 6);
         this.sparkBurst(x, y, '#c7d2fe', '#ffffff', 18, 180, 560);
         this.sparkBurst(x, y, PALETTE.gold, '#fff7e6', 8, 90, 300);
         this.addFlash(0.14, '#e0e7ff');
         this.addShake(0.36);
-        this.floatText(x, y - 58, ev.value === 'COUNTER!' ? 'PARRY! COUNTER!' : 'PARRY!', '#e0e7ff', 52, {}, 0.8);
+        this.floatText(x, y - 58, ev.value ?? 'PARRY WAVE!', '#e0e7ff', 46, {}, 0.8);
         break;
       }
       case 'reflect': {
@@ -307,32 +307,26 @@ export class JuiceSystem {
         break;
       }
       case 'wall_bounce': {
-        // `ev.damage` on a wall bounce is the impact speed in px/s, not HP damage —
-        // never print it as a damage number (hammer wall slams emit `wall_slam` with real damage).
         const power = ev.damage ?? 0;
         if (power > 140) {
           this.addRing(x, y, 8, 54 + Math.min(70, power * 0.12), 0.26, '#fff1c2', 6);
-          if (power > 300) {
-            this.addShake(Math.min(0.34, power * 0.0007));
-          }
-          if (power > 560) {
-            this.floatText(x, y - 24, 'BONK!', '#fff1c2', 30, {}, 0.55);
-          }
+          if (power > 320) this.addShake(Math.min(0.3, power * 0.0006));
         }
         break;
       }
       case 'clash': {
-        this.addShake(0.32);
+        this.addShake(0.3);
         this.addRing(x, y, 14, 120, 0.3, PALETTE.gold, 10);
         this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 12, 180, 480);
-        this.floatText(x, y - 34, 'CLASH!', PALETTE.gold, 42);
+        this.floatText(x, y - 34, 'CLASH!', PALETTE.gold, 40);
         break;
       }
       case 'ricochet': {
-        this.addShake(0.34);
+        this.addShake(0.3);
         this.addRing(x, y, 10, 110, 0.32, PALETTE.cyan, 9);
         this.sparkBurst(x, y, PALETTE.cyan, '#ffffff', 10, 200, 520);
-        this.floatText(x, y - 28, `-${Math.round(ev.damage ?? 0)}`, '#b8f2ff', 38);
+        const ricTiles = Math.round(ev.damage ?? 0);
+        if (ricTiles > 0) this.floatText(x, y - 28, `+${ricTiles}`, '#b8f2ff', 34);
         break;
       }
       case 'clone_spawn': {
@@ -344,19 +338,47 @@ export class JuiceSystem {
         this.addRing(x, y, 10, 90, 0.32, '#e9d5ff', 6);
         break;
       }
+      case 'power_double': {
+        const mult = ev.value ?? '2x';
+        this.addFlash(0.24, '#ffcf3f');
+        this.addShake(0.62);
+        this.addRing(540, 895, 40, 480, 0.6, '#ffcf3f', 16);
+        this.addRing(540, 895, 24, 340, 0.48, '#38bdf8', 10);
+        this.sparkBurst(540, 895, '#ffcf3f', '#ffffff', 28, 220, 760);
+        this.floatText(540, 830, `POWER DOUBLED! ${mult}`, '#ffcf3f', 52, { strokeWidth: 11 }, 1.15);
+        break;
+      }
+      case 'power_tile_spawn': {
+        this.addRing(x, y, 8, 74, 0.36, '#ffcf3f', 8);
+        this.sparkBurst(x, y, '#ffcf3f', '#ffffff', 10, 110, 320);
+        break;
+      }
+      case 'power_tile_collect': {
+        const isNova = ev.kind === 'nova_cross';
+        const isOver = ev.kind === 'overclock';
+        const col = isOver ? '#38bdf8' : isNova ? '#e879f9' : '#ffcf3f';
+        this.addRing(x, y, 18, 210, 0.48, col, 14);
+        this.addRing(x, y, 10, 130, 0.35, '#ffffff', 8);
+        this.sparkBurst(x, y, col, '#ffffff', 24, 210, 720);
+        this.addShake(0.5);
+        this.addFlash(0.14, col);
+        const tag = ev.value ?? (isOver ? 'OVERCLOCK!' : isNova ? 'NOVA CROSS!' : 'SURGE BOMB!');
+        const countStr = (ev.damage ?? 0) > 0 ? ` +${Math.round(ev.damage ?? 0)}` : '';
+        this.floatText(x, y - 50, `${tag}${countStr}`, col, 40, { strokeWidth: 10 }, 1.0);
+        break;
+      }
       case 'crate_collect': {
         this.addRing(x, y, 16, 170, 0.5, PALETTE.gold, 12);
         this.sparkBurst(x, y, PALETTE.gold, '#fff7e6', 20, 200, 640);
         this.addShake(0.4);
-        if (ev.auto) this.floatText(x, y - 56, ev.both ? 'AUTO-GRANT: BOTH!' : 'AUTO-GRANT!', '#ffe9a8', 44, {}, 1.05);
         break;
       }
       case 'buff': {
         break;
       }
       case 'sudden_death': {
-        this.addFlash(0.3, '#ff5a4e');
-        this.addShake(0.85);
+        this.addFlash(0.28, '#ff5a4e');
+        this.addShake(0.8);
         break;
       }
       case 'damage_scale': {
@@ -365,7 +387,7 @@ export class JuiceSystem {
         break;
       }
       case 'lava_spread': {
-        this.addShake(0.35);
+        this.addShake(0.32);
         break;
       }
       case 'weapon_swap': {
@@ -377,22 +399,13 @@ export class JuiceSystem {
         if (ev.label) this.floatText(x, y - 52, `${ev.label} ${ev.value ?? ''}`.trim(), '#fff1b8', 32, {}, 0.8);
         break;
       }
-      case 'clutch': {
-        this.addFlash(0.2, '#ff5a4e');
-        this.addShake(0.6);
-        this.addRing(x, y, 20, 150, 0.5, PALETTE.red, 12);
-        this.floatText(x, y - 66, `${ev.value ?? '1 HP'} CLUTCH?!`, '#ff8a80', 54, { fill: PALETTE.red, strokeWidth: 10 }, 1.25);
-        break;
-      }
       case 'repel': {
         this.addRing(x, y, 30, 220, 0.36, '#a78bfa', 10);
         this.addShake(0.26);
         break;
       }
       case 'heal': {
-        const amount = ev.damage ?? 0;
-        if (amount >= 1.5) this.floatText(x + this.rng.range(-12, 12), y - 14, `+${Math.round(amount)}`, '#4ade80', 30, {}, 0.7);
-        // V2 vampire drain orbs fly from the victim to the scythe wielder.
+        // V3 siphon orbs stream toward the vampire puck during territory drains.
         if (ev.kind === 'lifesteal' && ev.toX !== undefined && ev.toY !== undefined) {
           for (let i = 0; i < 3; i++) {
             this.orbs.push({
@@ -410,29 +423,15 @@ export class JuiceSystem {
         }
         break;
       }
-      case 'last_stand': {
-        // V2 1-HP LAST STAND: mega shockwave rings, gold flash and bold text.
-        this.addFlash(0.34, '#ffe9a8');
-        this.addShake(1.05);
-        this.addRing(x, y, 24, 460, 0.62, PALETTE.gold, 20);
-        this.addRing(x, y, 16, 320, 0.5, '#ffffff', 12);
-        this.addRing(x, y, 10, 190, 0.42, '#ff5a4e', 10);
-        this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 34, 260, 860);
-        this.floatText(x, y - 96, 'LAST STAND!', PALETTE.gold, 62, { strokeWidth: 12 }, 1.35);
-        break;
-      }
       case 'shockwave': {
-        if (ev.kind === 'last_stand') break; // handled by last_stand
         const isCounter = ev.kind === 'counter';
-        this.addRing(x, y, isCounter ? 24 : 16, isCounter ? 300 : 185, 0.42, isCounter ? '#a5b4fc' : PALETTE.gold, isCounter ? 14 : 11);
-        this.addRing(x, y, 8, isCounter ? 170 : 110, 0.32, '#ffffff', 6);
-        this.sparkBurst(x, y, isCounter ? '#a5b4fc' : PALETTE.gold, '#ffffff', isCounter ? 18 : 12, 180, 520);
-        this.addShake(isCounter ? 0.66 : 0.5);
-        if (isCounter) this.floatText(x, y - 54, 'COUNTER!', '#c7d2fe', 44, {}, 0.85);
+        this.addRing(x, y, isCounter ? 24 : 16, isCounter ? 280 : 185, 0.42, isCounter ? '#a5b4fc' : PALETTE.gold, isCounter ? 14 : 11);
+        this.addRing(x, y, 8, isCounter ? 160 : 110, 0.32, '#ffffff', 6);
+        this.sparkBurst(x, y, isCounter ? '#a5b4fc' : PALETTE.gold, '#ffffff', isCounter ? 16 : 12, 180, 520);
+        this.addShake(isCounter ? 0.58 : 0.45);
         break;
       }
       case 'dot': {
-        // Venom ticks get a small green fleck; lava handled by hit events.
         if (ev.kind === 'venom' && this.rng.chance(0.35)) this.sparkBurst(x, y, '#a3e635', '#ecfccb', 2, 40, 130);
         break;
       }

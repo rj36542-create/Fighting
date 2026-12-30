@@ -74,10 +74,8 @@ export class App {
   private modalRoot: HTMLDivElement;
   private toastRoot: HTMLDivElement;
   private controls: HTMLDivElement;
-  private btnQuit: HTMLButtonElement | null = null;
   private btnPause: HTMLButtonElement | null = null;
-  private btnCrate: HTMLButtonElement | null = null;
-  private btnSound: HTMLButtonElement | null = null;
+  private exportCancelled = false;
 
   private sfx = new SfxEngine(20261230);
   private leaderboard: LeaderboardData = normalizeLeaderboard(null);
@@ -233,10 +231,6 @@ export class App {
   private toggleSound(): void {
     this.muted = !this.muted;
     this.sfx.setMuted(this.muted);
-    if (this.btnSound) {
-      this.btnSound.innerHTML = '';
-      this.btnSound.append(svgIcon(this.muted ? ICONS.soundOff : ICONS.soundOn), h('span', null, this.muted ? 'MUTED' : 'SOUND'));
-    }
     this.toast(this.muted ? 'Sound off' : 'Sound on');
   }
 
@@ -455,7 +449,7 @@ export class App {
       h('span', { class: 'fb-rank' }, rank ? `#${rank}` : 'NEW'),
       h('span', { class: 'fb-name' }, def.name),
       h('span', { class: 'fb-title' }, def.title.toUpperCase()),
-      h('span', { class: 'fb-hook' }, h('span', null, `${def.weapon.damage} DMG`), ' · ', def.hook),
+      h('span', { class: 'fb-hook' }, h('span', null, def.directionStyle ?? 'DIRECTIONAL'), ' · ', def.hook),
     );
   }
 
@@ -485,12 +479,12 @@ export class App {
     const ranks = this.rankMap();
     const defA = getFighter(this.sandbox.a) ?? getStarterFallback();
     const defB = getFighter(this.sandbox.b) ?? getStarterFallback();
-    const OVERDRIVE_FALLBACK = 'Below 50% HP: +20% → +75% attack speed, +15% → +60% damage, crit hit-heal +4 → +10 HP';
+    const DOUBLING_FALLBACK = 'Every 5s: 2x -> 4x -> 8x -> 16x -> 32x -> 64x -> 128x signature territory surge';
 
     this.renderScreen((screen) => {
       screen.append(this.header('SANDBOX', () => this.showHome()));
 
-      // ---- V2 LIVE MATCHUP PREVIEW CARD (top of Sandbox) ----
+      // ---- LIVE MATCHUP PREVIEW CARD (top of Sandbox) ----
       const sideCol = (def: FighterDef, slot: 'a' | 'b'): HTMLElement => {
         const rank = ranks.get(def.id);
         const active = this.pickSlot === slot;
@@ -515,19 +509,19 @@ export class App {
           h(
             'div',
             { class: 'mu-badges' },
-            badge('HP', `${def.hp}`, 'hp'),
+            badge('STYLE', def.directionStyle ?? def.behavior.toUpperCase(), 'hp'),
             badge('SPEED', `${def.baseSpeed}`, 'spd'),
             badge('SCALING', scaleLabel, 'scl'),
           ),
           h(
             'div',
             { class: 'mu-power' },
-            h('span', { class: 'mu-power-k' }, 'BASE POWER'),
-            h('span', { class: 'mu-power-v' }, `${def.weapon.damage} DMG`),
+            h('span', { class: 'mu-power-k' }, 'TERRITORY GOAL'),
+            h('span', { class: 'mu-power-v' }, '50% → 100%'),
             h('span', { class: 'mu-hook' }, def.hook),
           ),
-          h('p', { class: 'mu-line' }, h('b', null, 'ESCALATION · '), def.escalationLine ?? def.powerLine),
-          h('p', { class: 'mu-line od' }, h('b', null, 'LOW-HP OVERDRIVE · '), def.overdriveLine ?? OVERDRIVE_FALLBACK),
+          h('p', { class: 'mu-line' }, h('b', null, 'SIGNATURE · '), def.escalationLine ?? def.powerLine),
+          h('p', { class: 'mu-line od' }, h('b', null, '5s DOUBLING · '), def.doublingLine ?? DOUBLING_FALLBACK),
         );
       };
       const preview = h(
@@ -563,7 +557,7 @@ export class App {
       };
       screen.append(h('div', { class: 'slot-tabs' }, tab('a', 'CORNER A · RED'), tab('b', 'CORNER B · CYAN')));
 
-      // ---- V2 2-column scrollable Fighter Card Grid (zero truncated names) ----
+      // ---- 2-column scrollable Fighter Card Grid ----
       const grid = h('div', { class: 'pick-grid v2' });
       for (const def of all) {
         const key = this.pickSlot;
@@ -599,9 +593,9 @@ export class App {
             h(
               'div',
               { class: 'pc-stats' },
-              h('span', { class: 'pc-stat hp' }, `HP ${def.hp}`),
+              h('span', { class: 'pc-stat hp' }, def.directionStyle ?? def.behavior.toUpperCase()),
               h('span', { class: 'pc-stat spd' }, `SPD ${def.baseSpeed}`),
-              h('span', { class: 'pc-stat dmg' }, `${def.weapon.damage} DMG`),
+              h('span', { class: 'pc-stat dmg' }, '5s ×2'),
             ),
             h('div', { class: 'pc-hook' }, this.emblemEl(def, 24), h('span', null, def.hook)),
           ),
@@ -995,28 +989,22 @@ export class App {
     if (this.qaFastForward > 0) {
       const qaOn = new URLSearchParams(window.location.search).get('qa') === '1';
       const frames = Math.floor(this.qaFastForward / DT);
-      const prevLs = new Map<number, number>();
-      const lastStands: Array<{ t: number; defId: string; side: number }> = [];
       let koAt: number | null = null;
       for (let i = 0; i < frames && this.director.phase !== 'finished'; i++) {
         this.director.stepFrame(DT);
-        if (qaOn) {
-          for (const b of this.director.engine.bodies) {
-            const prev = prevLs.get(b.uid) ?? 0;
-            if (b.lastStandTimer > prev && b.lastStandTimer > 2) lastStands.push({ t: this.director.timelineT, defId: b.defId, side: b.side });
-            prevLs.set(b.uid, b.lastStandTimer);
-          }
-          if (this.director.phase === 'outro' && koAt == null) koAt = this.director.timelineT;
-        }
+        if (qaOn && this.director.phase === 'outro' && koAt == null) koAt = this.director.timelineT;
       }
       if (qaOn) {
         (window as unknown as { __QA__?: unknown }).__QA__ = {
           timelineT: this.director.timelineT,
           phase: this.director.phase,
-          lastStands,
+          powerMult: this.director.engine.powerMult,
+          territory: [
+            Number(this.director.engine.territory.pct(0).toFixed(1)),
+            Number(this.director.engine.territory.pct(1).toFixed(1)),
+          ],
           koAt,
           winnerSide: this.director.engine.winnerSide,
-          bodies: this.director.engine.bodies.map((b) => ({ defId: b.defId, side: b.side, hp: Math.round(b.hp), maxHp: b.maxHp, lastStandTimer: Number(b.lastStandTimer.toFixed(2)) })),
         };
       }
       this.qaFastForward = 0;
@@ -1062,44 +1050,99 @@ export class App {
 
   private showControls(): void {
     clear(this.controls);
-    this.btnQuit = h('button', { class: 'ctrl-btn', type: 'button', title: 'Quit match', onClick: () => this.quitMatch() }, svgIcon(ICONS.close), h('span', null, 'QUIT'));
-    this.btnPause = h('button', { class: 'ctrl-btn', type: 'button', title: 'Pause', onClick: () => this.togglePause() }, svgIcon(ICONS.pause), h('span', null, 'PAUSE'));
-    this.btnCrate = h('button', { class: 'ctrl-btn crate', type: 'button', title: 'Drop a Mystery Power Crate', onClick: () => this.dropCrate() }, svgIcon(ICONS.crate), h('span', null, 'DROP CRATE'));
-    this.btnSound = h('button', { class: 'ctrl-btn', type: 'button', title: 'Sound', onClick: () => this.toggleSound() }, svgIcon(this.muted ? ICONS.soundOff : ICONS.soundOn), h('span', null, this.muted ? 'MUTED' : 'SOUND'));
-    this.controls.append(this.btnQuit, this.btnPause, this.btnCrate, this.btnSound);
+    this.controls.className = 'match-controls top-right-pause';
+    this.btnPause = h(
+      'button',
+      {
+        class: 'pause-fab',
+        type: 'button',
+        title: 'Pause & Options',
+        'aria-label': 'Pause match',
+        onClick: () => this.togglePause(),
+      },
+      svgIcon(ICONS.pause, '0 0 24 24', 18),
+    );
+    this.controls.append(this.btnPause);
     this.controls.classList.remove('hidden');
   }
 
   private updateControls(): void {
     const d = this.director;
     if (!d || this.directorMode) return;
-    if (this.btnCrate) {
-      const spawned = d.engine.crateSpawnedAt !== null;
-      const canDrop = d.phase === 'fight' && !d.engine.crate && !spawned;
-      // V2: the label always stays DROP CRATE so the bottom row reads QUIT / PAUSE / DROP CRATE / SOUND.
-      this.btnCrate.title = d.engine.crate?.active ? 'Crate active' : spawned ? 'Crate already used' : d.phase === 'intro' ? 'Crate unlocks at the bell' : 'Drop a Mystery Power Crate';
-      if (this.btnCrate.disabled === canDrop) this.btnCrate.disabled = !canDrop;
-    }
-    if (this.btnPause) {
-      const span = this.btnPause.querySelector('span');
-      const want = this.paused ? 'RESUME' : 'PAUSE';
-      if (span && span.textContent !== want) span.textContent = want;
+    const hide = d.phase === 'finished';
+    if (hide && !this.controls.classList.contains('hidden')) {
+      this.controls.classList.add('hidden');
+    } else if (!hide && this.controls.classList.contains('hidden')) {
+      this.controls.classList.remove('hidden');
     }
   }
 
   private togglePause(): void {
     if (this.director?.phase === 'finished') return;
     this.paused = !this.paused;
-    this.toast(this.paused ? 'Paused' : 'Resumed');
+    if (this.paused) {
+      this.showPauseModal();
+    } else {
+      clear(this.modalRoot);
+      this.lastTs = 0;
+    }
   }
 
-  private dropCrate(): void {
-    if (!this.director) return;
-    const ok = this.director.forceCrate();
-    this.toast(ok ? 'Mystery Power Crate incoming!' : 'Crate already used this match');
+  private showPauseModal(): void {
+    const soundLabel = (): string => (this.muted ? 'SOUND: MUTED' : 'SOUND: ON');
+    const soundBtn = h(
+      'button',
+      {
+        class: 'btn btn-ghost',
+        type: 'button',
+        onClick: () => {
+          this.toggleSound();
+          soundBtn.textContent = soundLabel();
+        },
+      },
+      soundLabel(),
+    );
+
+    const modal = h(
+      'div',
+      { class: 'modal-screen' },
+      h(
+        'div',
+        { class: 'panel pause-panel' },
+        h('div', { class: 'eyebrow' }, 'MATCH PAUSED'),
+        h('h2', { class: 'panel-title gold' }, 'OPTIONS'),
+        h(
+          'button',
+          {
+            class: 'btn btn-primary btn-big',
+            type: 'button',
+            onClick: () => {
+              this.paused = false;
+              this.lastTs = 0;
+              clear(this.modalRoot);
+            },
+          },
+          svgIcon(ICONS.play, '0 0 24 24', 22),
+          h('span', null, 'RESUME'),
+        ),
+        soundBtn,
+        h(
+          'button',
+          {
+            class: 'btn btn-danger',
+            type: 'button',
+            onClick: () => this.quitMatch(),
+          },
+          'QUIT MATCH',
+        ),
+      ),
+    );
+    clear(this.modalRoot);
+    this.modalRoot.append(modal);
   }
 
   private quitMatch(): void {
+    this.exportCancelled = true;
     cancelAnimationFrame(this.raf);
     if (this.resultTimer !== null) {
       window.clearTimeout(this.resultTimer);
@@ -1116,6 +1159,7 @@ export class App {
   private onMatchComplete(res: DirectorResult): void {
     this.leaderboard = normalizeLeaderboard(res.leaderboardAfter);
     saveLeaderboardToStorage(this.leaderboard);
+    this.controls.classList.add('hidden');
     if (this.directorMode) {
       this.showDirectorEndModal(res);
       return;
@@ -1123,7 +1167,7 @@ export class App {
     this.resultTimer = window.setTimeout(() => {
       this.resultTimer = null;
       if (this.mode === 'match') this.showResultModal(res);
-    }, 500);
+    }, 150);
   }
 
   private captureToPng(): string {
@@ -1134,10 +1178,122 @@ export class App {
     }
   }
 
+  private downloadUrl(url: string, filename: string): void {
+    const a = h('a', { href: url, download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+
+  private async exportMatchVideoWebm(res: DirectorResult, btn: HTMLButtonElement): Promise<void> {
+    if (typeof MediaRecorder === 'undefined') {
+      this.toast('In-browser video export unavailable here — copy the CLI command below');
+      return;
+    }
+    const defA = getFighter(res.script.meta.fighterA as string) ?? getStarterFallback();
+    const defB = getFighter(res.script.meta.fighterB as string) ?? getStarterFallback();
+    const origText = btn.textContent ?? 'SAVE VIDEO (.WEBM)';
+    this.exportCancelled = false;
+    btn.disabled = true;
+
+    try {
+      const W = 720;
+      const H = 1280;
+      const hiCanvas = document.createElement('canvas');
+      hiCanvas.width = 1080;
+      hiCanvas.height = 1920;
+      const hiCtx = hiCanvas.getContext('2d', { alpha: false });
+      const recCanvas = document.createElement('canvas');
+      recCanvas.width = W;
+      recCanvas.height = H;
+      const recCtx = recCanvas.getContext('2d', { alpha: false });
+      if (!hiCtx || !recCtx) throw new Error('Canvas unavailable');
+
+      const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? 'video/webm';
+      const stream = recCanvas.captureStream(30);
+      const chunks: BlobPart[] = [];
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_200_000 });
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      const donePromise = new Promise<Blob>((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mime }));
+      });
+
+      const replay = new Director({
+        defA,
+        defB,
+        chaos: res.chaos,
+        arena: res.arenaTheme,
+        seed: res.seed,
+        leaderboard: res.leaderboardBefore,
+      });
+
+      const estFrames = Math.max(1, res.frames);
+      recorder.start(200);
+
+      let f = 0;
+      while (replay.phase !== 'finished' && !this.exportCancelled) {
+        replay.stepFrame(DT);
+        f++;
+        // Capture every 2nd 60fps simulation frame (clean 30fps video render).
+        const doneNow = replay.phase === ('finished' as string);
+        if (f % 2 === 0 || doneNow) {
+          hiCtx.setTransform(1, 0, 0, 1, 0, 0);
+          replay.render(hiCtx);
+          recCtx.drawImage(hiCanvas, 0, 0, W, H);
+          const pct = Math.min(99, Math.round((f / estFrames) * 100));
+          btn.textContent = `SAVING VIDEO ${pct}%...`;
+          await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        }
+      }
+
+      if (recorder.state !== 'inactive') recorder.stop();
+      const blob = await donePromise;
+      if (this.exportCancelled) return;
+      const url = URL.createObjectURL(blob);
+      this.downloadUrl(url, `${res.matchId}.webm`);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      this.toast('Match video saved (.webm)');
+    } catch {
+      this.toast('Video export failed in this browser — use Snapshot or CLI below');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+
   private showResultModal(res: DirectorResult): void {
     const r = res.result;
     const rankLine = r.rankUp ? `RANK UP  #${r.winnerRankBefore} → #${r.winnerRankAfter}` : `Rank #${r.winnerRankAfter} · +${r.winnerDelta} RP`;
-    const img = h('img', { class: 'result-frame', alt: 'Final leaderboard frame', src: this.captureToPng() });
+    const snapUrl = this.captureToPng();
+    const img = h('img', { class: 'result-frame', alt: 'Final victory frame', src: snapUrl });
+
+    const videoBtn = h('button', { class: 'btn btn-gold', type: 'button' }, 'SAVE VIDEO (.WEBM)');
+    videoBtn.addEventListener('click', () => {
+      void this.exportMatchVideoWebm(res, videoBtn);
+    });
+
+    const pngBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'SAVE SNAPSHOT (.PNG)');
+    pngBtn.addEventListener('click', () => {
+      if (!snapUrl) {
+        this.toast('Snapshot unavailable');
+        return;
+      }
+      this.downloadUrl(snapUrl, `${res.matchId}_win.png`);
+      this.toast('Snapshot saved (.png)');
+    });
+
+    const cliCmd = `npm run export:short -- --a=${res.script.meta.fighterA} --b=${res.script.meta.fighterB} --chaos=${res.chaos} --seed=${res.seed}`;
+    const cliBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'COPY EXPORT CLI');
+    cliBtn.addEventListener('click', () => {
+      void navigator.clipboard?.writeText(cliCmd).then(
+        () => this.toast('1080p MP4 export command copied'),
+        () => this.toast('Clipboard unavailable'),
+      );
+    });
+
     const scriptBox = h('pre', { class: 'script-box' }, res.script.ttsText);
     const copyBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'COPY SCRIPT');
     copyBtn.addEventListener('click', () => {
@@ -1150,10 +1306,7 @@ export class App {
     dlBtn.addEventListener('click', () => {
       const blob = new Blob([res.script.plain], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
-      const a = h('a', { href: url, download: `${res.matchId}_script.txt` });
-      document.body.append(a);
-      a.click();
-      a.remove();
+      this.downloadUrl(url, `${res.matchId}_script.txt`);
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     });
 
@@ -1165,17 +1318,30 @@ export class App {
         { class: 'panel result-panel' },
         h('div', { class: 'eyebrow' }, `${res.script.title} · ${getChaosRule(res.chaos).shortName}`),
         h('h2', { class: 'panel-title gold' }, `${r.winnerName} WINS!`),
-        h('div', { class: 'result-chips' }, h('span', { class: 'pill gold' }, rankLine), h('span', { class: 'pill' }, `${r.streakAfter} WIN STREAK`), h('span', { class: 'pill' }, `${res.summary.duration.toFixed(1)}s FIGHT`)),
-        img,
-        h('div', { class: 'section-label' }, 'AUTO-GENERATED VOICEOVER SCRIPT'),
-        scriptBox,
-        h('div', { class: 'btn-row' }, copyBtn, dlBtn),
         h(
           'div',
-          { class: 'btn-row' },
-          h('button', { class: 'btn btn-ghost', type: 'button', onClick: () => this.quitMatch() }, 'HOME'),
-          h('button', { class: 'btn btn-primary', type: 'button', onClick: () => this.startMatch({ a: res.script.meta.fighterA as string, b: res.script.meta.fighterB as string, chaos: res.chaos, seed: randomSeed() }) }, 'REMATCH'),
-          h('button', { class: 'btn btn-primary', type: 'button', onClick: () => this.playRanked() }, 'PLAY NEXT RANKED'),
+          { class: 'result-chips' },
+          h('span', { class: 'pill gold' }, rankLine),
+          h('span', { class: 'pill' }, '100% TERRITORY'),
+          h('span', { class: 'pill' }, `MAX ${res.summary.maxMultiplier}x`),
+          h('span', { class: 'pill' }, `${res.summary.duration.toFixed(1)}s`),
+        ),
+        img,
+        h('div', { class: 'section-label' }, 'SAVE & EXPORT'),
+        h('div', { class: 'export-actions' }, videoBtn, pngBtn, cliBtn),
+        h('div', { class: 'section-label' }, 'VOICEOVER SCRIPT'),
+        scriptBox,
+        h('div', { class: 'export-script-row' }, copyBtn, dlBtn),
+        h(
+          'div',
+          { class: 'result-nav-stack' },
+          h('button', { class: 'btn btn-primary btn-big result-next-btn', type: 'button', onClick: () => this.playRanked() }, 'PLAY NEXT RANKED'),
+          h(
+            'div',
+            { class: 'result-nav-pair' },
+            h('button', { class: 'btn btn-ghost', type: 'button', onClick: () => this.startMatch({ a: res.script.meta.fighterA as string, b: res.script.meta.fighterB as string, chaos: res.chaos, seed: randomSeed() }) }, 'REMATCH'),
+            h('button', { class: 'btn btn-ghost', type: 'button', onClick: () => this.quitMatch() }, 'HOME'),
+          ),
         ),
       ),
     );
@@ -1193,7 +1359,7 @@ export class App {
         h('div', { class: 'eyebrow' }, `DIRECTOR MODE · ${res.arenaTheme.toUpperCase()} ARENA`),
         h('h2', { class: 'panel-title gold' }, `${res.result.winnerName} WINS!`),
         h('p', { class: 'muted small' }, `Rank #${res.result.winnerRankBefore} → #${res.result.winnerRankAfter} · ${res.totalDuration.toFixed(2)}s · ${res.frames} frames`),
-        h('div', { class: 'btn-row' },
+        h('div', { class: 'result-nav-pair' },
           h('button', { class: 'btn btn-ghost', type: 'button', onClick: () => { window.location.href = window.location.pathname; } }, 'EXIT DIRECTOR'),
           h('button', { class: 'btn btn-primary', type: 'button', onClick: () => {
             this.leaderboard = normalizeLeaderboard({ ...res.leaderboardBefore });

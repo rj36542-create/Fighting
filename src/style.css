@@ -1620,42 +1620,106 @@ select.text-input {
   }
 }
 
-/* ---- Bottom controls: QUIT / PAUSE / DROP CRATE / SOUND in ONE row (down to 360px) ---- */
-.match-controls {
-  width: auto;
-  max-width: calc(100vw - 10px);
-  flex-wrap: nowrap;
+/* ---- V3 Zero-Clutter Top-Right Pause Icon & Save/Export Screen ---- */
+.match-controls.top-right-pause {
+  left: auto;
+  bottom: auto;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(10px + env(safe-area-inset-right));
+  transform: none;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.pause-fab {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 22px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(12, 16, 28, 0.68);
+  color: var(--paper);
+  opacity: 0.45;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.16s ease, transform 0.12s ease;
 }
-.ctrl-btn {
-  flex: 0 1 auto;
+
+.pause-fab:hover,
+.pause-fab:focus-visible {
+  opacity: 0.92;
+}
+
+.pause-fab:active {
+  transform: scale(0.94);
+  opacity: 1;
+}
+
+.pause-panel {
+  max-width: 360px;
+  text-align: center;
+  gap: 12px;
+}
+
+.export-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 440px) {
+  .export-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .export-actions > .btn:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.export-actions .btn,
+.export-script-row .btn,
+.result-nav-stack .btn,
+.result-nav-pair .btn {
+  width: 100%;
   min-width: 0;
-  gap: 4px;
-  font-size: 10px;
-  letter-spacing: 0.6px;
-  padding: 8px 8px;
-  border-width: 2px;
-  white-space: nowrap;
+  justify-content: center;
+  font-size: 14px;
+  padding: 12px 10px;
 }
-.ctrl-btn svg {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
+
+.export-script-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
-@media (max-width: 380px) {
-  .ctrl-btn {
-    font-size: 9px;
-    padding: 7px 6px;
-    letter-spacing: 0.3px;
-    gap: 3px;
-  }
-  .ctrl-btn svg {
-    width: 12px;
-    height: 12px;
-  }
+
+.result-nav-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.result-next-btn {
+  font-size: 18px !important;
+  padding: 14px 12px !important;
+}
+
+.result-nav-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+#toast-root {
+  bottom: calc(20px + env(safe-area-inset-bottom));
 }
 
 /* --------------------------- export mode --------------------------- */

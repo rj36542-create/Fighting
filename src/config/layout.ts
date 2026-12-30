@@ -20,13 +20,13 @@ export const SAFE = {
   safeRight: 1080 * 0.86,
 } as const;
 
-/** Intro / outro timings from the Shorts director spec. */
+/** Intro / outro timings from the V3 Shorts director spec (9.5s total Phase C). */
 export const DIRECTOR = {
   INTRO_SECONDS: 4,
-  OUTRO_SECONDS: 6.5,
-  KO_SLOWMO_SECONDS: 0.5,
-  LEADERBOARD_ENTER_SECONDS: 1.2,
-  COMMENT_BAIT_SECONDS: 4.5,
+  KO_SLOWMO_SECONDS: 2.2,
+  OUTRO_SECONDS: 7.3,
+  LEADERBOARD_ENTER_SECONDS: 0.4,
+  COMMENT_BAIT_SECONDS: 4.3,
   OVERTIME_SECONDS: 30,
   SUDDEN_DEATH_SECONDS: 55,
 } as const;

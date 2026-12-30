@@ -146,6 +146,9 @@ export interface FighterDef {
   escalationLine?: string;
   /** V2: one-line low-HP Overdrive explanation shown in the Sandbox preview card. */
   overdriveLine?: string;
+  /** V3: signature directional movement style label & 5-second doubling rule. */
+  directionStyle?: string;
+  doublingLine?: string;
   /** Comment-bait text used by falling comment cards. */
   fanComment: string;
   hp: number;

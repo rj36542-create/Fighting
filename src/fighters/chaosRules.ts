@@ -27,7 +27,7 @@ export const CHAOS_RULES: readonly ChaosRuleDef[] = [
     id: 'boss_vs_minis',
     name: '1 BOSS VS 12 MINIS',
     shortName: 'BOSS 1v12',
-    description: 'One giant 400 HP champion versus twelve 25 HP swarm fighters.',
+    description: 'One giant armored champion versus twelve fast swarm fighters.',
     arena: 'stone',
   },
   {

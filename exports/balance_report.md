@@ -1,52 +1,50 @@
-# ARENA CHAOS — Balance Report
+# ARENA CHAOS — V3 Territory War Balance Report
 
 - Seed: `12345`
 - Matches per pairing: **100** (round robin: 6600 standard matches)
-- Simulated time: **261968s** in 50.70s wall clock (**5167x realtime**)
-- Match duration: avg **39.7s**, min 15.2s, max 86.7s
-- Overtime (30s drop) rate: **88.7%** · Sudden Death rate: **8.9%**
+- Simulated time: **248674s** in 112.58s wall clock (**2209x realtime**)
+- Match duration: avg **37.7s**, min 25.6s, max 56.4s
+- 64x+ power escalation rate: **100.0%**
 - Stalemates / timeouts: **0** (0 timeouts)
 
-## V2 Pacing & Natural Comeback Audit (unrigged)
+## V3 Pacing & Comeback Audit (unrigged)
 
-- Average fight duration: **39.7s** (target 35–60s) · range 15.2s – 86.7s
-- 1-HP LAST STAND triggered: **57.2%** of matches (3776/6600)
-- **1-HP Clutch/Comeback rate** (LAST STAND at 1 HP → went on to win): **13.5%** of matches (target ~10–25%) · 23.6% of Last Stands convert
-- Winner dipped ≤15% HP at any point and still won: **60.4%** of matches (supplementary)
-- Sub-15% HP comeback (dropped ≤15%, recovered to ≥40% HP or won): **60.5%** of matches · recovered to ≥40% HP: **3.3%**
+- Average fight duration: **37.7s** (target 25–55s) · range 25.6s – 56.4s
+- Winner dipped ≤22% territory and still won: **5.0%** of matches
+- Sub-20% territory comeback rate: **0.4%** of matches
 
 ## Standard Ranked Duel — Win Rates (target 35%–65%)
 
-| # | Fighter | Wins | Losses | Win Rate | Avg Duration | 30s Drop Rate | Low-HP Wins | Status |
-|---|---------|------|--------|----------|--------------|---------------|-------------|--------|
-| 1 | SHIELD | 650 | 450 | **59.1%** | 43.4s | 93.9% | 240/690 | PASS |
-| 2 | WILDCARD | 637 | 463 | **57.9%** | 42.0s | 95.7% | 392/855 | PASS |
-| 3 | LASER | 630 | 470 | **57.3%** | 43.9s | 96.5% | 492/962 | PASS |
-| 4 | BOW | 581 | 519 | **52.8%** | 38.4s | 92.7% | 436/954 | PASS |
-| 5 | BOOMERANG | 571 | 529 | **51.9%** | 34.5s | 76.8% | 297/826 | PASS |
-| 6 | MAGNET | 558 | 542 | **50.7%** | 36.7s | 87.7% | 361/903 | PASS |
-| 7 | CLONE | 534 | 566 | **48.5%** | 35.5s | 67.9% | 269/835 | PASS |
-| 8 | DAGGER | 525 | 575 | **47.7%** | 37.8s | 89.3% | 362/937 | PASS |
-| 9 | HAMMER | 498 | 602 | **45.3%** | 39.0s | 95.0% | 300/902 | PASS |
-| 10 | POISON | 496 | 604 | **45.1%** | 34.8s | 81.5% | 342/946 | PASS |
-| 11 | VAMPIRE | 496 | 604 | **45.1%** | 52.2s | 99.7% | 234/838 | PASS |
-| 12 | SWORD | 424 | 676 | **38.5%** | 38.1s | 87.5% | 263/939 | PASS |
+| # | Fighter | Wins | Losses | Win Rate | Avg Duration | 64x+ Rate | Comebacks | Status |
+|---|---------|------|--------|----------|--------------|-----------|-----------|--------|
+| 1 | CLONE | 646 | 454 | **58.7%** | 38.7s | 100.0% | 6/460 | PASS |
+| 2 | VAMPIRE | 638 | 462 | **58.0%** | 36.7s | 100.0% | 7/469 | PASS |
+| 3 | BOOMERANG | 618 | 482 | **56.2%** | 37.3s | 99.9% | 18/500 | PASS |
+| 4 | POISON | 613 | 487 | **55.7%** | 37.6s | 100.0% | 6/493 | PASS |
+| 5 | MAGNET | 609 | 491 | **55.4%** | 38.3s | 100.0% | 75/566 | PASS |
+| 6 | HAMMER | 605 | 495 | **55.0%** | 37.5s | 100.0% | 4/499 | PASS |
+| 7 | BOW | 562 | 538 | **51.1%** | 37.4s | 100.0% | 39/577 | PASS |
+| 8 | DAGGER | 523 | 577 | **47.5%** | 38.4s | 100.0% | 5/582 | PASS |
+| 9 | LASER | 488 | 612 | **44.4%** | 36.9s | 100.0% | 20/632 | PASS |
+| 10 | WILDCARD | 470 | 630 | **42.7%** | 37.3s | 100.0% | 0/630 | PASS |
+| 11 | SHIELD | 428 | 672 | **38.9%** | 38.7s | 99.9% | 1/673 | PASS |
+| 12 | SWORD | 400 | 700 | **36.4%** | 37.4s | 100.0% | 0/700 | PASS |
 
 ## Chaos Rules Audit
 
-| Chaos Rule | Matches | Avg Duration | Max Duration | 30s Drop Rate | Sudden Death Rate | Stalemates |
-|------------|---------|--------------|--------------|---------------|-------------------|------------|
-| STANDARD RANKED DUEL | 96 | 39.3s | 66.9s | 87.5% | 8.3% | 0 |
-| SPEED DOUBLES ON HIT | 96 | 36.6s | 56.5s | 83.3% | 1.0% | 0 |
-| SHRINKING LAVA ARENA | 96 | 38.0s | 62.1s | 84.4% | 7.3% | 0 |
-| 1 BOSS VS 12 MINIS | 96 | 13.0s | 40.8s | 5.2% | 0.0% | 0 |
-| WEAPON SWAP EVERY 10s | 96 | 46.7s | 76.5s | 86.5% | 24.0% | 0 |
-| RICOCHET MADNESS | 96 | 43.0s | 69.6s | 96.9% | 12.5% | 0 |
+| Chaos Rule | Matches | Avg Duration | Max Duration | 64x+ Rate | Sudden Death Rate | Stalemates |
+|------------|---------|--------------|--------------|-----------|-------------------|------------|
+| STANDARD RANKED DUEL | 96 | 37.4s | 53.1s | 100.0% | 0.0% | 0 |
+| SPEED DOUBLES ON HIT | 96 | 37.7s | 56.0s | 100.0% | 0.0% | 0 |
+| SHRINKING LAVA ARENA | 96 | 37.7s | 55.6s | 100.0% | 0.0% | 0 |
+| 1 BOSS VS 12 MINIS | 96 | 35.7s | 46.3s | 96.9% | 0.0% | 0 |
+| WEAPON SWAP EVERY 10s | 96 | 37.6s | 43.3s | 100.0% | 0.0% | 0 |
+| RICOCHET MADNESS | 96 | 37.3s | 49.3s | 100.0% | 0.0% | 0 |
 
 ## Anti-Catch Law Audit
 
-- Matches audited frame-by-frame: **36** across all 6 chaos rules (91352 frames)
-- Speed range observed: **260.00 – 980.00 px/s** (allowed 260–980)
+- Matches audited frame-by-frame: **36** across all 6 chaos rules (84127 frames)
+- Speed range observed: **240.00 – 980.00 px/s** (allowed 240–980)
 - Max body overlap after pushApart: **0.00 px**
 - Max distance outside shrinking walls after constraints: **0.00 px**
 - Violations: **none**
@@ -54,13 +52,13 @@
 ## Determinism (same seed twice → identical summary)
 
 - Result: **PASS**
-  - sword vs laser [standard] seed 3282144377: winner=laser t=37.25s deterministic
-  - clone vs poison [shrinking_lava] seed 3544624825: winner=clone t=31.93s deterministic
-  - hammer vs wildcard [boss_vs_minis] seed 852558438: winner=hammer t=9.97s deterministic
-  - poison vs dagger [weapon_swap] seed 2886254757: winner=poison t=36.50s deterministic
-  - bow vs bow [ricochet_madness] seed 1482145491: winner=bow t=53.43s deterministic
-  - dagger vs shield [speed_doubles] seed 2353978800: winner=dagger t=39.93s deterministic
+  - sword vs laser [standard] seed 3282144377: winner=laser t=39.00s deterministic
+  - clone vs poison [shrinking_lava] seed 3544624825: winner=clone t=35.50s deterministic
+  - hammer vs wildcard [boss_vs_minis] seed 852558438: winner=hammer t=34.17s deterministic
+  - poison vs dagger [weapon_swap] seed 2886254757: winner=dagger t=36.67s deterministic
+  - bow vs bow [ricochet_madness] seed 1482145491: winner=bow t=37.00s deterministic
+  - dagger vs shield [speed_doubles] seed 2353978800: winner=dagger t=37.67s deterministic
 
 ## Verdict
 
-**PASS** — every fighter is inside 35%–65%, average fight lands in 35–60s, zero stalemates, zero law violations, deterministic replays.
+**PASS** — every fighter is inside 35%–65%, average fight lands in 25–55s, zero stalemates, zero law violations, deterministic replays.

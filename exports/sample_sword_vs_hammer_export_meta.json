@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-12-30T19:05:11.717Z",
+  "results": [
+    {
+      "label": "sample_sword_vs_hammer",
+      "video": "exports/sample_sword_vs_hammer.mp4",
+      "script": "exports/sample_sword_vs_hammer_script.txt",
+      "scriptJson": "exports/sample_sword_vs_hammer_script.json",
+      "frames": 3319,
+      "duration": 55.31666666666481,
+      "fightDuration": 40.16666666666567,
+      "winner": "sword",
+      "loser": "hammer",
+      "chaos": "standard",
+      "seed": 42,
+      "keyframes": [
+        "intro",
+        "outro"
+      ],
+      "scriptHeader": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT | Match: SWORD vs HAMMER · Chaos: standard · Seed 42 | Video: 0:55 (55.3s = intro 4.0s + fight 41.8s + victory 2.2s + outro 7.3s) | Result: SWORD 100% Territory Conquest in 40.2s · max 128x · hits 16–22 · rank #3 → #2 (RANK UP)"
+    }
+  ]
+}

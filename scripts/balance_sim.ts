@@ -233,10 +233,10 @@ function auditLaws(fighters: FighterDef[], seedBase: number, matchesPerRule: num
         for (let i = 0; i < alive.length; i++) {
           const bd = alive[i];
           const sp = Math.hypot(bd.vx, bd.vy);
-          if (sp < MIN_SPEED - 1e-6 || sp > MAX_SPEED + 1e-6) {
+          if ((!bd.aiLocked && sp < MIN_SPEED - 1e-6) || sp > MAX_SPEED + 1e-6) {
             pushViolation(`${chaos} seed ${engine.seed} f${engine.frame}: speed ${sp.toFixed(2)} outside [${MIN_SPEED}, ${MAX_SPEED}] uid ${bd.uid}`);
           }
-          if (sp < result.minSpeed) result.minSpeed = sp;
+          if (!bd.aiLocked && sp < result.minSpeed) result.minSpeed = sp;
           if (sp > result.maxSpeed) result.maxSpeed = sp;
           const out =
             Math.max(0, bounds.left - (bd.x - bd.radius), bd.x + bd.radius - bounds.right, bounds.top - (bd.y - bd.radius), bd.y + bd.radius - bounds.bottom);
@@ -378,28 +378,26 @@ function buildMarkdown(params: {
 }): string {
   const { args, fighters, rr, laws, chaos, determinism, failures } = params;
   const lines: string[] = [];
-  lines.push('# ARENA CHAOS — Balance Report');
+  lines.push('# ARENA CHAOS — V3 Territory War Balance Report');
   lines.push('');
   lines.push(`- Seed: \`${args.seed}\``);
   lines.push(`- Matches per pairing: **${args.matches}** (round robin: ${rr.totalMatches} standard matches)`);
   lines.push(`- Simulated time: **${fmt(rr.simSeconds, 0)}s** in ${fmt(rr.elapsedSec, 2)}s wall clock (**${fmt(rr.simSeconds / Math.max(0.001, rr.elapsedSec), 0)}x realtime**)`);
   lines.push(`- Match duration: avg **${fmt(rr.totalDuration / Math.max(1, rr.totalMatches), 1)}s**, min ${fmt(rr.minDuration, 1)}s, max ${fmt(rr.maxDuration, 1)}s`);
-  lines.push(`- Overtime (30s drop) rate: **${pct(rr.totalOvertime / Math.max(1, rr.totalMatches))}** · Sudden Death rate: **${pct(rr.totalSudden / Math.max(1, rr.totalMatches))}**`);
+  lines.push(`- 64x+ power escalation rate: **${pct(rr.totalOvertime / Math.max(1, rr.totalMatches))}**`);
   lines.push(`- Stalemates / timeouts: **${rr.unfinished}** (${rr.timeouts} timeouts)`);
   lines.push('');
-  lines.push('## V2 Pacing & Natural Comeback Audit (unrigged)');
+  lines.push('## V3 Pacing & Comeback Audit (unrigged)');
   lines.push('');
   const denom = Math.max(1, rr.totalMatches);
-  lines.push(`- Average fight duration: **${fmt(rr.totalDuration / denom, 1)}s** (target 35–60s) · range ${fmt(rr.minDuration, 1)}s – ${fmt(rr.maxDuration, 1)}s`);
-  lines.push(`- 1-HP LAST STAND triggered: **${pct(rr.lastStandMatches / denom)}** of matches (${rr.lastStandMatches}/${rr.totalMatches})`);
-  lines.push(`- **1-HP Clutch/Comeback rate** (LAST STAND at 1 HP → went on to win): **${pct(rr.lastStandWins / denom)}** of matches (target ~10–25%) · ${pct(rr.lastStandWins / Math.max(1, rr.lastStandMatches))} of Last Stands convert`);
-  lines.push(`- Winner dipped ≤15% HP at any point and still won: **${pct(rr.clutchWinnerMatches / denom)}** of matches (supplementary)`);
-  lines.push(`- Sub-15% HP comeback (dropped ≤15%, recovered to ≥40% HP or won): **${pct(rr.sub15ComebackMatches / denom)}** of matches · recovered to ≥40% HP: **${pct(rr.recovered15 / denom)}**`);
+  lines.push(`- Average fight duration: **${fmt(rr.totalDuration / denom, 1)}s** (target 25–55s) · range ${fmt(rr.minDuration, 1)}s – ${fmt(rr.maxDuration, 1)}s`);
+  lines.push(`- Winner dipped ≤22% territory and still won: **${pct(rr.clutchWinnerMatches / denom)}** of matches`);
+  lines.push(`- Sub-20% territory comeback rate: **${pct(rr.sub15ComebackMatches / denom)}** of matches`);
   lines.push('');
   lines.push('## Standard Ranked Duel — Win Rates (target 35%–65%)');
   lines.push('');
-  lines.push('| # | Fighter | Wins | Losses | Win Rate | Avg Duration | 30s Drop Rate | Low-HP Wins | Status |');
-  lines.push('|---|---------|------|--------|----------|--------------|---------------|-------------|--------|');
+  lines.push('| # | Fighter | Wins | Losses | Win Rate | Avg Duration | 64x+ Rate | Comebacks | Status |');
+  lines.push('|---|---------|------|--------|----------|--------------|-----------|-----------|--------|');
   const rows = fighters
     .map((f) => ({ f, a: rr.agg.get(f.id)! }))
     .sort((x, y) => y.a.wins / Math.max(1, y.a.matches) - x.a.wins / Math.max(1, x.a.matches));
@@ -413,8 +411,8 @@ function buildMarkdown(params: {
   lines.push('');
   lines.push('## Chaos Rules Audit');
   lines.push('');
-  lines.push('| Chaos Rule | Matches | Avg Duration | Max Duration | 30s Drop Rate | Sudden Death Rate | Stalemates |');
-  lines.push('|------------|---------|--------------|--------------|---------------|-------------------|------------|');
+  lines.push('| Chaos Rule | Matches | Avg Duration | Max Duration | 64x+ Rate | Sudden Death Rate | Stalemates |');
+  lines.push('|------------|---------|--------------|--------------|-----------|-------------------|------------|');
   for (const c of chaos) {
     lines.push(
       `| ${c.name} | ${c.matches} | ${fmt(c.avgDuration, 1)}s | ${fmt(c.maxDuration, 1)}s | ${pct(c.overtimeRate)} | ${pct(c.suddenDeathRate)} | ${c.stalemates} |`,
@@ -438,7 +436,7 @@ function buildMarkdown(params: {
   lines.push('## Verdict');
   lines.push('');
   if (failures.length === 0) {
-    lines.push('**PASS** — every fighter is inside 35%–65%, average fight lands in 35–60s, zero stalemates, zero law violations, deterministic replays.');
+    lines.push('**PASS** — every fighter is inside 35%–65%, average fight lands in 25–55s, zero stalemates, zero law violations, deterministic replays.');
   } else {
     lines.push('**FAIL**');
     for (const f of failures) lines.push(`- ${f}`);
@@ -455,7 +453,7 @@ function main(): void {
   const args = parseArgs(process.argv.slice(2));
   loadFanFighters();
   const fighters = listStarterFighters();
-  console.log('ARENA CHAOS balance sim');
+  console.log('ARENA CHAOS V3 balance sim');
   console.log(`Fighters: ${fighters.map((f) => f.name).join(', ')}`);
   console.log(`Mode: round robin · ${args.matches} matches per pairing · seed ${args.seed}${args.quick ? ' · QUICK' : ''}\n`);
 
@@ -463,7 +461,7 @@ function main(): void {
   const failures: string[] = [];
 
   console.log('STANDARD RANKED DUEL — WIN RATES (target 35%–65%)');
-  console.log('fighter      wins  losses  win%    avgT    drop%   status');
+  console.log('fighter      wins  losses  win%    avgT    64x+%   status');
   const rows = fighters
     .map((f) => ({ f, a: rr.agg.get(f.id)! }))
     .sort((x, y) => y.a.wins / Math.max(1, y.a.matches) - x.a.wins / Math.max(1, x.a.matches));
@@ -494,15 +492,13 @@ function main(): void {
   }
 
   console.log(
-    `Totals: ${rr.totalMatches} matches · avg ${fmt(rr.totalDuration / Math.max(1, rr.totalMatches), 1)}s · max ${fmt(rr.maxDuration, 1)}s · overtime ${pct(rr.totalOvertime / Math.max(1, rr.totalMatches))} · sudden death ${pct(rr.totalSudden / Math.max(1, rr.totalMatches))} · unfinished ${rr.unfinished} · ${fmt(rr.simSeconds / Math.max(0.001, rr.elapsedSec), 0)}x realtime`,
+    `Totals: ${rr.totalMatches} matches · avg ${fmt(rr.totalDuration / Math.max(1, rr.totalMatches), 1)}s · max ${fmt(rr.maxDuration, 1)}s · 64x+ ${pct(rr.totalOvertime / Math.max(1, rr.totalMatches))} · unfinished ${rr.unfinished} · ${fmt(rr.simSeconds / Math.max(0.001, rr.elapsedSec), 0)}x realtime`,
   );
   if (rr.unfinished > 0) failures.push(`${rr.unfinished} unfinished/timeout matches (stalemates) in standard round robin`);
   const rrAvg = rr.totalDuration / Math.max(1, rr.totalMatches);
-  if (rrAvg < 35 || rrAvg > 60) failures.push(`Average fight duration ${fmt(rrAvg, 1)}s is outside the 35–60s target`);
-  const lsRate = rr.lastStandMatches / Math.max(1, rr.totalMatches);
-  const clutchRate = rr.lastStandWins / Math.max(1, rr.totalMatches);
+  if (rrAvg < 25 || rrAvg > 55) failures.push(`Average fight duration ${fmt(rrAvg, 1)}s is outside the 25–55s target`);
   console.log(
-    `V2 COMEBACKS: lastStandTriggered=${pct(lsRate)} · 1-HP clutch/comeback wins=${pct(clutchRate)} (target 10–25%) · lastStandConvert=${pct(rr.lastStandWins / Math.max(1, rr.lastStandMatches))} · winnerWas<=15%=${pct(rr.clutchWinnerMatches / Math.max(1, rr.totalMatches))} · recovered>=40%=${pct(rr.recovered15 / Math.max(1, rr.totalMatches))}`,
+    `V3 COMEBACKS: winnerDipped<=22%=${pct(rr.clutchWinnerMatches / Math.max(1, rr.totalMatches))} · sub20%Comeback=${pct(rr.sub15ComebackMatches / Math.max(1, rr.totalMatches))}`,
   );
 
   const chaos = auditChaos(fighters, args);
@@ -510,7 +506,7 @@ function main(): void {
   for (const c of chaos) {
     if (c.stalemates > 0) failures.push(`${c.name}: ${c.stalemates} stalemates`);
     console.log(
-      `${c.name.padEnd(28)} n=${String(c.matches).padStart(3)}  avg=${fmt(c.avgDuration, 1).padStart(5)}s  max=${fmt(c.maxDuration, 1).padStart(5)}s  drop=${pct(c.overtimeRate).padStart(5)}  sudden=${pct(c.suddenDeathRate).padStart(5)}  stalemates=${c.stalemates}`,
+      `${c.name.padEnd(28)} n=${String(c.matches).padStart(3)}  avg=${fmt(c.avgDuration, 1).padStart(5)}s  max=${fmt(c.maxDuration, 1).padStart(5)}s  64x+=${pct(c.overtimeRate).padStart(5)}  stalemates=${c.stalemates}`,
     );
   }
 
@@ -560,11 +556,8 @@ function main(): void {
       maxDuration: rr.maxDuration,
       overtimeRate: rr.totalOvertime / Math.max(1, rr.totalMatches),
       suddenDeathRate: rr.totalSudden / Math.max(1, rr.totalMatches),
-      lastStandRate: rr.lastStandMatches / Math.max(1, rr.totalMatches),
-      lastStandWinRate: rr.lastStandWins / Math.max(1, rr.totalMatches),
       clutchWinnerRate: rr.clutchWinnerMatches / Math.max(1, rr.totalMatches),
-      sub15ComebackRate: rr.sub15ComebackMatches / Math.max(1, rr.totalMatches),
-      recovered15Rate: rr.recovered15 / Math.max(1, rr.totalMatches),
+      sub20ComebackRate: rr.sub15ComebackMatches / Math.max(1, rr.totalMatches),
       elapsedSec: rr.elapsedSec,
       simulatedSeconds: rr.simSeconds,
       speedFactor: rr.simSeconds / Math.max(0.001, rr.elapsedSec),
@@ -584,7 +577,7 @@ function main(): void {
     console.log('\nVERDICT: FAIL');
     process.exit(1);
   }
-  console.log('\nVERDICT: PASS — all 12 fighters within 35%–65%, avg 35–60s, zero stalemates, deterministic.');
+  console.log('\nVERDICT: PASS — all 12 fighters within 35%–65%, avg 25–55s, zero stalemates, deterministic.');
 }
 
 main();

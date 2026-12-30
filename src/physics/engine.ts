@@ -1,41 +1,59 @@
 import { ARENA, DT } from '../config/layout';
 import { getFighter } from '../fighters/registry';
-import { POWER_BUFFS, type Archetype, type BehaviorKind, type ChaosRuleId, type FighterDef, type FighterTuning, type PowerBuffId, type Rect, type ScalingSpec, type WeaponSpec } from '../fighters/types';
+import {
+  type Archetype,
+  type BehaviorKind,
+  type ChaosRuleId,
+  type FighterDef,
+  type FighterTuning,
+  type PowerBuffId,
+  type Rect,
+  type ScalingSpec,
+  type WeaponSpec,
+} from '../fighters/types';
+import { resolveTerritoryColors, shadeHex } from '../render25d/territoryTiles';
 import { Escalation, type CrateState, type EscalationHost } from './escalation';
 import { Rng, clamp, hashSeed } from './rng';
+import { applyDirectionalSteering, createSteeringState, type SteeringState } from './steering';
+import { TerritoryGrid } from './territory';
 
 /* ------------------------------------------------------------------ */
-/* Limits and anti-catch laws (File 02)                                */
+/* V3 Physics Limits & Territory Conquest Constants                    */
 /* ------------------------------------------------------------------ */
 
-export const MIN_SPEED = 260; // px/s kinetic energy floor
+export const MIN_SPEED = 240; // px/s kinetic energy floor (when unlocked)
 export const MAX_SPEED = 980; // px/s kinetic energy ceiling
 export const ANTI_VERTICAL_THRESHOLD = 95; // px/s
 export const ANTI_VERTICAL_IMPULSE = 110; // px/s
 export const WALL_RESTITUTION = 1.0;
-export const SPEED_DOUBLES_STEP = 1.035;
-export const SPEED_DOUBLES_CAP = 2.0;
-export const MAX_MATCH_TIME = 240; // hard anti-stalemate stop (should never be reached)
+export const SPEED_DOUBLES_STEP = 1.04;
+export const SPEED_DOUBLES_CAP = 1.85;
+export const MAX_MATCH_TIME = 95; // hard anti-stalemate safety stop
+export const DOUBLE_INTERVAL_SECONDS = 5.0;
+export const MAX_POWER_TIER = 7; // 2^7 = 128x max
+export const WIN_TERRITORY_PCT = 96.0;
+export const MAX_ACTIVE_PROJECTILES = 18;
+export const MAX_CLONES_PER_SIDE = 7;
 export const LAVA_STEP_SECONDS = 8;
-export const LAVA_STEP_PX = 26;
-export const LAVA_STEP_CAP = 240;
-export const LAVA_BURN_DPS = 3.2;
-export const VENOM_DPS_PER_STACK = 1.0;
+export const LAVA_STEP_PX = 24;
+export const LAVA_STEP_CAP = 220;
 export const WEAPON_SWAP_SECONDS = 10;
-export const PILLAR_SPEED_MULT = 2.0;
-export const SHIELD_RECHARGE_HP = 35;
-export const SHIELD_RECHARGE_DELAY = 3;
-export const SHIELD_RECHARGE_RATE = 8;
-export const BERSERK_SPEED_MULT = 1.45;
-export const BERSERK_DAMAGE_MULT = 1.25;
-export const VAMPIRE_BUFF_LIFESTEAL = 0.4;
-export const BEAM_TICK_SECONDS = 0.25;
+export const PILLAR_SPEED_MULT = 1.85;
 
-/* ------------------------- V2 combat constants -------------------- */
-export const LAST_STAND_SECONDS = 4.0;
-export const LAST_STAND_EXEMPT_KINDS: ReadonlySet<string> = new Set(['venom', 'aura', 'lava']);
-export const CLEAN_HIT_KINDS: ReadonlySet<string> = new Set(['melee', 'scythe', 'projectile', 'beam', 'slam']);
-export const WILD_FORMS: Archetype[] = ['sword', 'dagger', 'hammer', 'bow', 'boomerang', 'laser', 'magnet', 'poison', 'vampire', 'clone', 'shield'];
+export const WILD_FORMS: Archetype[] = [
+  'sword',
+  'dagger',
+  'hammer',
+  'bow',
+  'boomerang',
+  'laser',
+  'magnet',
+  'poison',
+  'vampire',
+  'clone',
+  'shield',
+];
+
 export const PARRY_HITSTOP_FRAMES = 3;
 
 /* ------------------------------------------------------------------ */
@@ -64,8 +82,11 @@ export interface FighterKit {
   bowHits: number;
   bowBonusArrows: number;
   cloneHits: number;
+  cloneSpawnTimer: number;
   boomCatches: number;
   venomApplied: number;
+  poisonDropTimer: number;
+  siphonTimer: number;
   laserChargeTime: number;
   fireTimer: number;
   chargeTimer: number;
@@ -74,7 +95,6 @@ export interface FighterKit {
   parryTimer: number;
   auraAccum: number;
   auraSfxT: number;
-  /** V2 escalation state. */
   bladeGrow: number;
   charge: number;
   laserShots: number;
@@ -86,7 +106,6 @@ export interface FighterKit {
   wildForm: Archetype | null;
   wildTimer: number;
   wildSwaps: number;
-  /** Cooldowns keyed by target uid (arm 0) or arm * 1_000_000 + target uid. */
   cooldowns: Map<number, number>;
 }
 
@@ -100,8 +119,14 @@ export interface FighterBody {
   color: string;
   accent: string;
   kit: FighterKit;
+  steering: SteeringState;
+  aiLocked: boolean;
+  telegraphRatio: number;
+  overclockTimer: number;
   x: number;
   y: number;
+  prevX: number;
+  prevY: number;
   vx: number;
   vy: number;
   radius: number;
@@ -133,7 +158,6 @@ export interface FighterBody {
   lastHitTime: number;
   alive: boolean;
   isMini: boolean;
-  /** V2: once-per-match 1-HP Last Stand + temporary peak Overdrive. */
   lastStandUsed: boolean;
   lastStandTimer: number;
   lastStandFlash: number;
@@ -146,10 +170,11 @@ export interface Projectile {
   kind: 'arrow' | 'boomerang';
   x: number;
   y: number;
+  prevX: number;
+  prevY: number;
   vx: number;
   vy: number;
   radius: number;
-  /** Base damage including attacker multipliers; global scale applies at hit time. */
   damage: number;
   life: number;
   maxLife: number;
@@ -195,6 +220,10 @@ export type EngineEventType =
   | 'crate_spawn'
   | 'crate_collect'
   | 'buff'
+  | 'power_double'
+  | 'power_tile_spawn'
+  | 'power_tile_collect'
+  | 'territory_burst'
   | 'sudden_death'
   | 'damage_scale'
   | 'lava_spread'
@@ -226,7 +255,6 @@ export interface EngineEvent {
   auto?: boolean;
   both?: boolean;
   heavy?: boolean;
-  /** V2: optional world-space destination (lifesteal orbs fly from x,y to toX,toY). */
   toX?: number;
   toY?: number;
 }
@@ -265,11 +293,18 @@ export interface MatchSummary {
   suddenDeath: boolean;
   suddenDeathTime: number | null;
   damageScale: number;
+  /** V3 Territory metrics */
+  finalTerritoryPct: [number, number];
+  lowestTerritoryPct: [number, number];
+  powerTierReached: number;
+  maxMultiplier: number;
+  powerTilesClaimed: [number, number];
+  comebackWinner: boolean;
+  /** Legacy compatibility fields */
   lowestHp: [number, number];
   clutchSide: number | null;
   clutchHp: number | null;
   clutchTime: number | null;
-  /** V2 Last Stand + natural low-HP comeback stats. */
   lastStandSide: 0 | 1 | null;
   lastStandTime: number | null;
   lowHpSeen: [boolean, boolean];
@@ -290,19 +325,6 @@ export interface ScalePill {
   label: string;
   value: string;
 }
-
-interface DamageOptions {
-  kind: HitKind;
-  counted?: boolean;
-  flash?: boolean;
-  hitstop?: number;
-  attacker?: FighterBody | null;
-  sourceSide?: 0 | 1;
-}
-
-/* ------------------------------------------------------------------ */
-/* Geometry helpers                                                    */
-/* ------------------------------------------------------------------ */
 
 const TAU = Math.PI * 2;
 
@@ -329,9 +351,12 @@ function makeKit(def: FighterDef, overrides: Partial<FighterKit> = {}): FighterK
     bowHits: 0,
     bowBonusArrows: 0,
     cloneHits: 0,
+    cloneSpawnTimer: 1.2,
     boomCatches: 0,
     venomApplied: 0,
-    laserChargeTime: def.tuning.chargeBase ?? 2.0,
+    poisonDropTimer: 0.4,
+    siphonTimer: 0.7,
+    laserChargeTime: def.tuning.chargeBase ?? 1.15,
     fireTimer: 0,
     chargeTimer: 0,
     magnetTimer: 0,
@@ -357,61 +382,26 @@ function makeKit(def: FighterDef, overrides: Partial<FighterKit> = {}): FighterK
 
 const MELEE_BEHAVIORS: ReadonlySet<BehaviorKind> = new Set(['melee', 'scythe', 'clone', 'poison', 'shield', 'magnet']);
 
-/* ------------------------- V2 combat helpers ---------------------- */
-
-export interface OverdriveState {
-  tier: 0 | 1 | 2 | 3;
-  /** Attack / cooldown speed multiplier (1.0 → 1.75, peak during Last Stand). */
-  speed: number;
-  /** Outgoing power multiplier (1.0 → 1.60, peak during Last Stand). */
-  power: number;
-  /** Below 25% HP (or peak Last Stand): clean hits heal the attacker. */
-  crit: boolean;
-  frac: number;
-  lastStand: boolean;
-}
-
-/** Universal low-HP Overdrive: smoothly ramps as HP drops 50% → 10%. */
-export function overdriveFor(body: FighterBody): OverdriveState {
-  const frac = body.maxHp > 0 ? clamp(body.hp / body.maxHp, 0, 1) : 0;
-  if (body.role !== 'primary' && body.role !== 'boss') {
-    return { tier: 0, speed: 1, power: 1, crit: false, frac, lastStand: false };
-  }
-  if (body.lastStandTimer > 0) {
-    return { tier: 3, speed: 1.75, power: 1.6, crit: true, frac, lastStand: true };
-  }
-  const f = clamp((0.5 - frac) / 0.4, 0, 1);
-  if (f <= 0) return { tier: 0, speed: 1, power: 1, crit: false, frac, lastStand: false };
-  return {
-    tier: frac < 0.1 ? 3 : frac < 0.25 ? 2 : 1,
-    speed: 1.2 + 0.55 * f,
-    power: 1.15 + 0.45 * f,
-    crit: frac < 0.25,
-    frac,
-    lastStand: false,
-  };
+/** Legacy no-op overdrive shim (V3 uses 5-second doubling + territory comeback instead of HP overdrive). */
+export function overdriveFor(_body: FighterBody) {
+  return { tier: 0 as const, speed: 1, power: 1, crit: false, frac: 1, lastStand: false };
 }
 
 export function slamMultFor(kit: FighterKit): number {
   return (kit.tuning.slamMult ?? 1.8) + (kit.tuning.slamStep ?? 0.7) * Math.min(2, Math.floor(kit.hitCount / 4));
 }
 
-export function arrowCountFor(bowHits: number): number {
-  return bowHits >= 13 ? 5 : bowHits >= 8 ? 3 : bowHits >= 4 ? 2 : 1;
+export function arrowCountFor(powerTier: number, bowHits: number): number {
+  const base = 1 + Math.floor(powerTier / 3) + Math.floor(bowHits / 14);
+  return clamp(base, 1, 3);
 }
 
 export function vampireLifestealFor(hitCount: number): number {
   return hitCount >= 8 ? 0.65 : hitCount >= 4 ? 0.45 : 0.25;
 }
 
-/** V2: global melee cadence scale so 260–300 HP fights last ~40s without lowering 6–10 hit dice. */
-export const MELEE_CADENCE = 1.3;
-/** Global V2 damage pacing: weapon dice stay 6–10 on the cards while 260–300 HP fights last ~40s. */
-export const DAMAGE_PACE = 0.72;
-
-
 /* ------------------------------------------------------------------ */
-/* MatchEngine                                                         */
+/* MatchEngine (V3 Territory Conquest + 5s Doubling + Directional AI)  */
 /* ------------------------------------------------------------------ */
 
 export class MatchEngine implements EscalationHost {
@@ -420,6 +410,9 @@ export class MatchEngine implements EscalationHost {
   readonly seed: number;
   readonly rng: Rng;
   readonly escalation = new Escalation();
+  readonly territory: TerritoryGrid;
+  readonly sideColors: [string, string];
+  readonly sideAccents: [string, string];
   readonly arena: Rect = { ...ARENA };
 
   bodies: FighterBody[] = [];
@@ -435,6 +428,10 @@ export class MatchEngine implements EscalationHost {
   winnerSide: 0 | 1 | null = null;
   koTime: number | null = null;
   hitstopFrames = 0;
+
+  /** V3 5-second synchronized exponential doubling state (1x -> 2x -> 4x ... -> 128x). */
+  powerTier = 0;
+  nextDoubleAt = DOUBLE_INTERVAL_SECONDS;
 
   events: EngineEvent[] = [];
   private eventSeq = 0;
@@ -458,29 +455,11 @@ export class MatchEngine implements EscalationHost {
   private firstHitTime: number | null = null;
   private firstHitName = '';
   private firstHitScaleLabel = '';
-  private lowestHp: [number, number] = [100, 100];
-  private clutchSide: number | null = null;
-  private clutchHp: number | null = null;
-  private clutchTime: number | null = null;
-  private clutchFired: [boolean, boolean] = [false, false];
-  private lastStandSide: 0 | 1 | null = null;
-  private lastStandTime: number | null = null;
-  private lowHpSeen: [boolean, boolean] = [false, false];
-  private lowHpRecovered: [boolean, boolean] = [false, false];
+  private lowestTerritoryPct: [number, number] = [50, 50];
+  private powerTilesClaimed: [number, number] = [0, 0];
   private wallSlams: [number, number] = [0, 0];
   private parries = 0;
   private clonesSpawned = 0;
-  /** V2: gate on-hit Critical heal so multi-beam / AoE hits cannot stack it per target. */
-  private critHealLock = new Map<number, number>();
-  private crateWinnerSide: number | null = null;
-  private crateWinAuto = false;
-  private crateWinBoth = false;
-  private crateBuff: PowerBuffId | null = null;
-  private crateSpawnTime: number | null = null;
-  private finalHp: [number, number] = [0, 0];
-  private lastDead: [FighterBody | null, FighterBody | null] = [null, null];
-  private lastCountedHitAt = 0;
-  private nextRushAt = 0;
   private maxObservedSpeed = 0;
   private minObservedSpeed = Number.POSITIVE_INFINITY;
   private speedObserved = false;
@@ -491,7 +470,15 @@ export class MatchEngine implements EscalationHost {
     this.chaos = chaos;
     this.seed = seed >>> 0;
     this.collectEvents = opts.collectEvents ?? true;
+    this.territory = new TerritoryGrid(this.collectEvents);
     this.rng = new Rng(hashSeed(this.seed, 0x51f15e));
+
+    const [colA, colB] = resolveTerritoryColors(defA.color, defB.color);
+    this.sideColors = [colA, colB];
+    this.sideAccents = [
+      colA === defA.color ? defA.accent : shadeHex(colA, 1.35),
+      colB === defB.color ? defB.accent : shadeHex(colB, 1.35),
+    ];
 
     const cx = this.arena.x + this.arena.w / 2;
     const cy = this.arena.y + this.arena.h / 2;
@@ -504,16 +491,13 @@ export class MatchEngine implements EscalationHost {
 
     if (chaos === 'ricochet_madness') {
       this.pillars = [
-        { x: cx - 130, y: cy - 100, r: 34 },
-        { x: cx + 130, y: cy - 100, r: 34 },
-        { x: cx, y: cy + 115, r: 34 },
+        { x: cx - 145, y: cy - 135, r: 34 },
+        { x: cx + 145, y: cy - 135, r: 34 },
+        { x: cx, y: cy + 145, r: 34 },
       ];
     }
 
-    // Lowest HP tracking starts from actual team HP (boss mode starts at 400 / 300).
-    this.lowestHp = [this.teamHp(0), this.teamHp(1)];
-
-    // V2: Wildcard starts in a deterministic random weapon form.
+    // Wildcard starts in a deterministic random weapon form.
     for (const b of this.bodies) {
       if (b.kit.wildIs && !b.kit.wildForm) {
         const form = this.rng.pick(WILD_FORMS);
@@ -522,7 +506,25 @@ export class MatchEngine implements EscalationHost {
     }
   }
 
-  /* ----------------------- V2 wildcard forms ----------------------- */
+  get powerMult(): number {
+    return Math.pow(2, Math.min(MAX_POWER_TIER, this.powerTier));
+  }
+
+  /** Sublinear geometric territory scale factor derived from 5-second powerTier (locked 60 FPS). */
+  captureScaleFor(body: FighterBody): number {
+    const t = Math.min(MAX_POWER_TIER, this.powerTier);
+    const tierScale = 1 + 0.38 * t + 0.12 * t * t; // 1.0 -> 1.5 -> 2.24 -> 3.22 -> 4.44 -> 5.9 -> 7.6 -> 9.54
+    const myPct = this.territory.pct(body.side);
+    const otherPct = this.territory.pct(body.side === 0 ? 1 : 0);
+    // Natural momentum surge in late game (20s+) so decisive leads close out to 100%.
+    const lateRamp = clamp((this.time - 18) / 22, 0, 1);
+    const leadEdge = myPct > otherPct ? 1 + clamp((myPct - otherPct) * 0.018, 0, 0.95) * (0.25 + 0.75 * lateRamp) : 1.0;
+    const overclock = body.overclockTimer > 0 ? 1.45 : 1.0;
+    const roleBoost = body.role === 'boss' ? 1.35 : body.isMini ? 0.48 : 1.0;
+    return clamp(tierScale * leadEdge * overclock * roleBoost, 0.42, 11.5);
+  }
+
+  /* ----------------------- Wildcard morphing ----------------------- */
 
   private setWildForm(body: FighterBody, form: Archetype, announce: boolean): void {
     const src = getFighter(form);
@@ -533,71 +535,58 @@ export class MatchEngine implements EscalationHost {
       wildForm: form,
       wildTimer: 0,
       wildSwaps: old.wildSwaps,
-      hitCount: 0,
+      hitCount: old.hitCount,
       cooldowns: old.cooldowns,
       tuning: { ...src.tuning, wildBonus: old.tuning.wildBonus ?? 0.04, wildEvery: old.tuning.wildEvery ?? 5 },
     });
-    fresh.fireTimer = fresh.weapon.fireInterval * 0.6;
+    fresh.fireTimer = fresh.weapon.fireInterval * 0.45;
     fresh.chargeTimer = 0;
     fresh.magnetMode = 'pull';
     body.kit = fresh;
     if (announce) {
-      const scale = 1 + (fresh.tuning.wildBonus ?? 0.03);
-      body.damageMult = Math.min(2.0, body.damageMult * scale);
-      body.spinMult = Math.min(1.8, body.spinMult * 1.02);
-      body.maxHp += 3;
-      body.hp = Math.min(body.maxHp, body.hp + 3);
+      body.spinMult = Math.min(2.4, body.spinMult * 1.05);
+      const r = 120 * Math.min(2.9, this.captureScaleFor(body) * 0.72);
+      this.claimTerritoryCircle(body.side, body.x, body.y, r);
       this.emit('weapon_swap', { side: body.side, uid: body.uid, x: body.x, y: body.y, value: src.name });
-      this.emitScale(body);
     }
   }
 
-  private updateWildcard(body: FighterBody): void {
-    const kit = body.kit;
-    if (!kit.wildIs) return;
-    const every = kit.tuning.wildEvery ?? 5;
-    kit.wildTimer += DT;
-    if (kit.wildTimer < every) return;
-    kit.wildTimer = 0;
-    let next = this.rng.pick(WILD_FORMS);
-    for (let i = 0; i < 6 && next === kit.wildForm; i++) next = this.rng.pick(WILD_FORMS);
-    kit.wildSwaps++;
-    this.setWildForm(body, next, true);
-  }
-
-  /** Laser beam count mirror of updateLaser: 1 → double at 12 shots; Critical Overdrive splits into 2 (3 with 12+ shots). */
+  /** Laser beam count scales asymmetrically with 5s doubling (1 -> 2 -> 3). */
   laserBeamCount(body: FighterBody): number {
-    const kit = body.kit;
-    const crit = overdriveFor(body).crit;
-    let n = crit ? 2 + (kit.laserShots >= 12 ? 1 : 0) : kit.laserShots >= 12 ? 2 : 1;
-    n = Math.min(3, n);
-    if (body.buffs.includes('triple')) n += 1;
-    return n;
+    const n = 1 + Math.floor((Math.min(MAX_POWER_TIER, this.powerTier) + 1) / 3);
+    return clamp(n + (body.overclockTimer > 0 ? 1 : 0), 1, 3);
   }
 
   /* ---------------------------- setup ---------------------------- */
 
   private createBody(def: FighterDef, side: 0 | 1, role: BodyRole, kit: FighterKit, init: Partial<FighterBody>): FighterBody {
-    const hp = role === 'boss' ? 380 : role === 'swarm' ? 26 : role === 'clone' ? 96 : kit.defId === 'clone_mini' ? 96 : def.hp;
-    const body: FighterBody = {
+    const x = init.x ?? 540;
+    const y = init.y ?? 895;
+    return {
       uid: this.nextUid++,
       side,
       defId: def.id,
-      name: role === 'clone' || role === 'swarm' ? def.name : def.name,
+      name: def.name,
       role,
       emblem: def.archetype,
-      color: def.color,
-      accent: def.accent,
+      color: this.sideColors[side],
+      accent: this.sideAccents[side],
       kit,
-      x: 0,
-      y: 0,
+      steering: createSteeringState(def.archetype, this.rng),
+      aiLocked: false,
+      telegraphRatio: 0,
+      overclockTimer: 0,
+      x,
+      y,
+      prevX: x,
+      prevY: y,
       vx: 0,
       vy: 0,
       radius: def.radius,
       angle: this.rng.range(0, TAU),
       weaponAngle: this.rng.range(0, TAU),
-      hp,
-      maxHp: hp,
+      hp: 100,
+      maxHp: 100,
       shield: 0,
       baseSpeed: def.baseSpeed,
       speedMult: 1,
@@ -627,25 +616,26 @@ export class MatchEngine implements EscalationHost {
       lastStandFlash: 0,
       ...init,
     };
-    return body;
   }
 
   private setupDuel(defA: FighterDef, defB: FighterDef, cx: number, cy: number): void {
-    const jitter = 26;
-    const ax = cx - 250 + this.rng.range(-jitter, jitter);
-    const ay = cy - 150 + this.rng.range(-jitter, jitter);
-    const bx = cx + 250 + this.rng.range(-jitter, jitter);
-    const by = cy + 150 + this.rng.range(-jitter, jitter);
+    const jitter = 28;
+    // Side A spawns inside its top 50% territory; Side B spawns inside its bottom 50% territory.
+    const ax = cx + this.rng.range(-160, 160);
+    const ay = cy - 260 + this.rng.range(-jitter, jitter);
+    const bx = cx + this.rng.range(-160, 160);
+    const by = cy + 260 + this.rng.range(-jitter, jitter);
 
-    const baseAngle = Math.atan2(by - ay, bx - ax);
-    const angA = baseAngle + this.rng.range(-0.32, 0.32);
-    const angB = baseAngle + Math.PI + this.rng.range(-0.32, 0.32);
-    const spA = 380 + this.rng.range(0, 100);
-    const spB = 380 + this.rng.range(0, 100);
+    const angA = this.rng.range(0.35, Math.PI - 0.35);
+    const angB = this.rng.range(Math.PI + 0.35, TAU - 0.35);
+    const spA = defA.baseSpeed;
+    const spB = defB.baseSpeed;
 
     const bodyA = this.createBody(defA, 0, 'primary', makeKit(defA), {
       x: ax,
       y: ay,
+      prevX: ax,
+      prevY: ay,
       vx: Math.cos(angA) * spA,
       vy: Math.sin(angA) * spA,
       baseSpeed: defA.baseSpeed,
@@ -653,6 +643,8 @@ export class MatchEngine implements EscalationHost {
     const bodyB = this.createBody(defB, 1, 'primary', makeKit(defB), {
       x: bx,
       y: by,
+      prevX: bx,
+      prevY: by,
       vx: Math.cos(angB) * spB,
       vy: Math.sin(angB) * spB,
       baseSpeed: defB.baseSpeed,
@@ -666,57 +658,54 @@ export class MatchEngine implements EscalationHost {
     const bossKit = makeKit(defA, {
       weapon: {
         ...defA.weapon,
-        hitInterval: defA.weapon.hitInterval * 0.9,
-        knockback: defA.weapon.knockback * 0.8,
-        fireInterval: defA.weapon.fireInterval * 0.9,
-        projectileSpeed: defA.weapon.projectileSpeed * 0.9,
+        hitInterval: defA.weapon.hitInterval * 0.85,
+        knockback: defA.weapon.knockback * 0.9,
+        fireInterval: defA.weapon.fireInterval * 0.85,
+        projectileSpeed: defA.weapon.projectileSpeed * 0.95,
       },
-      laserChargeTime: (defA.tuning.chargeBase ?? 2.0) * 0.85,
+      laserChargeTime: (defA.tuning.chargeBase ?? 1.15) * 0.85,
     });
     const bossAngle = this.rng.range(0, TAU);
     const boss = this.createBody(defA, 0, 'boss', bossKit, {
       x: cx,
-      y: cy,
-      vx: Math.cos(bossAngle) * 320,
-      vy: Math.sin(bossAngle) * 320,
+      y: cy - 210,
+      prevX: cx,
+      prevY: cy - 210,
+      vx: Math.cos(bossAngle) * 340,
+      vy: Math.sin(bossAngle) * 340,
       radius: 54,
-      baseSpeed: 300,
-      damageMult: 1.55,
-      sizeMult: 1.65,
+      baseSpeed: 340,
+      damageMult: 1.45,
+      sizeMult: 1.45,
     });
     this.initRangedTimers([boss]);
     this.bodies.push(boss);
 
-    const ring = 272;
     const offset = this.rng.range(0, TAU);
     for (let i = 0; i < 12; i++) {
       const a = offset + (i / 12) * TAU;
-      const x = cx + Math.cos(a) * ring;
-      const y = cy + Math.sin(a) * ring * 0.94;
-      const toCenter = Math.atan2(cy - y, cx - x);
-      const tang = this.rng.sign() * this.rng.range(90, 170);
-      const sp = 380 + this.rng.range(0, 80);
+      const x = clamp(cx + Math.cos(a) * 260, this.arena.x + 40, this.arena.x + this.arena.w - 40);
+      const y = clamp(cy + 200 + Math.sin(a) * 180, this.arena.y + 40, this.arena.y + this.arena.h - 40);
       const miniKit = makeKit(defB, {
         weapon: {
           ...defB.weapon,
           hitInterval: Math.max(0.55, defB.weapon.hitInterval * 1.35),
           knockback: defB.weapon.knockback * 0.5,
-          fireInterval: defB.weapon.fireInterval * 1.7,
+          fireInterval: defB.weapon.fireInterval * 1.8,
           projectileSpeed: defB.weapon.projectileSpeed * 0.9,
         },
-        laserChargeTime: (defB.tuning.chargeBase ?? 2.0) * 2.4,
-        magnetMode: 'pull',
+        laserChargeTime: (defB.tuning.chargeBase ?? 1.15) * 2.2,
       });
-      const vx = Math.cos(toCenter) * sp + Math.cos(toCenter + Math.PI / 2) * tang;
-      const vy = Math.sin(toCenter) * sp + Math.sin(toCenter + Math.PI / 2) * tang;
       const mini = this.createBody(defB, 1, 'swarm', miniKit, {
         x,
         y,
-        vx,
-        vy,
-        radius: 17,
-        baseSpeed: 520,
-        damageMult: 0.5,
+        prevX: x,
+        prevY: y,
+        vx: Math.cos(a + 1.5) * 420,
+        vy: Math.sin(a + 1.5) * 420,
+        radius: 18,
+        baseSpeed: 480,
+        damageMult: 0.45,
         sizeMult: 0.72,
         spinMult: 1.25,
       });
@@ -729,7 +718,7 @@ export class MatchEngine implements EscalationHost {
     for (const b of bodies) {
       const kit = b.kit;
       if (kit.behavior === 'bow' || kit.behavior === 'boomerang') {
-        kit.fireTimer = kit.weapon.fireInterval * this.rng.range(0.3, 0.85);
+        kit.fireTimer = kit.weapon.fireInterval * this.rng.range(0.25, 0.7);
       }
       if (kit.behavior === 'laser') {
         kit.chargeTimer = 0;
@@ -756,22 +745,13 @@ export class MatchEngine implements EscalationHost {
   }
 
   teamHp(side: 0 | 1): number {
-    let sum = 0;
-    for (const b of this.bodies) {
-      if (b.side === side && (b.role === 'primary' || b.role === 'boss' || b.role === 'swarm')) sum += Math.max(0, b.hp);
-    }
-    return sum;
+    return Math.round(this.territory.pct(side) * 10);
   }
 
-  teamMaxHp(side: 0 | 1): number {
-    let sum = 0;
-    for (const b of this.bodies) {
-      if (b.side === side && (b.role === 'primary' || b.role === 'boss' || b.role === 'swarm')) sum += b.maxHp;
-    }
-    return sum;
+  teamMaxHp(_side: 0 | 1): number {
+    return 1000;
   }
 
-  /** Current arena bounds after Sudden Death wall closing. */
   get bounds(): { left: number; right: number; top: number; bottom: number; cx: number; cy: number } {
     const inset = this.escalation.wallInset;
     const left = this.arena.x + inset;
@@ -781,9 +761,8 @@ export class MatchEngine implements EscalationHost {
     return { left, right, top, bottom, cx: (left + right) / 2, cy: (top + bottom) / 2 };
   }
 
-  /** Public read-only view of when the Mystery Crate first appeared (null = not yet). */
   get crateSpawnedAt(): number | null {
-    return this.crateSpawnTime;
+    return null;
   }
 
   get hazardInsetPx(): number {
@@ -813,151 +792,31 @@ export class MatchEngine implements EscalationHost {
     this.events.push({ id: ++this.eventSeq, t: this.time, type, ...data });
   }
 
-  /* --------------------------- escalation -------------------------- */
+  /* ---------------- EscalationHost stubs (V3 uses 5s doubling + Power Tiles) ---------------- */
 
-  spawnCrate(): void {
-    if (this.crate || this.finished) return;
-    const b = this.bounds;
-    const cx = b.cx;
-    const cy = b.cy;
-    const candidates: Array<[number, number]> = [
-      [cx, cy],
-      [cx - 165, cy],
-      [cx + 165, cy],
-      [cx, cy - 150],
-      [cx, cy + 150],
-      [cx - 160, cy - 150],
-      [cx + 160, cy - 150],
-      [cx - 160, cy + 150],
-      [cx + 160, cy + 150],
-    ];
-    let chosen: [number, number] = [cx, cy];
-    for (const [rawX, rawY] of candidates) {
-      const x = clamp(rawX, b.left + 74, b.right - 74);
-      const y = clamp(rawY, b.top + 74, b.bottom - 74);
-      let ok = true;
-      for (const body of this.bodies) {
-        if (!body.alive) continue;
-        if ((body.role === 'primary' || body.role === 'boss') && Math.hypot(body.x - x, body.y - y) < 120 + body.radius) {
-          ok = false;
-          break;
-        }
-      }
-      if (ok) {
-        for (const p of this.pillars) {
-          if (Math.hypot(p.x - x, p.y - y) < p.r + 60) {
-            ok = false;
-            break;
-          }
-        }
-      }
-      if (ok) {
-        chosen = [x, y];
-        break;
-      }
-    }
-    const buff = this.rng.pick(POWER_BUFFS).id;
-    this.crateSpawnTime = this.time;
-    this.crate = {
-      x: chosen[0],
-      y: chosen[1],
-      radius: 32,
-      active: true,
-      age: 0,
-      spawnT: this.time,
-      buff,
-      collectedBy: null,
-      auto: false,
-      both: false,
-    };
-    this.emit('crate_spawn', { x: chosen[0], y: chosen[1], buff });
-  }
-
-  /** Interactive "DROP CRATE" button: forces the Mystery Power Drop early. */
+  spawnCrate(): void {}
   forceSpawnCrate(): boolean {
-    if (this.finished || this.crate || this.crateSpawnTime !== null) return false;
-    this.escalation.markManualCrate(this.time);
-    this.spawnCrate();
-    return true;
+    return false;
   }
-
   trailingSide(): 0 | 1 | null {
-    const f0 = this.teamHp(0) / this.teamMaxHp(0);
-    const f1 = this.teamHp(1) / this.teamMaxHp(1);
-    if (Math.abs(f0 - f1) < 1e-9) return null;
-    return f0 < f1 ? 0 : 1;
+    const p0 = this.territory.pct(0);
+    const p1 = this.territory.pct(1);
+    if (Math.abs(p0 - p1) < 0.01) return null;
+    return p0 < p1 ? 0 : 1;
+  }
+  grantCrate(): void {}
+  onSuddenDeath(): void {}
+  onDamageScale(): void {}
+  onCrateExpire(): void {}
+
+  /* ----------------------- Territory Capture Helpers ----------------------- */
+
+  private claimTerritoryCircle(side: 0 | 1, x: number, y: number, r: number): number {
+    return this.territory.claimCircle(x, y, r, side);
   }
 
-  grantCrate(side: 0 | 1 | null, auto: boolean, both: boolean): void {
-    const crate = this.crate;
-    if (!crate || !crate.active || this.finished) return;
-    const sides: Array<0 | 1> = both ? [0, 1] : [side === 1 ? 1 : 0];
-    for (const s of sides) this.applyBuffToSide(s, crate.buff);
-    crate.active = false;
-    crate.auto = auto;
-    crate.both = both;
-    crate.collectedBy = both ? null : sides[0];
-    this.crateWinnerSide = both ? null : sides[0];
-    this.crateWinAuto = auto;
-    this.crateWinBoth = both;
-    this.crateBuff = crate.buff;
-    this.emit('crate_collect', {
-      side: both ? 0 : sides[0],
-      x: crate.x,
-      y: crate.y,
-      buff: crate.buff,
-      auto,
-      both,
-    });
-    this.emit('buff', { side: sides[0], buff: crate.buff, auto, both });
-  }
-
-  private applyBuffToSide(side: 0 | 1, buff: PowerBuffId): void {
-    const primary = this.getPrimary(side);
-    if (primary && primary.alive) {
-      this.applyBuff(primary, buff);
-      return;
-    }
-    // Boss-vs-mini swarm side: the buff goes to every living swarm body.
-    for (const b of this.bodies) {
-      if (b.alive && b.side === side && b.role === 'swarm') this.applyBuff(b, buff);
-    }
-  }
-
-  private applyBuff(body: FighterBody, buff: PowerBuffId): void {
-    if (body.buffs.includes(buff)) return;
-    body.buffs.push(buff);
-    switch (buff) {
-      case 'giant':
-        body.sizeMult = Math.min(8, body.sizeMult * 2);
-        break;
-      case 'berserk':
-        body.speedMult *= BERSERK_SPEED_MULT;
-        body.damageMult *= BERSERK_DAMAGE_MULT;
-        body.spinMult *= 1.2;
-        body.vx *= BERSERK_SPEED_MULT;
-        body.vy *= BERSERK_SPEED_MULT;
-        this.clampSpeed(body);
-        break;
-      case 'shield_recharge':
-        body.shield = Math.max(body.shield, SHIELD_RECHARGE_HP);
-        break;
-      case 'triple':
-      case 'vampire':
-        break;
-    }
-  }
-
-  onSuddenDeath(): void {
-    this.emit('sudden_death');
-  }
-
-  onDamageScale(scale: number): void {
-    this.emit('damage_scale', { value: `${scale.toFixed(2)}x` });
-  }
-
-  onCrateExpire(): void {
-    // no-op: crate is always granted on expiry
+  private claimTerritoryLine(side: 0 | 1, x0: number, y0: number, x1: number, y1: number, hw: number): number {
+    return this.territory.claimLine(x0, y0, x1, y1, hw, side);
   }
 
   /* ------------------------------ step ----------------------------- */
@@ -973,11 +832,14 @@ export class MatchEngine implements EscalationHost {
     this.frame++;
     this.hitstopPending = 0;
 
-    // 1. Per-body timers and cooldowns.
+    // 1. Per-body timers & cooldowns.
     for (const b of this.bodies) {
+      b.prevX = b.x;
+      b.prevY = b.y;
       if (b.bounceCooldown > 0) b.bounceCooldown--;
       if (b.pillarCooldown > 0) b.pillarCooldown--;
       if (b.stunTimer > 0) b.stunTimer = Math.max(0, b.stunTimer - DT);
+      if (b.overclockTimer > 0) b.overclockTimer = Math.max(0, b.overclockTimer - DT);
       if (b.flashFrames > 0) b.flashFrames--;
       if (b.squashFrames > 0) b.squashFrames--;
       for (const [key, cd] of b.kit.cooldowns) {
@@ -986,33 +848,43 @@ export class MatchEngine implements EscalationHost {
         else b.kit.cooldowns.set(key, next);
       }
       if (b.kit.parryTimer > 0) b.kit.parryTimer = Math.max(0, b.kit.parryTimer - DT);
-      if (b.lastStandTimer > 0) b.lastStandTimer = Math.max(0, b.lastStandTimer - DT);
-      if (b.lastStandFlash > 0) b.lastStandFlash--;
-      if (b.alive && b.buffs.includes('shield_recharge') && b.shield < SHIELD_RECHARGE_HP) {
-        if (this.time - b.lastHitTime >= SHIELD_RECHARGE_DELAY) {
-          b.shield = Math.min(SHIELD_RECHARGE_HP, b.shield + SHIELD_RECHARGE_RATE * DT);
-        }
-      }
     }
 
-    // 2. Chaos rules & escalation timed triggers.
+    // 2. Synchronized 5-Second Exponential Power Doubling + Chaos Timers.
+    this.updateFiveSecondDoubling();
     this.updateChaosTimers();
-    this.escalation.update(this, this.crate);
 
-    // 3. Continuous forces (magnet pull / repel pulse, lava inward push) + pursuit steering.
+    // 3. Tick Territory Grid (flip-pop animations, toxic pool bleed, Power-Up Tiles).
+    const poisonBleedRate = 2.35 * Math.pow(1.52, Math.min(6, this.powerTier));
+    const { spawnedPowerTile } = this.territory.step(this.time, this.rng, poisonBleedRate);
+    if (spawnedPowerTile) {
+      this.emit('power_tile_spawn', {
+        x: this.territory.tileCenterX(spawnedPowerTile.col),
+        y: this.territory.tileCenterY(spawnedPowerTile.row),
+        kind: spawnedPowerTile.kind,
+      });
+    }
+
+    // 4. Continuous forces (Magnet pull/repel rings, shrinking lava inward push) + Directional AI Steering.
     this.applyContinuousForces();
-    this.applyPursuitSteering();
+    const bounds = this.bounds;
+    for (const b of this.bodies) {
+      if (!b.alive) continue;
+      const enemy = this.getPrimary(1 - b.side) ?? this.bodies.find((e) => e.alive && e.side !== b.side) ?? null;
+      applyDirectionalSteering(b, enemy, this.territory, bounds, this.time, DT, this.powerTier, this.rng, (bd) =>
+        this.clampSpeed(bd),
+      );
+    }
 
-    // 4. Integrate positions.
+    // 5. Integrate positions & spin weapons.
     for (const b of this.bodies) {
       if (!b.alive) continue;
       b.x += b.vx * DT;
       b.y += b.vy * DT;
-      b.angle = normAngle(b.angle + b.kit.weapon.spin * 0.12 * DT * b.spinMult);
+      b.angle = normAngle(b.angle + b.kit.weapon.spin * 0.14 * DT * b.spinMult);
     }
 
-    // 5. Wall collisions (+ hammer wall slams) & pillars & body-body collisions.
-    //    Several constraint passes keep heavy multi-body crowds overlap-free.
+    // 6. Wall collisions, pillars & body-body collisions (with Territory Shockwave on collision).
     for (const b of this.bodies) {
       if (b.alive) this.resolveWalls(b);
     }
@@ -1027,9 +899,11 @@ export class MatchEngine implements EscalationHost {
       if (!hadOverlap && !this.hasAnyOverlap()) break;
     }
 
-    // 6. Combat: ranged specials, shields, melee sweeps, projectiles, beams.
+    // 7. Footprint territory painting + Power-Up Tile triggers + Weapon territory painting.
     for (const b of this.bodies) {
       if (!b.alive) continue;
+      this.paintBodyFootprint(b);
+      this.checkPowerTilePickup(b);
       this.updateSpecial(b);
     }
     for (const b of this.bodies) {
@@ -1039,33 +913,78 @@ export class MatchEngine implements EscalationHost {
     this.updateProjectiles();
     this.updateBeams();
 
-    // 7. Mystery crate pickup.
-    this.checkCratePickup();
+    // 8. Lava hazard territory burn (in shrinking_lava chaos rule).
+    this.updateLavaTerritory();
 
-    // 8. Continuous damage (venom, lava, auras).
-    this.updateContinuousDamage();
-
-    // 9. Speed clamps (energy floor + ceiling).
+    // 9. Speed clamps.
     for (const b of this.bodies) {
       if (b.alive) this.clampSpeed(b);
     }
 
-    // 10. Hitstop requested by this frame's hits.
+    // 10. Hitstop & territory low-water tracking.
     if (this.hitstopPending > 0) {
-      this.hitstopFrames = Math.min(5, this.hitstopPending);
+      this.hitstopFrames = Math.min(4, this.hitstopPending);
     }
-
-    // 10b. V2 low-HP tracking for natural comeback statistics.
     for (const side of [0, 1] as const) {
-      const p = this.getPrimary(side);
-      if (!p || !p.alive) continue;
-      const frac = p.hp / Math.max(1, p.maxHp);
-      if (frac <= 0.15) this.lowHpSeen[side] = true;
-      if (this.lowHpSeen[side] && frac >= 0.4) this.lowHpRecovered[side] = true;
+      const p = this.territory.pct(side);
+      if (p < this.lowestTerritoryPct[side]) this.lowestTerritoryPct[side] = p;
     }
 
-    // 11. Win / timeout checks.
+    // 11. Endgame dominant frontier surge above 34s so decisive leads close cleanly (25-55s pacing, 0 stalemates).
+    const surgeInterval = this.time >= 56 ? 2 : this.time >= 46 ? 4 : 10;
+    if (this.time >= 34 && this.frame % surgeInterval === 0) {
+      const p0 = this.territory.pct(0);
+      const p1 = this.territory.pct(1);
+      const diff = Math.abs(p0 - p1);
+      if (diff >= 10 || this.time >= 42) {
+        const leader: 0 | 1 = p0 >= p1 ? 0 : 1;
+        const lp = this.getPrimary(leader) ?? this.bodies.find((b) => b.alive && b.side === leader);
+        if (lp) {
+          const cluster = this.territory.findDensestEnemyCluster(leader, this.bounds.cx, this.bounds.cy);
+          const surgeR = this.time >= 62 ? 1600 : this.time >= 56 ? 960 : clamp(100 + diff * 2.8 + Math.max(0, this.time - 34) * 14, 100, 560);
+          this.claimTerritoryCircle(leader, cluster.x, cluster.y, surgeR);
+        }
+      }
+    }
+
+    // 12. Win condition: 100% Territory Conquest!
     this.checkMatchEnd();
+  }
+
+  private updateFiveSecondDoubling(): void {
+    while (this.time >= this.nextDoubleAt && this.powerTier < MAX_POWER_TIER) {
+      this.powerTier++;
+      this.nextDoubleAt = this.powerTier >= MAX_POWER_TIER ? Number.POSITIVE_INFINITY : this.nextDoubleAt + DOUBLE_INTERVAL_SECONDS;
+      const mult = this.powerMult;
+      this.emit('power_double', { value: `${mult}x`, damage: mult, x: this.bounds.cx, y: this.bounds.cy });
+
+      // Asymmetric per-fighter growth step on every 5-second Power Double.
+      for (const b of this.bodies) {
+        if (!b.alive || b.isMini) continue;
+        const arch = b.kit.archetype;
+        if (arch === 'sword') {
+          b.sizeMult = Math.min(1.52, b.sizeMult * 1.05);
+        } else if (arch === 'dagger') {
+          b.spinMult = Math.min(3.4, b.spinMult * 1.18);
+          b.speedMult = Math.min(1.45, b.speedMult * 1.06);
+        } else if (arch === 'hammer') {
+          b.sizeMult = Math.min(1.78, b.sizeMult * 1.08);
+        } else if (arch === 'shield') {
+          b.sizeMult = Math.min(1.68, b.sizeMult * 1.07);
+        } else if (arch === 'boomerang') {
+          b.sizeMult = Math.min(1.82, b.sizeMult * 1.08);
+          b.kit.boomGlaives = Math.min(3, 1 + Math.floor((this.powerTier + 1) / 3));
+        } else if (arch === 'vampire') {
+          b.sizeMult = Math.min(1.65, b.sizeMult * 1.06);
+        } else if (b.kit.wildIs) {
+          let next = this.rng.pick(WILD_FORMS);
+          for (let i = 0; i < 5 && next === b.kit.wildForm; i++) next = this.rng.pick(WILD_FORMS);
+          b.kit.wildSwaps++;
+          b.steering.wildIndex++;
+          this.setWildForm(b, next, true);
+        }
+      }
+    }
   }
 
   private updateChaosTimers(): void {
@@ -1088,40 +1007,99 @@ export class MatchEngine implements EscalationHost {
     const a = this.getPrimary(0);
     const b = this.getPrimary(1);
     if (!a || !b || !a.alive || !b.alive) return;
-    const ka = a.kit;
-    const kb = b.kit;
-    const oa = this.defs[0];
-    const ob = this.defs[1];
-    // Fresh kits from the opponent's weapon, keeping body-owned buffs/size/HP.
-    const freshA = makeKit(ob);
-    const freshB = makeKit(oa);
-    freshA.fireTimer = freshA.weapon.fireInterval * 0.5;
-    freshB.fireTimer = freshB.weapon.fireInterval * 0.5;
+    const oldArchA = a.kit.archetype;
+    const oldArchB = b.kit.archetype;
+    const srcA = getFighter(oldArchB) ?? this.defs[1];
+    const srcB = getFighter(oldArchA) ?? this.defs[0];
+    const freshA = makeKit(srcA);
+    const freshB = makeKit(srcB);
+    freshA.fireTimer = freshA.weapon.fireInterval * 0.45;
+    freshB.fireTimer = freshB.weapon.fireInterval * 0.45;
     a.kit = freshA;
     b.kit = freshB;
-    ka.cooldowns.clear();
-    kb.cooldowns.clear();
+    a.steering = createSteeringState(srcA.archetype, this.rng);
+    b.steering = createSteeringState(srcB.archetype, this.rng);
     this.swaps++;
-    this.emit('weapon_swap', { side: 0, x: a.x, y: a.y, value: ob.name });
-    this.emit('weapon_swap', { side: 1, x: b.x, y: b.y, value: oa.name });
+    this.emit('weapon_swap', { side: 0, x: a.x, y: a.y, value: srcA.name });
+    this.emit('weapon_swap', { side: 1, x: b.x, y: b.y, value: srcB.name });
+  }
+
+  private paintBodyFootprint(body: FighterBody): void {
+    if (body.stunTimer > 0) return;
+    const cap = this.captureScaleFor(body);
+    const footR =
+      body.role === 'clone'
+        ? body.radius * (1.24 + 0.22 * Math.sqrt(cap))
+        : body.isMini
+          ? body.radius * 0.65
+          : body.radius * (0.76 + 0.14 * Math.sqrt(cap));
+    const flipped = this.claimTerritoryCircle(body.side, body.x, body.y, footR);
+
+    // Shield Bulldozer pushes a focused frontline phalanx wave ahead of its facing.
+    if (body.kit.behavior === 'shield' && !body.isMini) {
+      const ang = Math.hypot(body.vx, body.vy) > 20 ? Math.atan2(body.vy, body.vx) : body.weaponAngle;
+      const wx = body.x + Math.cos(ang) * (body.radius + 22);
+      const wy = body.y + Math.sin(ang) * (body.radius + 22);
+      const waveR = clamp(26 + 7.5 * cap, 26, 98);
+      this.claimTerritoryCircle(body.side, wx, wy, waveR);
+    }
+
+    if (flipped > 0 && this.firstHitSide === null) {
+      this.recordFirstStrike(body.side, body);
+    }
+  }
+
+  private checkPowerTilePickup(body: FighterBody): void {
+    const res = this.territory.triggerPowerTileNear(body.x, body.y, body.radius, body.side);
+    if (!res) return;
+    this.powerTilesClaimed[body.side]++;
+    const cx = this.territory.tileCenterX(res.tile.col);
+    const cy = this.territory.tileCenterY(res.tile.row);
+    if (res.tile.kind === 'overclock') {
+      body.overclockTimer = 3.5;
+    }
+    this.emit('power_tile_collect', {
+      side: body.side,
+      x: cx,
+      y: cy,
+      kind: res.tile.kind,
+      damage: res.flipped,
+      value: res.tile.kind === 'surge_bomb' ? 'SURGE BOMB!' : res.tile.kind === 'nova_cross' ? 'NOVA CROSS!' : 'OVERCLOCK!',
+    });
+  }
+
+  private recordFirstStrike(side: 0 | 1, body?: FighterBody | null): void {
+    if (this.firstHitSide !== null) return;
+    this.firstHitSide = side;
+    this.firstHitTime = this.time;
+    const p = body ?? this.getPrimary(side);
+    this.firstHitName = p ? p.name : this.defs[side].name;
+    this.firstHitScaleLabel = p ? p.kit.scaling.label : '';
   }
 
   /* ------------------------- continuous forces --------------------- */
 
   private applyContinuousForces(): void {
-    // Magnet pull / repel cycle + speed-stealing lightning pulses (V2).
     for (const m of this.bodies) {
       if (!m.alive || m.kit.behavior !== 'magnet' || m.stunTimer > 0) continue;
       const kit = m.kit;
       const t = kit.tuning;
-      const od = overdriveFor(m);
-      kit.magnetTimer += DT * od.speed * (1 + 0.04 * Math.min(10, kit.hitCount));
-      const pullS = Math.max(1.0, (t.pullSeconds ?? 1.5) - 0.04 * Math.min(12, kit.hitCount + kit.pulseCount * 2));
-      const repelS = Math.max(0.42, (t.repelSeconds ?? 0.75) - 0.03 * Math.min(10, kit.pulseCount));
+      const cap = this.captureScaleFor(m);
+      kit.magnetTimer += DT * (1 + 0.15 * this.powerTier);
+      const pullS = Math.max(0.55, (t.pullSeconds ?? 1.45) - 0.1 * this.powerTier);
+      const repelS = Math.max(0.32, (t.repelSeconds ?? 0.5) - 0.03 * this.powerTier);
+
       if (kit.magnetMode === 'pull' && kit.magnetTimer >= pullS) {
         kit.magnetMode = 'repel';
         kit.magnetTimer = 0;
         kit.pulseCount++;
+        // Magnet concentric tile-flipping ring wave!
+        const outerR = clamp((140 + 36 * cap) * (m.isMini ? 0.6 : 1), 98, 380);
+        const innerR = Math.max(0, outerR - (55 + 12 * cap));
+        const flipped = this.territory.claimRing(m.x, m.y, innerR, outerR, m.side);
+        this.territory.claimCircle(m.x, m.y, m.radius * (1.28 + 0.26 * cap), m.side);
+        if (flipped > 0) this.recordFirstStrike(m.side, m);
+
         for (const e of this.bodies) {
           if (!e.alive || e.side === m.side) continue;
           let dx = e.x - m.x;
@@ -1132,43 +1110,29 @@ export class MatchEngine implements EscalationHost {
             dy = 0;
             d = 1;
           }
-          const stolenSpeed = Math.hypot(e.vx, e.vy);
-          const imp = (t.magnetRepel ?? 520) * (m.buffs.includes('triple') ? 1.25 : 1);
+          const imp = (t.magnetRepel ?? 480) * (1 + 0.06 * this.powerTier);
           e.vx += (dx / d) * imp;
-          e.vy += dy / d * imp;
-          // Steal part of the enemy's speed into orbital lightning damage.
-          e.vx *= 0.86;
-          e.vy *= 0.86;
+          e.vy += (dy / d) * imp;
           this.clampSpeed(e);
           this.setSquash(e, dx / d, dy / d);
-          const bolt = clamp(stolenSpeed * 0.011, 1.5, 8) * m.damageMult * this.escalation.damageScale;
-          if (stolenSpeed > 1) {
-            const hpBefore = e.hp;
-            this.dealDamage(m, e, bolt, { kind: 'shock', counted: true, attacker: m, hitstop: 2, sourceSide: m.side });
-            if (hpBefore > 0 && e.hp <= 0) {
-              e.alive = false;
-              this.handleLethal(e);
-            }
-            this.emit('hit', { side: m.side, otherSide: e.side, uid: m.uid, targetUid: e.uid, x: e.x, y: e.y, damage: bolt, kind: 'shock', heavy: false });
-          }
+          this.hits[m.side]++;
         }
-        this.emit('repel', { side: m.side, x: m.x, y: m.y });
+        this.emit('repel', { side: m.side, x: m.x, y: m.y, damage: outerR });
       } else if (kit.magnetMode === 'repel' && kit.magnetTimer >= repelS) {
         kit.magnetMode = 'pull';
         kit.magnetTimer = 0;
       }
+
       if (kit.magnetMode === 'pull') {
-        const accel = (t.magnetPull ?? 720) * (m.buffs.includes('triple') ? 1.25 : 1);
+        const accel = (t.magnetPull ?? 640) * (1 + 0.05 * this.powerTier);
         for (const e of this.bodies) {
           if (!e.alive || e.side === m.side) continue;
           let dx = m.x - e.x;
           let dy = m.y - e.y;
           const d = Math.hypot(dx, dy);
           if (d < 1e-4) continue;
-          dx /= d;
-          dy /= d;
-          e.vx += dx * accel * DT;
-          e.vy += dy * accel * DT;
+          e.vx += (dx / d) * accel * DT;
+          e.vy += (dy / d) * accel * DT;
         }
       }
     }
@@ -1188,85 +1152,9 @@ export class MatchEngine implements EscalationHost {
         let dy = ty - body.y;
         const d = Math.hypot(dx, dy);
         if (d > 1e-4) {
-          dx /= d;
-          dy /= d;
-          body.vx += dx * 230 * DT;
-          body.vy += dy * 230 * DT;
+          body.vx += (dx / d) * 260 * DT;
+          body.vy += (dy / d) * 260 * DT;
         }
-      }
-    }
-  }
-
-  /**
-   * Gentle deterministic pursuit steering: fighters spiral toward their
-   * opponent, then orbit just inside weapon range. It only rotates velocity
-   * (speed is preserved), so the 4 anti-catch laws stay intact while fights
-   * stay close enough for spinning weapons to connect.
-   */
-  private applyPursuitSteering(): void {
-    const TURN_RATE = 3.6; // rad/s
-    // Anti-stalemate rush: when no hit lands for a while, fighters dash at each other.
-    let rush = false;
-    if (this.time - this.lastCountedHitAt > 1.1 && this.time >= this.nextRushAt) {
-      rush = true;
-      this.nextRushAt = this.time + 0.85;
-    }
-    for (const b of this.bodies) {
-      if (!b.alive) continue;
-      let target: FighterBody | null = null;
-      let best = Number.POSITIVE_INFINITY;
-      for (const e of this.bodies) {
-        if (!e.alive || e.side === b.side) continue;
-        const d = Math.hypot(e.x - b.x, e.y - b.y);
-        const priority = e.role === 'primary' || e.role === 'boss' ? d * 0.6 : d;
-        if (priority < best) {
-          best = priority;
-          target = e;
-        }
-      }
-      if (!target) continue;
-      let dx = target.x - b.x;
-      let dy = target.y - b.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 1e-3) continue;
-
-      // Desired orbit distance: just inside this weapon's actual reach so the
-      // spinning blade connects; ranged kits kite at a comfortable distance.
-      const kit = b.kit;
-      const w = kit.weapon;
-      const reach = (w.orbit + w.reach + w.hitRadius) * b.sizeMult + target.radius;
-      let orbit: number;
-      if (kit.behavior === 'bow') orbit = 150;
-      else if (kit.behavior === 'laser') orbit = 135;
-      else if (kit.behavior === 'boomerang') orbit = 165;
-      else if (kit.behavior === 'shield' || kit.behavior === 'magnet') orbit = 90;
-      else if (b.role === 'swarm' && target.role === 'boss') orbit = 150;
-      else if (b.role === 'boss') orbit = 138;
-      else orbit = clamp(reach * 0.74, target.radius + b.radius + 10, 330);
-
-      const sp = Math.hypot(b.vx, b.vy);
-      let desired = Math.atan2(dy, dx);
-      if (d < orbit) {
-        // Orbit: sides circle in opposite directions so blades meet often.
-        desired += (Math.PI / 2) * (b.side === 0 ? 1 : -1);
-      } else {
-        // Lead the target so mutual pursuit cannot settle into a wide circle.
-        const lead = clamp(d / Math.max(200, sp), 0, 0.45) * 0.6;
-        desired = Math.atan2(target.y + target.vy * lead - b.y, target.x + target.vx * lead - b.x);
-      }
-      const cur = Math.atan2(b.vy, b.vx);
-      const diff = angleDiff(desired, cur);
-      const step = clamp(diff, -TURN_RATE * DT, TURN_RATE * DT);
-      const newAng = cur + step;
-      b.vx = Math.cos(newAng) * sp;
-      b.vy = Math.sin(newAng) * sp;
-
-      if (rush && (b.role === 'primary' || b.role === 'boss' || b.role === 'swarm')) {
-        const inv = 1 / Math.max(d, 1);
-        const impulse = b.role === 'boss' ? 380 : 460;
-        b.vx += dx * inv * impulse;
-        b.vy += dy * inv * impulse;
-        this.clampSpeed(b);
       }
     }
   }
@@ -1281,6 +1169,25 @@ export class MatchEngine implements EscalationHost {
       body.y - pad < b.top + this.hazardInset ||
       body.y + pad > b.bottom - this.hazardInset
     );
+  }
+
+  private updateLavaTerritory(): void {
+    if (this.chaos !== 'shrinking_lava' || this.hazardInset <= 0) return;
+    if (this.frame % 24 !== 0 || this.time >= 32) return;
+    const p0 = this.getPrimary(0);
+    const p1 = this.getPrimary(1);
+    if (!p0 || !p1) return;
+    const d0 = Math.hypot(p0.x - this.bounds.cx, p0.y - this.bounds.cy);
+    const d1 = Math.hypot(p1.x - this.bounds.cx, p1.y - this.bounds.cy);
+    const centerSide: 0 | 1 = d0 <= d1 ? 0 : 1;
+    const ringCols = Math.max(1, Math.floor(this.hazardInset / this.territory.tileW));
+    for (let r = 0; r < this.territory.rows; r++) {
+      for (let c = 0; c < this.territory.cols; c++) {
+        if (r < ringCols || r >= this.territory.rows - ringCols || c < ringCols || c >= this.territory.cols - ringCols) {
+          if (this.rng.chance(0.14)) this.territory.setOwner(c, r, centerSide);
+        }
+      }
+    }
   }
 
   /* --------------------------- wall physics ------------------------ */
@@ -1331,12 +1238,10 @@ export class MatchEngine implements EscalationHost {
 
     if (!bounced) return;
 
-    // Law 3: anti-vertical-loop guard. Inject horizontal motion on bounce.
     if (Math.abs(body.vx) < ANTI_VERTICAL_THRESHOLD) {
       const dir = body.x <= b.cx ? 1 : -1;
       body.vx = dir * ANTI_VERTICAL_IMPULSE;
     }
-
     this.clampSpeed(body);
 
     if (body.bounceCooldown <= 0) {
@@ -1344,48 +1249,37 @@ export class MatchEngine implements EscalationHost {
       this.setSquash(body, nx, ny);
       this.emit('wall_bounce', { side: body.side, uid: body.uid, x: body.x, y: body.y, damage: power, kind: body.isMini ? 'mini' : 'wall' });
 
-      // V2 Hammer: bouncing builds kinetic charge in the warhammer core.
-      if (body.kit.archetype === 'hammer' && body.kit.charge < 4) body.kit.charge++;
+      // Hammer: wall ricochets erupt a seismic crater of captured tiles!
+      if (body.kit.archetype === 'hammer') {
+        const cap = this.captureScaleFor(body);
+        const craterR = clamp((68 + 26 * cap) * (body.isMini ? 0.6 : 1), 48, 240);
+        const flipped = this.claimTerritoryCircle(body.side, body.x, body.y, craterR);
+        this.wallSlams[body.side]++;
+        this.emit('shockwave', { side: body.side, x: body.x, y: body.y, damage: flipped, kind: 'hammer' });
+      }
 
-      // Hammer wall-slam bonus.
+      // Hammer wall-slam mark on victim.
       if (body.hammerMark && body.hammerMark.bySide !== body.side && this.time <= body.hammerMark.expires) {
         const mark = body.hammerMark;
         body.hammerMark = null;
         const hammer = this.bodyByUid(mark.byUid);
         if (hammer && hammer.alive) {
-          const dmg = mark.bonus;
-          this.dealDamage(hammer, body, dmg, { kind: 'slam', counted: true, attacker: hammer, hitstop: 5 });
-          if (body.hp <= 0 && body.alive) {
-            body.alive = false;
-            this.handleLethal(body);
-          }
+          const cap = this.captureScaleFor(hammer);
+          const slamR = clamp(96 + 34 * cap, 82, 290);
+          const flipped = this.claimTerritoryCircle(hammer.side, body.x, body.y, slamR);
           this.wallSlams[mark.bySide]++;
+          this.hits[mark.bySide]++;
           this.emit('wall_slam', {
             side: mark.bySide,
             otherSide: body.side,
             x: body.x,
             y: body.y,
-            damage: dmg,
+            damage: flipped,
             heavy: true,
             uid: hammer.uid,
             targetUid: body.uid,
           });
-          // V2 Hammer: every wall slam erupts into a shockwave that splashes nearby enemies.
-          const shockDmg = dmg * 0.3;
-          let splashed = false;
-          for (const e of this.bodies) {
-            if (!e.alive || e.side === hammer.side || e === body) continue;
-            if (Math.hypot(e.x - body.x, e.y - body.y) > 175 + e.radius) continue;
-            const hpB = e.hp;
-            this.dealDamage(hammer, e, shockDmg, { kind: 'shock', counted: false, attacker: hammer, sourceSide: hammer.side });
-            if (hpB > 0 && e.hp <= 0) {
-              e.alive = false;
-              this.handleLethal(e);
-            }
-            splashed = true;
-          }
-          this.emit('shockwave', { side: mark.bySide, otherSide: body.side, x: body.x, y: body.y, damage: shockDmg, kind: 'hammer', value: splashed ? 'splash' : '' });
-          this.clampSpeed(body);
+          this.emit('shockwave', { side: mark.bySide, otherSide: body.side, x: body.x, y: body.y, damage: flipped, kind: 'hammer' });
         }
       }
     }
@@ -1430,6 +1324,7 @@ export class MatchEngine implements EscalationHost {
           body.vx = (body.vx / sp) * boosted;
           body.vy = (body.vy / sp) * boosted;
         }
+        this.claimTerritoryCircle(body.side, body.x, body.y, 70 + 16 * this.captureScaleFor(body));
         this.setSquash(body, nx, ny);
         this.emit('ricochet', { side: body.side, uid: body.uid, x: body.x, y: body.y, damage: boosted, kind: body.isMini ? 'mini' : 'pillar' });
       }
@@ -1459,9 +1354,6 @@ export class MatchEngine implements EscalationHost {
         }
         const nx = dx / dist;
         const ny = dy / dist;
-        // Law 4: resolve positional penetration immediately (pushApart).
-        // Equal position split converges fast even when one body is cornered
-        // against a wall (the wall clamp cannot undo the other body's half).
         const overlap = minDist - dist;
         const ma = a.radius * a.radius;
         const mc = c.radius * c.radius;
@@ -1470,7 +1362,6 @@ export class MatchEngine implements EscalationHost {
         c.x += nx * overlap * 0.5;
         c.y += ny * overlap * 0.5;
 
-        // Elastic impulse (restitution 1.0), mass-weighted by area.
         const rvx = c.vx - a.vx;
         const rvy = c.vy - a.vy;
         const vn = rvx * nx + rvy * ny;
@@ -1482,7 +1373,20 @@ export class MatchEngine implements EscalationHost {
           c.vy += (jImp / mc) * ny;
           this.setSquash(a, -nx, -ny);
           this.setSquash(c, nx, ny);
-          this.emit('clash', { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, damage: Math.abs(vn) });
+
+          // Direct Clash: trigger Territory Shockwave favoring the higher-momentum / primary fighter!
+          if (a.side !== c.side) {
+            const mx = (a.x + c.x) / 2;
+            const my = (a.y + c.y) / 2;
+            const spA = Math.hypot(a.vx, a.vy) * (a.isMini ? 0.5 : 1);
+            const spC = Math.hypot(c.vx, c.vy) * (c.isMini ? 0.5 : 1);
+            const dominant = spA >= spC ? a : c;
+            const shockR = clamp(54 + 18 * this.captureScaleFor(dominant), 48, 175);
+            const flipped = this.claimTerritoryCircle(dominant.side, mx, my, shockR);
+            this.clashCounter++;
+            if (this.chaos === 'speed_doubles') this.boostSpeedOnClash();
+            this.emit('clash', { side: dominant.side, x: mx, y: my, damage: flipped });
+          }
         }
         this.clampSpeed(a);
         this.clampSpeed(c);
@@ -1508,8 +1412,8 @@ export class MatchEngine implements EscalationHost {
     return false;
   }
 
-  /** Apply speed clamps after knockback/impulses. */
   private clampSpeed(b: FighterBody): void {
+    if (b.aiLocked) return;
     let sp = Math.hypot(b.vx, b.vy);
     if (sp > MAX_SPEED) {
       const k = MAX_SPEED / sp;
@@ -1544,8 +1448,60 @@ export class MatchEngine implements EscalationHost {
   /* ---------------------------- specials --------------------------- */
 
   private updateSpecial(body: FighterBody): void {
-    if (body.kit.wildIs) this.updateWildcard(body);
     const kit = body.kit;
+    const cap = this.captureScaleFor(body);
+
+    // Clone periodic mitosis spawning (scales up with 5s doubling, max 7 clones per side).
+    if (kit.behavior === 'clone' && !body.isMini) {
+      kit.cloneSpawnTimer -= DT * (1 + 0.25 * Math.min(7, this.powerTier));
+      if (kit.cloneSpawnTimer <= 0) {
+        kit.cloneSpawnTimer = Math.max(0.65, 1.45 - 0.12 * Math.min(7, this.powerTier));
+        this.spawnClone(body);
+        this.claimTerritoryCircle(body.side, body.x, body.y, clamp(88 + 18 * cap, 76, 225));
+      }
+    }
+
+    // Poison drops bubbling acid bio-pools along the contested frontline border.
+    if (kit.behavior === 'poison' && !body.isMini) {
+      kit.poisonDropTimer -= DT * (1 + 0.17 * Math.min(7, this.powerTier));
+      if (kit.poisonDropTimer <= 0) {
+        kit.poisonDropTimer = Math.max(0.38, 0.92 - 0.08 * Math.min(7, this.powerTier));
+        const poolR = clamp(34 + 9.5 * cap, 32, 98);
+        const maxPools = clamp(3 + Math.floor(Math.min(7, this.powerTier) / 2), 3, 7);
+        this.territory.addToxicPool(body.side, body.x, body.y, poolR, maxPools);
+        this.claimTerritoryCircle(body.side, body.x, body.y, poolR * 0.76);
+      }
+    }
+
+    // Vampire periodic crimson siphon tendrils stealing tiles out from under enemy fighter!
+    if (kit.behavior === 'scythe' && !body.isMini) {
+      kit.siphonTimer -= DT * (1 + 0.14 * Math.min(7, this.powerTier));
+      if (kit.siphonTimer <= 0) {
+        kit.siphonTimer = Math.max(0.75, 1.55 - 0.1 * Math.min(7, this.powerTier));
+        const enemy = this.getPrimary(1 - body.side);
+        if (enemy && enemy.alive) {
+          const tendrils = clamp(1 + Math.floor(Math.min(7, this.powerTier) / 4), 1, 2);
+          const siphonR = clamp(26 + 7 * cap, 26, 86);
+          for (let k = 0; k < tendrils; k++) {
+            const ox = k === 0 ? 0 : Math.cos((k / tendrils) * TAU + this.time) * (32 + 7 * cap);
+            const oy = k === 0 ? 0 : Math.sin((k / tendrils) * TAU + this.time) * (32 + 7 * cap);
+            this.claimTerritoryCircle(body.side, enemy.x + ox, enemy.y + oy, siphonR);
+          }
+          enemy.stunTimer = Math.max(enemy.stunTimer, 0.14);
+          this.emit('heal', {
+            side: body.side,
+            uid: body.uid,
+            x: enemy.x,
+            y: enemy.y,
+            toX: body.x,
+            toY: body.y,
+            damage: tendrils * 4,
+            kind: 'lifesteal',
+          });
+        }
+      }
+    }
+
     switch (kit.behavior) {
       case 'shield':
         this.updateShield(body);
@@ -1572,24 +1528,20 @@ export class MatchEngine implements EscalationHost {
     return this.bodies.filter((b) => b.alive && b.side !== side);
   }
 
-  private aimAngleAt(body: FighterBody, target: FighterBody): number {
-    const dx = target.x - body.x;
-    const dy = target.y - body.y;
-    return Math.atan2(dy, dx);
+  private aimAngleAt(body: FighterBody, target: { x: number; y: number }): number {
+    return Math.atan2(target.y - body.y, target.x - body.x);
   }
 
-  /* ---- Shield: parry melee, reflect projectiles, heal +4 ---- */
+  /* ---- Shield: frontline bulldozer wave, melee parry, reflect shots ---- */
   private updateShield(body: FighterBody): void {
     const kit = body.kit;
     const w = kit.weapon;
     const t = kit.tuning;
-    const od = overdriveFor(body);
     const stunned = body.stunTimer > 0;
-    const spin = w.spin * body.spinMult * od.speed * (stunned ? 0.2 : 1);
+    const spin = w.spin * body.spinMult * (1 + 0.1 * this.powerTier) * (stunned ? 0.2 : 1);
     body.weaponAngle = normAngle(body.weaponAngle + spin * DT);
 
-    const triple = body.buffs.includes('triple');
-    const halfArc = (t.shieldArc ?? 0.95) * (triple ? 1.2 : 1);
+    const halfArc = t.shieldArc ?? 1.1;
     const outer = (w.orbit + w.reach) * body.sizeMult + 8;
     const inner = body.radius * 0.5;
     const arcCenter = body.weaponAngle;
@@ -1599,131 +1551,57 @@ export class MatchEngine implements EscalationHost {
       return;
     }
 
-    // Melee parry check.
     for (const e of this.enemyBodies(body.side)) {
       if (!MELEE_BEHAVIORS.has(e.kit.behavior)) continue;
-      const arms = e.buffs.includes('triple') ? 3 : 1;
       const tipR = (e.kit.weapon.orbit + e.kit.weapon.reach * (e.kit.bladeGrow || 1)) * e.sizeMult;
-      for (let arm = 0; arm < arms; arm++) {
-        const a = e.weaponAngle + (arm * TAU) / 3;
-        const tx = e.x + Math.cos(a) * tipR;
-        const ty = e.y + Math.sin(a) * tipR;
-        const dx = tx - body.x;
-        const dy = ty - body.y;
-        const d = Math.hypot(dx, dy);
-        if (d < inner || d > outer + 12) continue;
-        if (Math.abs(angleDiff(Math.atan2(dy, dx), arcCenter)) > halfArc * 0.9) continue;
+      const tx = e.x + Math.cos(e.weaponAngle) * tipR;
+      const ty = e.y + Math.sin(e.weaponAngle) * tipR;
+      const dx = tx - body.x;
+      const dy = ty - body.y;
+      const d = Math.hypot(dx, dy);
+      if (d < inner || d > outer + 14) continue;
+      if (Math.abs(angleDiff(Math.atan2(dy, dx), arcCenter)) > halfArc * 0.9) continue;
 
-        // Parry! 45 ms hitstop, stored rune charge and a counter when full.
-        kit.parryTimer = ((t.parryCooldown ?? 0.4) / od.speed) * (triple ? 0.6 : 1);
-        this.parries++;
-        kit.hitCount++;
-        const shock = (t.parryShock ?? 7.5) * body.damageMult * this.escalation.damageScale * (triple ? 1.35 : 1);
-        let dxe = e.x - body.x;
-        let dye = e.y - body.y;
-        const de = Math.hypot(dxe, dye) || 1;
-        dxe /= de;
-        dye /= de;
-        e.vx += dxe * 380;
-        e.vy += dye * 380;
-        this.clampSpeed(e);
-        e.stunTimer = Math.max(e.stunTimer, 0.55);
-        e.hammerMark = null;
-        this.setSquash(e, dxe, dye);
-        const hpBefore = e.hp;
-        this.dealDamage(body, e, shock, { kind: 'shock', counted: true, attacker: body, hitstop: PARRY_HITSTOP_FRAMES, sourceSide: body.side });
-        if (hpBefore > 0 && e.hp <= 0) {
-          e.alive = false;
-          this.handleLethal(e);
-        }
-        // Heal +4 (capped at max HP).
-        const healAmt = t.parryHeal ?? 4;
-        const before = body.hp;
-        body.hp = Math.min(body.maxHp, body.hp + healAmt);
-        const healed = body.hp - before;
-        if (healed > 0.05) this.emit('heal', { side: body.side, x: body.x, y: body.y, damage: healed, kind: 'parry' });
-        const maxCharge = t.parryChargeMax ?? 26;
-        kit.parryCharge = Math.min(maxCharge * 1.8, kit.parryCharge + maxCharge * 0.36 + shock * 0.22);
-        this.requestHitstop(PARRY_HITSTOP_FRAMES);
-        this.emit('parry', {
-          side: body.side,
-          otherSide: e.side,
-          x: (body.x + e.x) / 2,
-          y: (body.y + e.y) / 2,
-          damage: kit.parryCharge,
-          value: kit.parryCharge >= maxCharge ? 'COUNTER!' : undefined,
-        });
-        this.emit('hit', {
-          side: body.side,
-          otherSide: e.side,
-          uid: body.uid,
-          targetUid: e.uid,
-          x: e.x,
-          y: e.y,
-          damage: shock,
-          kind: 'shock',
-          heavy: false,
-        });
-        this.emitScale(body);
-        this.reflectProjectilesForShield(body, halfArc, outer, inner, true);
-        if (body.alive && kit.parryCharge >= maxCharge) this.releaseShieldCounter(body);
-        return;
-      }
+      kit.parryTimer = Math.max(0.32, (t.parryCooldown ?? 0.85) - 0.06 * this.powerTier);
+      this.parries++;
+      kit.hitCount++;
+      this.hits[body.side]++;
+      const dxe = (e.x - body.x) / (Math.hypot(e.x - body.x, e.y - body.y) || 1);
+      const dye = (e.y - body.y) / (Math.hypot(e.x - body.x, e.y - body.y) || 1);
+      e.vx += dxe * 420;
+      e.vy += dye * 420;
+      this.clampSpeed(e);
+      e.stunTimer = Math.max(e.stunTimer, 0.4);
+      this.setSquash(e, dxe, dye);
+
+      // Parry territory explosion!
+      const cap = this.captureScaleFor(body);
+      const shockR = clamp(88 + 26 * cap, 80, 265);
+      const flipped = this.claimTerritoryCircle(body.side, body.x, body.y, shockR);
+      this.requestHitstop(PARRY_HITSTOP_FRAMES);
+      this.emit('parry', {
+        side: body.side,
+        otherSide: e.side,
+        x: (body.x + e.x) / 2,
+        y: (body.y + e.y) / 2,
+        damage: flipped,
+        value: 'PARRY WAVE!',
+      });
+      this.reflectProjectilesForShield(body, halfArc, outer, inner, true);
+      return;
     }
 
     this.reflectProjectilesForShield(body, halfArc, outer, inner, true);
   }
 
-  /** Shield stored-charge payoff: a huge counter shockwave around the aegis. */
-  private releaseShieldCounter(body: FighterBody): void {
-    const kit = body.kit;
-    const charge = kit.parryCharge;
-    kit.parryCharge = 0;
-    const radius = 235 * (1 + 0.15 * Math.max(0, body.sizeMult - 1));
-    const dmg = charge * (kit.tuning.counterMult ?? 0.9) * body.damageMult * this.escalation.damageScale;
-    let hits = 0;
-    for (const e of this.enemyBodies(body.side)) {
-      let dx = e.x - body.x;
-      let dy = e.y - body.y;
-      const d = Math.hypot(dx, dy);
-      if (d > radius + e.radius) continue;
-      if (d < 1e-4) {
-        dx = 1;
-        dy = 0;
-      } else {
-        dx /= d;
-        dy /= d;
-      }
-      e.vx += dx * 460;
-      e.vy += dy * 460;
-      this.clampSpeed(e);
-      this.setSquash(e, dx, dy);
-      e.stunTimer = Math.max(e.stunTimer, 0.3);
-      const hpBefore = e.hp;
-      this.dealDamage(body, e, dmg, { kind: 'shock', counted: true, attacker: body, hitstop: 4, sourceSide: body.side });
-      if (hpBefore > 0 && e.hp <= 0) {
-        e.alive = false;
-        this.handleLethal(e);
-      }
-      this.emit('hit', { side: body.side, otherSide: e.side, uid: body.uid, targetUid: e.uid, x: e.x, y: e.y, damage: dmg, kind: 'shock', heavy: true });
-      hits++;
-    }
-    this.emit('shockwave', { side: body.side, uid: body.uid, x: body.x, y: body.y, damage: dmg, kind: 'counter', value: String(hits) });
-    this.requestHitstop(4);
-    this.emitScale(body);
-  }
-
   private reflectProjectilesForShield(body: FighterBody, halfArc: number, outer: number, inner: number, emitEvents: boolean): void {
     const arcCenter = body.weaponAngle;
-    const kit = body.kit;
-    const maxCharge = kit.tuning.parryChargeMax ?? 26;
-    let reflectedAny = false;
     for (const p of this.projectiles) {
       if (p.side === body.side || p.reflected) continue;
       const dx = p.x - body.x;
       const dy = p.y - body.y;
       const d = Math.hypot(dx, dy);
-      if (d < inner || d > outer + 14) continue;
+      if (d < inner || d > outer + 16) continue;
       if (Math.abs(angleDiff(Math.atan2(dy, dx), arcCenter)) > halfArc) continue;
       const nx = dx / (d || 1);
       const ny = dy / (d || 1);
@@ -1733,182 +1611,186 @@ export class MatchEngine implements EscalationHost {
         p.vy -= 2 * vn * ny;
       }
       const sp = Math.hypot(p.vx, p.vy) || 1;
-      // V2: reflected projectiles fly back at 2x speed.
-      const boost = Math.min(2400, sp * 2.0);
+      const boost = Math.min(2200, sp * 1.9);
       p.vx = (p.vx / sp) * boost;
       p.vy = (p.vy / sp) * boost;
       p.side = body.side;
       p.reflected = true;
       p.hitUids.clear();
-      p.damage = 8.0 * body.damageMult * (body.buffs.includes('triple') ? 1.35 : 1);
-      p.color = body.color;
-      p.accent = body.accent;
+      p.color = this.sideColors[body.side];
+      p.accent = this.sideAccents[body.side];
       p.life = Math.max(p.life, 2.2);
-      reflectedAny = true;
       if (emitEvents) {
+        this.claimTerritoryCircle(body.side, p.x, p.y, 75 + 15 * this.captureScaleFor(body));
         this.emit('reflect', { side: body.side, otherSide: 1 - body.side, x: p.x, y: p.y });
-        kit.parryCharge = Math.min(maxCharge * 1.8, kit.parryCharge + 6);
       }
     }
-    if (reflectedAny && emitEvents && body.alive && kit.parryCharge >= maxCharge) this.releaseShieldCounter(body);
   }
 
-  /* ---- Bow: volleys grow 1 -> 2 -> 3 -> 5 fan arrows with a faster draw ---- */
+  /* ---- Bow: edge-strafing volleys painting straight lanes across the grid ---- */
   private updateBow(body: FighterBody): void {
     this.rotateFreeWeapon(body);
     const kit = body.kit;
     if (body.stunTimer > 0) return;
     const w = kit.weapon;
-    const t = kit.tuning;
-    const od = overdriveFor(body);
-    kit.fireTimer -= DT * od.speed;
+    kit.fireTimer -= DT * (1 + 0.16 * this.powerTier) * (body.overclockTimer > 0 ? 1.35 : 1);
     if (kit.fireTimer > 0) return;
-    const target = this.getPrimary(1 - body.side);
-    if (!target || !target.alive) return;
-    const arrowCount = arrowCountFor(kit.bowHits);
-    kit.bowBonusArrows = arrowCount - 1;
-    // Faster draw as the volley grows (0.95s → 0.51s for 5 arrows).
-    kit.fireTimer = Math.max(1.2, w.fireInterval - 0.13 * (arrowCount - 1));
 
-    const volleys = body.buffs.includes('triple') ? 3 : 1;
-    const distToTarget = Math.hypot(target.x - body.x, target.y - body.y);
-    const leadT = (distToTarget / Math.max(1, w.projectileSpeed)) * 0.82;
-    const baseAim =
-      Math.atan2(target.y + target.vy * leadT - body.y, target.x + target.vx * leadT - body.x) + (this.rng.next() - 0.5) * 0.045;
-    const arrowDamage = (t.arrowDamage ?? w.damage) * body.damageMult;
-    const radius = 9 * body.sizeMult;
-    const bounces = arrowCount >= 5 ? 1 : 0;
-    const spreadStep = arrowCount >= 5 ? 0.14 : 0.15;
-    let shotAny = false;
+    const cluster = this.territory.findDensestEnemyCluster(body.side, this.bounds.cx, this.bounds.cy);
+    const enemy = this.getPrimary(1 - body.side);
+    const target = enemy && this.rng.chance(0.55) ? enemy : cluster;
+    const arrowCount = arrowCountFor(this.powerTier, kit.bowHits);
+    kit.fireTimer = Math.max(0.72, w.fireInterval * 1.08 - 0.05 * Math.min(7, this.powerTier));
 
-    for (let v = 0; v < volleys; v++) {
-      const volleyOffset = (v - (volleys - 1) / 2) * 0.24;
-      for (let i = 0; i < arrowCount; i++) {
-        const spread = (i - (arrowCount - 1) / 2) * spreadStep;
-        const ang = baseAim + volleyOffset + spread + (this.rng.next() - 0.5) * 0.035;
-        const startX = body.x + Math.cos(ang) * (body.radius + 6);
-        const startY = body.y + Math.sin(ang) * (body.radius + 6);
-        this.projectiles.push({
-          uid: this.nextProjUid++,
-          side: body.side,
-          ownerUid: body.uid,
-          kind: 'arrow',
-          x: startX,
-          y: startY,
-          vx: Math.cos(ang) * w.projectileSpeed,
-          vy: Math.sin(ang) * w.projectileSpeed,
-          radius,
-          // Center arrow deals full damage; fan arrows deal 55% so volleys stay balanced in 1v1.
-          damage: arrowDamage * (i === 0 ? 1 : 0.5),
-          life: 3.2,
-          maxLife: 3.2,
-          age: 0,
-          bouncesLeft: bounces,
-          homingDelay: 0,
-          homingSpeed: 0,
-          returning: false,
-          reflected: false,
-          angle: ang,
-          spin: 0,
-          color: body.color,
-          accent: body.accent,
-          hitUids: new Set(),
-        });
-        shotAny = true;
-      }
+    // 60 FPS safeguard: cap total active projectiles cleanly at MAX_ACTIVE_PROJECTILES.
+    const available = MAX_ACTIVE_PROJECTILES - this.projectiles.length;
+    if (available <= 0) {
+      kit.fireTimer = 0.14;
+      return;
     }
-    if (shotAny) this.emit('shoot', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'arrow' });
+    const count = Math.min(arrowCount, available);
+    const speed = clamp(w.projectileSpeed * (1 + 0.065 * Math.min(7, this.powerTier)), 690, 1200);
+    const baseAim = this.aimAngleAt(body, target) + (this.rng.next() - 0.5) * 0.08;
+    const spreadStep = 0.18;
+    const bounces = this.powerTier >= 5 ? 1 : 0;
+    const radius = clamp((8 + 1.2 * Math.min(7, this.powerTier)) * body.sizeMult, 8, 18);
+
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * spreadStep;
+      const ang = baseAim + spread;
+      const sx = body.x + Math.cos(ang) * (body.radius + 8);
+      const sy = body.y + Math.sin(ang) * (body.radius + 8);
+      this.projectiles.push({
+        uid: this.nextProjUid++,
+        side: body.side,
+        ownerUid: body.uid,
+        kind: 'arrow',
+        x: sx,
+        y: sy,
+        prevX: sx,
+        prevY: sy,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        radius,
+        damage: w.damage,
+        life: 1.12,
+        maxLife: 1.12,
+        age: 0,
+        bouncesLeft: bounces,
+        homingDelay: 0,
+        homingSpeed: 0,
+        returning: false,
+        reflected: false,
+        angle: ang,
+        spin: 0,
+        color: this.sideColors[body.side],
+        accent: this.sideAccents[body.side],
+        hitUids: new Set(),
+      });
+    }
+    this.emit('shoot', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'arrow' });
   }
 
-  /* ---- Boomerang: looping blades that grow on every catch ---- */
+  /* ---- Boomerang: figure-8 curved glaives carving wide ribbons on throw & return ---- */
   private updateBoomerangThrow(body: FighterBody): void {
     this.rotateFreeWeapon(body);
     const kit = body.kit;
     if (body.stunTimer > 0) return;
     const w = kit.weapon;
     const t = kit.tuning;
-    kit.fireTimer -= DT;
+    kit.fireTimer -= DT * (1 + 0.14 * Math.min(7, this.powerTier)) * (body.overclockTimer > 0 ? 1.25 : 1);
     if (kit.fireTimer > 0) return;
-    const od = overdriveFor(body);
-    kit.fireTimer -= DT * (od.speed - 1);
-    const throws = Math.max(1, kit.boomGlaives) + (body.buffs.includes('triple') ? 2 : 0);
-    const activeCap = Math.max(t.boomActiveCap ?? 3, throws);
+
+    const throws = clamp(kit.boomGlaives, 1, 3);
     const active = this.projectiles.filter((p) => p.kind === 'boomerang' && p.ownerUid === body.uid && p.side === body.side).length;
-    if (active >= activeCap) {
-      kit.fireTimer = 0.12;
+    if (active >= throws || this.projectiles.length >= MAX_ACTIVE_PROJECTILES) {
+      kit.fireTimer = 0.14;
       return;
     }
-    const target = this.getPrimary(1 - body.side);
-    if (!target || !target.alive) return;
-    kit.fireTimer = w.fireInterval * (1 - 0.04 * (throws - 1));
+
+    const cluster = this.territory.findDensestEnemyCluster(body.side, this.bounds.cx, this.bounds.cy);
+    const enemy = this.getPrimary(1 - body.side);
+    const target = enemy && this.rng.chance(0.5) ? enemy : cluster;
+    kit.fireTimer = Math.max(0.6, w.fireInterval * 1.05 - 0.07 * Math.min(7, this.powerTier));
     const aim = this.aimAngleAt(body, target);
-    const speed = w.projectileSpeed;
-    const damage = w.damage * 0.95 * body.damageMult * (0.55 + 0.45 * Math.min(2.0, body.sizeMult)) * (1 + 0.06 * (throws - 1));
-    for (let i = 0; i < throws; i++) {
-      const ang = aim + (i - (throws - 1) / 2) * 0.3;
+    const speed = clamp(w.projectileSpeed * (1 + 0.07 * Math.min(7, this.powerTier)), 660, 1180);
+    const rad = clamp((16 + 2.6 * Math.min(7, this.powerTier)) * body.sizeMult, 15, 36);
+
+    for (let i = 0; i < throws && this.projectiles.length < MAX_ACTIVE_PROJECTILES; i++) {
+      const ang = aim + (i - (throws - 1) / 2) * 0.42;
+      const sx = body.x + Math.cos(ang) * (body.radius + 8);
+      const sy = body.y + Math.sin(ang) * (body.radius + 8);
       this.projectiles.push({
         uid: this.nextProjUid++,
         side: body.side,
         ownerUid: body.uid,
         kind: 'boomerang',
-        x: body.x + Math.cos(ang) * (body.radius + 6),
-        y: body.y + Math.sin(ang) * (body.radius + 6),
+        x: sx,
+        y: sy,
+        prevX: sx,
+        prevY: sy,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
-        radius: 15 * body.sizeMult,
-        damage,
-        life: 5.0,
-        maxLife: 5.0,
+        radius: rad,
+        damage: w.damage,
+        life: 3.1,
+        maxLife: 3.1,
         age: 0,
-        bouncesLeft: 3,
-        homingDelay: t.boomHomingDelay ?? 0.42,
-        homingSpeed: t.boomReturnSpeed ?? 820,
+        bouncesLeft: 2,
+        homingDelay: t.boomHomingDelay ?? 0.45,
+        homingSpeed: clamp((t.boomReturnSpeed ?? 880) * (1 + 0.07 * Math.min(7, this.powerTier)), 780, 1280),
         returning: false,
         reflected: false,
         angle: ang,
-        spin: 15,
-        color: body.color,
-        accent: body.accent,
+        spin: 16,
+        color: this.sideColors[body.side],
+        accent: this.sideAccents[body.side],
         hitUids: new Set(),
       });
     }
     this.emit('shoot', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'boomerang' });
   }
 
-  /* ---- Laser V2: 1.4s -> 1.1s -> 0.8s -> 0.45s charge, then double/triple spread beams ---- */
+  /* ---- Laser: tactical stop-lock-sweep beams carving wide trenches across the grid ---- */
   private updateLaser(body: FighterBody): void {
-    this.rotateFreeWeapon(body);
     const kit = body.kit;
     if (body.stunTimer > 0) return;
     const t = kit.tuning;
-    const od = overdriveFor(body);
-    // V2 tiers: 1.4s → 1.1s (5 shots) → 0.8s (12 shots); 0.45s rapid barrage unlocks in Critical Overdrive (<25% HP).
-    // Each shot also has a short prism recovery window so the laser never becomes a non-stop hose.
-    kit.laserChargeTime = od.crit ? (t.chargeMin ?? 0.45) : kit.laserShots >= 12 ? 0.8 : kit.laserShots >= 5 ? 1.1 : (t.chargeBase ?? 1.4);
-    kit.chargeTimer += DT * (1 + (od.speed - 1) * 0.5);
-    if (kit.chargeTimer < kit.laserChargeTime) return;
-    const target = this.getPrimary(1 - body.side);
-    if (!target || !target.alive) {
-      kit.chargeTimer = kit.laserChargeTime;
-      return;
+
+    const enemy = this.getPrimary(1 - body.side);
+    const cluster = this.territory.findDensestEnemyCluster(body.side, this.bounds.cx, this.bounds.cy);
+    const aimTarget = enemy && this.rng.chance(0.55) ? enemy : cluster;
+    const targetAng = this.aimAngleAt(body, aimTarget);
+
+    if (body.aiLocked) {
+      const diff = angleDiff(targetAng, body.weaponAngle);
+      body.weaponAngle = normAngle(body.weaponAngle + clamp(diff, -8 * DT, 8 * DT));
+    } else {
+      this.rotateFreeWeapon(body);
     }
-    const recover = od.crit ? 0.62 : kit.laserShots >= 12 ? 1.28 : kit.laserShots >= 5 ? 1.52 : 1.75;
+
+    kit.laserChargeTime = Math.max(0.45, (t.chargeBase ?? 1.15) * 0.88 - 0.07 * Math.min(7, this.powerTier));
+    kit.chargeTimer += DT * (body.overclockTimer > 0 ? 1.35 : 1);
+    if (kit.chargeTimer < kit.laserChargeTime) return;
+
+    const recover = Math.max(0.4, 0.9 - 0.07 * Math.min(7, this.powerTier));
     kit.chargeTimer = -recover;
-    const baseAim = Math.atan2(target.y - body.y, target.x - body.x);
-    const crit = od.crit;
-    const beams = Math.min(3, crit ? 2 + (kit.laserShots >= 12 ? 1 : 0) : kit.laserShots >= 12 ? 2 : 1);
     kit.laserShots++;
-    const shots = kit.laserShots;
-    const width = (t.beamWidth ?? 26) * body.sizeMult * (1 + 0.06 * Math.min(6, shots));
-    const range = t.beamRange ?? 1400;
-    // Split beams divide the same total damage (spread coverage, fair single-target DPS).
-    const dmg = ((t.laserDamage ?? 12) + 0.4 * Math.min(4, shots)) / beams * body.damageMult * this.escalation.damageScale;
-    const life = (t.beamLife ?? 0.26) * (beams >= 3 ? 1.25 : 1);
-    const spread = beams <= 2 ? 0.17 : 0.15;
+    body.weaponAngle = targetAng;
+
+    const beams = this.laserBeamCount(body);
+    const cap = this.captureScaleFor(body);
+    const width = clamp((t.beamWidth ?? 34) * (0.88 + 0.25 * cap) * (body.isMini ? 0.55 : 1), 26, 94);
+    const range = t.beamRange ?? 1450;
+    const life = t.beamLife ?? 0.28;
+    const spread = beams <= 2 ? 0.22 : 0.18;
     let beamHit = false;
 
+    // Firing pulse claims a crisp turret zone burst around Laser.
+    this.claimTerritoryCircle(body.side, body.x, body.y, clamp(44 + 9 * cap, 42, 115));
+
     for (let i = 0; i < beams; i++) {
-      const angle = baseAim + (i - (beams - 1) / 2) * spread;
+      const angle = targetAng + (i - (beams - 1) / 2) * spread;
       const dx = Math.cos(angle);
       const dy = Math.sin(angle);
       const beam: Beam = {
@@ -1922,10 +1804,16 @@ export class MatchEngine implements EscalationHost {
         range,
         life,
         maxLife: life,
-        color: body.color,
-        accent: body.accent,
+        color: this.sideColors[body.side],
+        accent: this.sideAccents[body.side],
       };
       this.beams.push(beam);
+
+      // Carve glowing straight-line trench across the territory grid!
+      const ex = body.x + dx * range;
+      const ey = body.y + dy * range;
+      const flipped = this.claimTerritoryLine(body.side, body.x, body.y, ex, ey, width * 0.5);
+      if (flipped > 0) this.recordFirstStrike(body.side, body);
 
       for (const e of this.bodies) {
         if (!e.alive || e.side === body.side) continue;
@@ -1935,16 +1823,14 @@ export class MatchEngine implements EscalationHost {
         if (along < -e.radius || along > range) continue;
         const perp = Math.abs(-rx * dy + ry * dx);
         if (perp > width / 2 + e.radius) continue;
-        e.vx += dx * 40;
-        e.vy += dy * 40;
+        e.vx += dx * 290;
+        e.vy += dy * 290;
+        e.stunTimer = Math.max(e.stunTimer, 0.22);
         this.clampSpeed(e);
         this.setSquash(e, dx, dy);
-        const hpBefore = e.hp;
-        this.dealDamage(body, e, dmg, { kind: 'beam', counted: true, attacker: body, hitstop: 4, sourceSide: body.side });
-        if (hpBefore > 0 && e.hp <= 0) {
-          e.alive = false;
-          this.handleLethal(e);
-        }
+        e.flashFrames = 2;
+        this.hits[body.side]++;
+        this.claimTerritoryCircle(body.side, e.x, e.y, clamp(66 + 16 * cap, 54, 185));
         this.emit('hit', {
           side: body.side,
           otherSide: e.side,
@@ -1952,21 +1838,15 @@ export class MatchEngine implements EscalationHost {
           targetUid: e.uid,
           x: e.x,
           y: e.y,
-          damage: dmg,
+          damage: flipped,
           kind: 'beam',
           heavy: true,
         });
         beamHit = true;
       }
     }
-    if (beamHit) this.requestHitstop(4);
-    // Recoil kickback.
-    body.vx -= Math.cos(baseAim) * 24;
-    body.vy -= Math.sin(baseAim) * 24;
-    this.clampSpeed(body);
-    this.setSquash(body, -Math.cos(baseAim), -Math.sin(baseAim));
+    if (beamHit) this.requestHitstop(3);
     this.emit('shoot', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'laser', value: String(beams) });
-    this.emitScale(body);
   }
 
   private updateBeams(): void {
@@ -1977,18 +1857,18 @@ export class MatchEngine implements EscalationHost {
     }
   }
 
-  /* ---- Melee sweep hit detection ---- */
+  /* ---- Melee sweep painting & hit detection ---- */
   private updateMelee(attacker: FighterBody): void {
     const kit = attacker.kit;
     const w = kit.weapon;
     const beh = kit.behavior;
-    const od = overdriveFor(attacker);
-    const stunScale = attacker.stunTimer > 0 ? (beh === 'shield' ? 0.2 : 0.15) : 1;
-    const spin = w.spin * attacker.spinMult * od.speed * stunScale;
+    const stunScale = attacker.stunTimer > 0 ? (beh === 'shield' ? 0.25 : 0.2) : 1;
+    const haste = kit.archetype === 'dagger' ? 1 + 0.16 * this.powerTier : 1 + 0.08 * this.powerTier;
+    const spin = w.spin * attacker.spinMult * haste * stunScale;
+
     let prevAngle = attacker.weaponAngle;
     let nextAngle: number;
     if (beh === 'shield') {
-      // updateShield already advanced the aegis angle this frame.
       nextAngle = attacker.weaponAngle;
       prevAngle = normAngle(nextAngle - spin * DT);
     } else {
@@ -1996,147 +1876,120 @@ export class MatchEngine implements EscalationHost {
       attacker.weaponAngle = nextAngle;
     }
 
-    const arms = attacker.buffs.includes('triple') ? 3 : 1;
     const grow = kit.bladeGrow || 1;
     const reachEff = w.reach * grow;
     const tipR = (w.orbit + reachEff) * attacker.sizeMult;
-    const bladeInner = Math.max(0, w.orbit - reachEff) * attacker.sizeMult;
+    const bladeInner = Math.max(0, w.orbit - reachEff * 0.4) * attacker.sizeMult;
+
+    // Weapon swing paints territory along the blade tip / slash arc!
+    if (!attacker.isMini || this.frame % 2 === 0) {
+      const cap = this.captureScaleFor(attacker);
+      const tipX = attacker.x + Math.cos(nextAngle) * tipR;
+      const tipY = attacker.y + Math.sin(nextAngle) * tipR;
+      const baseHalfW =
+        kit.archetype === 'sword'
+          ? 9 + 2.7 * cap
+          : kit.archetype === 'dagger'
+            ? 17 + 6.0 * cap
+            : kit.archetype === 'vampire'
+              ? 12 + 3.6 * cap
+              : 14 + 4.5 * cap;
+      const hw = clamp(baseHalfW * (attacker.role === 'clone' ? 0.92 : attacker.isMini ? 0.65 : 1), 10, 58);
+      const flipped = this.claimTerritoryLine(attacker.side, attacker.x, attacker.y, tipX, tipY, hw);
+      if (flipped > 0) this.recordFirstStrike(attacker.side, attacker);
+    }
+
     const sweep = spin * DT;
     const targets = this.enemyBodies(attacker.side);
     if (targets.length === 0) return;
+    const hitR = w.hitRadius * attacker.sizeMult * (0.9 + 0.1 * grow);
 
-    for (let arm = 0; arm < arms; arm++) {
-      const offset = (arm * TAU) / 3;
-      const mid = prevAngle + offset + sweep * 0.5;
-      const hitR = w.hitRadius * attacker.sizeMult * (0.85 + 0.15 * grow) * (arm > 0 ? 0.8 : 1);
-      for (const target of targets) {
-        const key = arm === 0 ? target.uid : arm * 1_000_000 + target.uid;
-        if (kit.cooldowns.has(key)) continue;
-        const dx = target.x - attacker.x;
-        const dy = target.y - attacker.y;
-        const d = Math.hypot(dx, dy);
-        if (d > tipR + hitR + target.radius + 1) continue;
-        if (d < bladeInner - hitR - target.radius) continue;
-        // Swept annular sector: did the blade sweep across the target this frame?
-        const halfWidth = sweep * 0.5 + Math.asin(Math.min(1, (hitR + target.radius) / Math.max(d, 1)));
-        if (Math.abs(angleDiff(Math.atan2(dy, dx), mid)) > halfWidth) continue;
-        const haste = kit.archetype === 'dagger' ? 1 / Math.min(1.9, attacker.spinMult) : 1;
-        kit.cooldowns.set(key, ((w.hitInterval * MELEE_CADENCE) / od.speed) * haste * (arm > 0 ? 1.2 : 1));
-        this.applyMeleeHit(attacker, target, arm);
-      }
+    for (const target of targets) {
+      const key = target.uid;
+      if (kit.cooldowns.has(key)) continue;
+      const dx = target.x - attacker.x;
+      const dy = target.y - attacker.y;
+      const d = Math.hypot(dx, dy);
+      if (d > tipR + hitR + target.radius + 2) continue;
+      if (d < bladeInner - hitR - target.radius) continue;
+      const mid = prevAngle + sweep * 0.5;
+      const halfWidth = sweep * 0.5 + Math.asin(Math.min(1, (hitR + target.radius) / Math.max(d, 1)));
+      if (Math.abs(angleDiff(Math.atan2(dy, dx), mid)) > halfWidth) continue;
+
+      kit.cooldowns.set(key, Math.max(0.16, w.hitInterval / (1 + 0.08 * this.powerTier)));
+      this.applyMeleeHit(attacker, target);
     }
   }
 
-  private applyMeleeHit(attacker: FighterBody, target: FighterBody, armIndex: number): void {
+  private applyMeleeHit(attacker: FighterBody, target: FighterBody): void {
     const kit = attacker.kit;
     const w = kit.weapon;
     const t = kit.tuning;
-    const beh = kit.behavior;
-    const armMult = armIndex > 0 ? 0.6 : 1;
-    const slamMultNow = slamMultFor(kit);
-    let base = (w.damage + kit.bonusDamage) * attacker.damageMult * armMult;
-    let usedCharge = 0;
-    if (kit.archetype === 'hammer' && kit.charge > 0) {
-      usedCharge = kit.charge;
-      base += usedCharge * 1.1 * attacker.damageMult * armMult;
-      kit.charge = 0;
-    }
-    const dmg = base * this.escalation.damageScale;
 
-    // Knockback along attacker -> target.
     let dx = target.x - attacker.x;
     let dy = target.y - attacker.y;
     let d = Math.hypot(dx, dy);
     if (d < 1e-4) {
-      dx = Math.cos(attacker.weaponAngle + (armIndex * TAU) / 3);
-      dy = Math.sin(attacker.weaponAngle + (armIndex * TAU) / 3);
+      dx = Math.cos(attacker.weaponAngle);
+      dy = Math.sin(attacker.weaponAngle);
       d = 1;
     }
     dx /= d;
     dy /= d;
-    let kb = w.knockback * armMult;
-    if (kit.archetype === 'hammer') kb *= 1 + 0.08 * Math.min(8, kit.hitCount) + usedCharge * 0.1;
+
+    const kb = w.knockback * (attacker.isMini ? 0.55 : 1);
     target.vx += dx * kb;
     target.vy += dy * kb;
+    target.stunTimer = Math.max(target.stunTimer, attacker.isMini ? 0.12 : kit.archetype === 'hammer' ? 0.3 : 0.22);
     this.clampSpeed(target);
     this.setSquash(target, dx, dy);
-
-    const kind: HitKind = beh === 'scythe' ? 'scythe' : 'melee';
-    const hitstop = dmg >= 8 ? 5 : dmg >= 4.5 ? 4 : 3;
-    const hpBefore = target.hp;
-    this.dealDamage(attacker, target, dmg, { kind, counted: true, attacker, hitstop, sourceSide: attacker.side });
-    if (hpBefore > 0 && target.hp <= 0) {
-      target.alive = false;
-      this.handleLethal(target);
-    }
+    target.flashFrames = 2;
 
     kit.hitCount++;
+    this.hits[attacker.side]++;
+    this.recordFirstStrike(attacker.side, attacker);
 
-    // Sword / Dagger: visible blade growth (+8% / +5% per hit).
-    const growth = t.bladeGrow ?? (kit.archetype === 'dagger' ? 0.05 : 0);
-    if (growth > 0) {
-      const cap = kit.archetype === 'dagger' ? 1.45 : 1.8;
-      kit.bladeGrow = Math.min(cap, kit.bladeGrow * (1 + growth));
+    // Territory Shockwave around impact point!
+    const cap = this.captureScaleFor(attacker);
+    const shockR = clamp((kit.archetype === 'sword' ? 60 + 18 * cap : 72 + 24 * cap) * (attacker.isMini ? 0.55 : 1), 44, 240);
+    const flipped = this.claimTerritoryCircle(attacker.side, target.x, target.y, shockR);
+
+    // Clones / Swarm minis survive more hits and splash allied paint when popped!
+    if (target.isMini && !attacker.isMini && kit.hitCount % 4 === 0) {
+      target.alive = false;
+      if (target.role === 'clone') {
+        this.claimTerritoryCircle(target.side, target.x, target.y, 92 + 14 * Math.min(7, this.powerTier));
+      }
+      this.emit('mini_ko', { side: target.side, uid: target.uid, x: target.x, y: target.y, kind: target.role });
     }
 
-    // Hammer wall-slam mark (grows 1.8x → 2.4x → 3.2x with hits).
-    if (beh === 'melee' && t.slamMult !== undefined) {
+    // Hammer wall-slam mark.
+    if (kit.archetype === 'hammer') {
       target.hammerMark = {
         byUid: attacker.uid,
         bySide: attacker.side,
         expires: this.time + (t.slamWindow ?? 1.2),
-        // Slam replaces the hit's damage with base × slamMult (1.8x → 2.4x → 3.2x total).
-        bonus: dmg * (slamMultNow - 1),
+        bonus: 1,
       };
     }
 
-    // Dagger: dash burst every 2 hits.
-    if (kit.archetype === 'dagger' && kit.hitCount % 2 === 0) {
-      attacker.vx += dx * 260;
-      attacker.vy += dy * 260;
-      this.clampSpeed(attacker);
+    // Dagger lightning cross-hatch burst on hit!
+    if (kit.archetype === 'dagger') {
+      const streakLen = 115 + 28 * cap;
+      this.claimTerritoryLine(
+        attacker.side,
+        target.x - dy * streakLen * 0.5,
+        target.y + dx * streakLen * 0.5,
+        target.x + dy * streakLen * 0.5,
+        target.y - dx * streakLen * 0.5,
+        16 + 4 * cap,
+      );
     }
 
-    // Clone: splits faster as HP drops (4 -> 3 -> 2 hits, double spawn below 25%).
-    if (beh === 'clone') {
-      kit.cloneHits++;
-      const frac = attacker.hp / Math.max(1, attacker.maxHp);
-      const every = frac < 0.25 ? 2 : frac < 0.5 ? 3 : t.cloneEvery ?? 4;
-      const burst = frac < 0.25 ? 2 : 1;
-      if (kit.cloneHits % every === 0) {
-        this.spawnClone(attacker);
-        if (burst > 1) this.spawnClone(attacker);
-      }
-    }
+    if (this.chaos === 'speed_doubles') this.boostSpeedOnClash();
 
-    // Poison: stacking venom + spread bursts on contact.
-    if (beh === 'poison') {
-      const cap = t.poisonCap ?? 12;
-      const add = kit.hitCount % 3 === 0 ? 2 : 1;
-      target.venomStacks = Math.min(cap, target.venomStacks + add);
-      target.venomSourceSide = attacker.side;
-      kit.venomApplied = Math.max(kit.venomApplied, target.venomStacks);
-      if (kit.hitCount % 3 === 0) {
-        for (const e of this.bodies) {
-          if (!e.alive || e === target || e.side === attacker.side) continue;
-          if (Math.hypot(e.x - target.x, e.y - target.y) > 150 + e.radius) continue;
-          e.venomStacks = Math.min(cap, e.venomStacks + 1);
-          e.venomSourceSide = attacker.side;
-        }
-      }
-    }
-
-    // Shield: melee bash loads a little rune charge and can trigger the counter.
-    if (beh === 'shield') {
-      const maxCharge = t.parryChargeMax ?? 26;
-      kit.parryCharge = Math.min(maxCharge * 1.8, kit.parryCharge + 3);
-      if (kit.parryCharge >= maxCharge && attacker.alive) this.releaseShieldCounter(attacker);
-    }
-
-    // Generic scaling (hits on summoned minis only feed half a stack).
-    this.applyOnHitScaling(attacker, armIndex, target.isMini);
-
-    // Events.
+    const kind: HitKind = kit.behavior === 'scythe' ? 'scythe' : 'melee';
+    this.requestHitstop(kit.archetype === 'hammer' ? 4 : 2);
     this.emit('hit', {
       side: attacker.side,
       otherSide: target.side,
@@ -2144,136 +1997,80 @@ export class MatchEngine implements EscalationHost {
       targetUid: target.uid,
       x: target.x,
       y: target.y,
-      damage: dmg,
+      damage: flipped,
       kind,
-      heavy: hitstop >= 5,
+      heavy: kit.archetype === 'hammer' || flipped >= 10,
     });
-
-    if (
-      kit.scaling.type === 'damage' ||
-      kit.scaling.type === 'speed' ||
-      kit.scaling.type === 'size' ||
-      beh === 'poison' ||
-      beh === 'clone' ||
-      kit.archetype === 'laser' ||
-      kit.archetype === 'boomerang'
-    ) {
-      this.emitScale(attacker);
-    }
-  }
-
-  private applyOnHitScaling(attacker: FighterBody, armIndex: number, miniTarget = false): void {
-    const kit = attacker.kit;
-    const sc = kit.scaling;
-    const armMult = (armIndex > 0 ? 0.5 : 1) * (miniTarget ? 0.5 : 1);
-    if (sc.type === 'damage') {
-      kit.bonusDamage = Math.min(10, kit.bonusDamage + sc.perHit * armMult);
-    } else if (sc.type === 'speed') {
-      const grow = 1 + sc.perHit * (miniTarget ? 0.5 : 1);
-      kit.speedStacks++;
-      attacker.speedMult = Math.min(1.85, attacker.speedMult * grow);
-      attacker.spinMult = Math.min(3.6, attacker.spinMult * grow);
-      attacker.vx *= grow;
-      attacker.vy *= grow;
-      this.clampSpeed(attacker);
-    } else if (sc.type === 'size' && kit.behavior !== 'boomerang') {
-      attacker.sizeMult = Math.min(8, attacker.sizeMult * (1 + sc.perHit * (miniTarget ? 0.5 : 1)));
-    }
   }
 
   private spawnClone(owner: FighterBody): void {
-    const kit = owner.kit;
-    const t = kit.tuning;
-    const cap = t.cloneCap ?? 6;
     const active = this.bodies.filter((b) => b.alive && b.side === owner.side && b.role === 'clone').length;
+    const cap = clamp(2 + Math.floor(Math.min(7, this.powerTier) / 2), 2, MAX_CLONES_PER_SIDE);
     if (active >= cap) return;
+
     const def = this.defs[owner.side];
     const miniKit = makeKit(def, {
       behavior: 'melee',
       archetype: 'clone',
       weapon: {
-        orbit: 24,
-        reach: 24,
-        hitRadius: 15,
-        spin: 8.0,
-        damage: (t.cloneDamage ?? 12.0) / (owner.damageMult || 1),
-        hitInterval: t.cloneInterval ?? 0.24,
-        knockback: 120,
+        orbit: 26,
+        reach: 26,
+        hitRadius: 16,
+        spin: 9.2,
+        damage: 8,
+        hitInterval: 0.24,
+        knockback: 140,
         fireInterval: 0,
         projectileSpeed: 0,
       },
       tuning: {},
-      scaling: { type: 'none', perHit: 0, label: 'CLONES' },
+      scaling: { type: 'none', perHit: 0, label: 'SWARM' },
     });
-    const enemy = this.getPrimary(1 - owner.side);
-    let ang = owner.weaponAngle + Math.PI;
-    if (enemy) ang = Math.atan2(enemy.y - owner.y, enemy.x - owner.x) + this.rng.range(-0.5, 0.5);
+
+    const corner = this.territory.findEnemyCorner(owner.side, active + this.clonesSpawned);
+    const ang = Math.atan2(corner.y - owner.y, corner.x - owner.x) + this.rng.range(-0.4, 0.4);
+    const sx = clamp(owner.x + Math.cos(ang) * (owner.radius + 24), this.bounds.left + 24, this.bounds.right - 24);
+    const sy = clamp(owner.y + Math.sin(ang) * (owner.radius + 24), this.bounds.top + 24, this.bounds.bottom - 24);
+
     const mini = this.createBody(def, owner.side, 'clone', miniKit, {
-      x: owner.x + Math.cos(ang) * (owner.radius + 22),
-      y: owner.y + Math.sin(ang) * (owner.radius + 22),
-      vx: Math.cos(ang) * 420 + owner.vx * 0.3,
-      vy: Math.sin(ang) * 420 + owner.vy * 0.3,
-      radius: 17,
-      baseSpeed: 470,
-      sizeMult: 0.85,
-      damageMult: owner.damageMult,
+      x: sx,
+      y: sy,
+      prevX: sx,
+      prevY: sy,
+      vx: Math.cos(ang) * 520,
+      vy: Math.sin(ang) * 520,
+      radius: 22,
+      baseSpeed: 540,
+      sizeMult: 0.9,
       emblem: 'clone',
     });
-    mini.name = owner.name;
-    // Never spawn a mini inside another body or outside the walls.
-    for (let pass = 0; pass < 32; pass++) {
-      const bb = this.bounds;
-      mini.x = clamp(mini.x, bb.left + mini.radius, bb.right - mini.radius);
-      mini.y = clamp(mini.y, bb.top + mini.radius, bb.bottom - mini.radius);
+
+    // Push out of immediate overlaps.
+    for (let pass = 0; pass < 16; pass++) {
       let moved = false;
       for (const other of this.bodies) {
         if (!other.alive) continue;
         let ox = mini.x - other.x;
         let oy = mini.y - other.y;
         let od = Math.hypot(ox, oy);
-        const minD = mini.radius + other.radius + 1.2;
+        const minD = mini.radius + other.radius + 2;
         if (od >= minD) continue;
         if (od < 1e-4) {
           ox = Math.cos(ang);
           oy = Math.sin(ang);
           od = 1;
         }
-        mini.x = other.x + (ox / od) * minD;
-        mini.y = other.y + (oy / od) * minD;
+        mini.x = clamp(other.x + (ox / od) * minD, this.bounds.left + mini.radius, this.bounds.right - mini.radius);
+        mini.y = clamp(other.y + (oy / od) * minD, this.bounds.top + mini.radius, this.bounds.bottom - mini.radius);
         moved = true;
       }
       if (!moved) break;
     }
-    // Final deterministic fallback: scan rings around the owner for a free slot.
-    const bb2 = this.bounds;
-    const freeAt = (x: number, y: number): boolean => {
-      if (x < bb2.left + mini.radius || x > bb2.right - mini.radius || y < bb2.top + mini.radius || y > bb2.bottom - mini.radius) return false;
-      for (const other of this.bodies) {
-        if (!other.alive) continue;
-        if (Math.hypot(other.x - x, other.y - y) < mini.radius + other.radius + 1.5) return false;
-      }
-      return true;
-    };
-    let placed = freeAt(mini.x, mini.y);
-    for (let ring = 1; ring <= 10 && !placed; ring++) {
-      const rad = (owner.radius + mini.radius + 6) + ring * 16;
-      for (let k = 0; k < 12 && !placed; k++) {
-        const a2 = ang + (k / 12) * TAU * (k % 2 === 0 ? 1 : -1);
-        const nx = clamp(owner.x + Math.cos(a2) * rad, bb2.left + mini.radius + 1, bb2.right - mini.radius - 1);
-        const ny = clamp(owner.y + Math.sin(a2) * rad, bb2.top + mini.radius + 1, bb2.bottom - mini.radius - 1);
-        if (freeAt(nx, ny)) {
-          mini.x = nx;
-          mini.y = ny;
-          placed = true;
-        }
-      }
-    }
+
     this.clampSpeed(mini);
     this.bodies.push(mini);
     this.clonesSpawned++;
-    const count = active + 1;
-    this.emit('clone_spawn', { side: owner.side, uid: owner.uid, x: mini.x, y: mini.y, value: String(count) });
-    this.emit('scale', { side: owner.side, label: 'CLONES', value: `x${count}`, x: owner.x, y: owner.y });
+    this.emit('clone_spawn', { side: owner.side, uid: owner.uid, x: mini.x, y: mini.y, value: String(active + 1) });
   }
 
   /* --------------------------- projectiles ------------------------- */
@@ -2282,6 +2079,8 @@ export class MatchEngine implements EscalationHost {
     const bounds = this.bounds;
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      p.prevX = p.x;
+      p.prevY = p.y;
       p.age += DT;
       p.life -= DT;
       if (p.life <= 0) {
@@ -2289,7 +2088,6 @@ export class MatchEngine implements EscalationHost {
         continue;
       }
 
-      // Boomerang homing loop-back.
       if (p.kind === 'boomerang' && p.age >= p.homingDelay) {
         const owner = this.bodyByUid(p.ownerUid);
         if (owner && owner.alive) {
@@ -2300,36 +2098,13 @@ export class MatchEngine implements EscalationHost {
           const desired = Math.atan2(dy, dx);
           const cur = Math.atan2(p.vy, p.vx);
           const diff = angleDiff(desired, cur);
-          const turn = clamp(diff, -0.17, 0.17);
-          const newAng = cur + turn;
-          const curSp = Math.hypot(p.vx, p.vy);
-          const sp = Math.max(curSp, p.homingSpeed * 0.7) + (p.homingSpeed - Math.min(curSp, p.homingSpeed)) * 0.12;
-          const finalSp = clamp(sp, 300, 1500);
-          p.vx = Math.cos(newAng) * finalSp;
-          p.vy = Math.sin(newAng) * finalSp;
-          p.angle = newAng;
-
-          // Catch (only for the original thrower's unreflected blade).
-          if (!p.reflected && d <= owner.radius + p.radius + 4) {
+          const newAng = cur + clamp(diff, -0.17, 0.17);
+          const sp = clamp(Math.max(Math.hypot(p.vx, p.vy), p.homingSpeed * 0.8), 450, 1450);
+          p.vx = Math.cos(newAng) * sp;
+          p.vy = Math.sin(newAng) * sp;
+          if (!p.reflected && d <= owner.radius + p.radius + 6) {
             this.projectiles.splice(i, 1);
-            const t = owner.kit.tuning;
-            const grow = t.boomGrow ?? 0.08;
-            const capSize = t.boomCap ?? 2.0;
-            const before = owner.sizeMult;
-            // Boomerang growth is relative to its own growth cap, not the giant buff.
-            const giantMult = owner.buffs.includes('giant') ? 2 : 1;
-            const baseSize = before / giantMult;
-            const grown = Math.min(capSize, baseSize * (1 + grow));
-            owner.sizeMult = grown * giantMult;
             owner.kit.boomCatches++;
-            this.emit('scale', {
-              side: owner.side,
-              uid: owner.uid,
-              label: 'SIZE',
-              value: `${owner.sizeMult.toFixed(2)}x`,
-              x: owner.x,
-              y: owner.y,
-            });
             continue;
           }
         }
@@ -2337,13 +2112,22 @@ export class MatchEngine implements EscalationHost {
 
       p.x += p.vx * DT;
       p.y += p.vy * DT;
-      if (p.kind === 'boomerang') {
-        p.angle = normAngle(p.angle + p.spin * DT);
+      p.angle = p.kind === 'boomerang' ? normAngle(p.angle + p.spin * DT) : Math.atan2(p.vy, p.vx);
+
+      // Paint territory along projectile path!
+      const owner = this.bodyByUid(p.ownerUid);
+      const cap = owner ? this.captureScaleFor(owner) : 1 + 0.35 * Math.min(7, this.powerTier);
+      if (p.kind === 'arrow') {
+        const laneHW = clamp(6.4 + 1.8 * cap, 6, 17);
+        const flipped = this.claimTerritoryLine(p.side as 0 | 1, p.prevX, p.prevY, p.x, p.y, laneHW);
+        if (flipped > 0) this.recordFirstStrike(p.side as 0 | 1, owner);
       } else {
-        p.angle = Math.atan2(p.vy, p.vx);
+        const glaiveR = clamp(12 + 3.4 * cap, 12, 40);
+        const flipped = this.claimTerritoryLine(p.side as 0 | 1, p.prevX, p.prevY, p.x, p.y, glaiveR);
+        if (flipped > 0) this.recordFirstStrike(p.side as 0 | 1, owner);
       }
 
-      // Walls: elastic bounce until bounces run out.
+      // Walls bounce.
       let hitWall = false;
       if (p.x - p.radius < bounds.left) {
         p.x = bounds.left + p.radius;
@@ -2364,7 +2148,7 @@ export class MatchEngine implements EscalationHost {
         hitWall = true;
       }
 
-      // Pillars bounce projectiles (no bounce cost).
+      // Pillars bounce projectiles.
       for (const pil of this.pillars) {
         let dx = p.x - pil.x;
         let dy = p.y - pil.y;
@@ -2396,35 +2180,34 @@ export class MatchEngine implements EscalationHost {
         }
       }
 
-      // Body hits.
+      // Body hits: knockback + Territory Burst!
       let consumed = false;
       for (const e of this.bodies) {
         if (!e.alive || e.side === p.side || p.hitUids.has(e.uid)) continue;
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d > e.radius + p.radius) continue;
         p.hitUids.add(e.uid);
-        const owner = this.bodyByUid(p.ownerUid);
-        const dmg = p.damage * this.escalation.damageScale;
         const sp = Math.hypot(p.vx, p.vy) || 1;
         const nx = p.vx / sp;
         const ny = p.vy / sp;
-        e.vx += nx * (p.kind === 'boomerang' ? 240 : 160);
-        e.vy += ny * (p.kind === 'boomerang' ? 240 : 160);
+        e.vx += nx * (p.kind === 'boomerang' ? 250 : 180);
+        e.vy += ny * (p.kind === 'boomerang' ? 250 : 180);
+        e.stunTimer = Math.max(e.stunTimer, p.kind === 'boomerang' ? 0.22 : 0.16);
         this.clampSpeed(e);
         this.setSquash(e, nx, ny);
-        const hpBefore = e.hp;
-        this.dealDamage(owner && owner.alive ? owner : null, e, dmg, {
-          kind: 'projectile',
-          counted: true,
-          attacker: owner && owner.alive ? owner : null,
-          hitstop: 3,
-          sourceSide: p.side,
-        });
-        if (hpBefore > 0 && e.hp <= 0) {
-          e.alive = false;
-          this.handleLethal(e);
+        e.flashFrames = 2;
+        this.hits[p.side as 0 | 1]++;
+        if (owner && owner.alive) {
+          owner.kit.hitCount++;
+          if (p.kind === 'arrow') owner.kit.bowHits++;
+          if (p.kind === 'boomerang') owner.kit.boomHits++;
         }
-        this.requestHitstop(3);
+        const burstR = clamp(58 + 16 * cap, 48, 175);
+        const flipped = this.claimTerritoryCircle(p.side as 0 | 1, e.x, e.y, burstR);
+        if (e.isMini) {
+          e.alive = false;
+          this.emit('mini_ko', { side: e.side, uid: e.uid, x: e.x, y: e.y, kind: e.role });
+        }
         this.emit('hit', {
           side: p.side,
           otherSide: e.side,
@@ -2432,26 +2215,10 @@ export class MatchEngine implements EscalationHost {
           targetUid: e.uid,
           x: e.x,
           y: e.y,
-          damage: dmg,
+          damage: flipped,
           kind: 'projectile',
           heavy: false,
         });
-        if (owner && owner.alive && owner.kit.behavior === 'bow' && p.kind === 'arrow' && !p.reflected && !e.isMini) {
-          owner.kit.hitCount++;
-          owner.kit.bowHits++;
-          const prev = owner.kit.bowBonusArrows;
-          owner.kit.bowBonusArrows = arrowCountFor(owner.kit.bowHits) - 1;
-          if (owner.kit.bowBonusArrows > prev) this.emitScale(owner);
-        }
-        if (owner && owner.alive && p.kind === 'boomerang' && !p.reflected && !e.isMini) {
-          owner.kit.boomHits++;
-          owner.kit.hitCount++;
-          const nextGlaives = Math.min(3, 1 + Math.floor(owner.kit.boomHits / 4));
-          if (nextGlaives > owner.kit.boomGlaives) {
-            owner.kit.boomGlaives = nextGlaives;
-            this.emitScale(owner);
-          }
-        }
         if (p.kind === 'arrow') {
           consumed = true;
           break;
@@ -2459,290 +2226,6 @@ export class MatchEngine implements EscalationHost {
       }
       if (consumed) this.projectiles.splice(i, 1);
     }
-  }
-
-  /* ----------------------- crate & continuous ---------------------- */
-
-  private checkCratePickup(): void {
-    const crate = this.crate;
-    if (!crate || !crate.active) return;
-    for (const b of this.bodies) {
-      if (!b.alive || (b.role !== 'primary' && b.role !== 'boss')) continue;
-      const d = Math.hypot(b.x - crate.x, b.y - crate.y);
-      if (d <= crate.radius + b.radius) {
-        this.grantCrate(b.side, false, false);
-        return;
-      }
-    }
-  }
-
-  private updateContinuousDamage(): void {
-    for (const b of this.bodies) {
-      if (!b.alive) continue;
-
-      // Poison DoT: ticks faster as the poison fighter lands more hits (V2).
-      if (b.venomStacks > 0) {
-        const poisonSrc = b.venomSourceSide !== null ? this.getPrimary(b.venomSourceSide) : null;
-        const tickMult = 1 + Math.min(0.8, (poisonSrc?.kit.hitCount ?? 0) * 0.04);
-        const dpsBase = (poisonSrc?.kit.tuning.poisonDps ?? 0.8) * tickMult;
-        const dmg = b.venomStacks * VENOM_DPS_PER_STACK * dpsBase * DT * this.escalation.damageScale;
-        const attacker = poisonSrc;
-        const actual = this.dealDamage(attacker && attacker.alive ? attacker : null, b, dmg, {
-          kind: 'venom',
-          counted: false,
-          flash: false,
-          attacker: attacker && attacker.alive ? attacker : null,
-          sourceSide: b.venomSourceSide ?? undefined,
-        });
-        b.venomAccum += actual;
-        b.venomSfxT += DT;
-        if (b.venomSfxT >= 0.5) {
-          if (b.venomAccum >= 0.5) {
-            this.emit('dot', {
-              side: b.venomSourceSide ?? undefined,
-              otherSide: b.side,
-              x: b.x,
-              y: b.y - b.radius,
-              damage: b.venomAccum,
-              kind: 'venom',
-            });
-          }
-          b.venomAccum = 0;
-          b.venomSfxT = 0;
-        }
-        if (b.hp <= 0) {
-          b.alive = false;
-          this.handleLethal(b);
-          continue;
-        }
-      }
-
-      // Magnet aura burn (primary magnet sources).
-      for (const m of this.bodies) {
-        if (!m.alive || m.kit.behavior !== 'magnet' || m.side === b.side) continue;
-        const t = m.kit.tuning;
-        const radius = (t.auraRadius ?? 190) * (1 + 0.5 * (m.sizeMult - 1));
-        const d = Math.hypot(b.x - m.x, b.y - m.y);
-        if (d > radius + b.radius) continue;
-        const auraGrow = 1 + 0.03 * Math.min(10, m.kit.hitCount);
-        const dmg = (t.auraDps ?? 7.5) * m.damageMult * auraGrow * DT * this.escalation.damageScale * (m.buffs.includes('triple') ? 1.2 : 1);
-        const actual = this.dealDamage(m, b, dmg, {
-          kind: 'aura',
-          counted: false,
-          flash: false,
-          attacker: m,
-          sourceSide: m.side,
-        });
-        m.kit.auraAccum += actual;
-        m.kit.auraSfxT += DT;
-        if (m.kit.auraSfxT >= 0.24) {
-          if (m.kit.auraAccum >= 0.4) {
-            this.emit('dot', { side: m.side, otherSide: b.side, x: b.x, y: b.y - b.radius, damage: m.kit.auraAccum, kind: 'aura', uid: m.uid });
-          }
-          m.kit.auraAccum = 0;
-          m.kit.auraSfxT = 0;
-        }
-        if (b.hp <= 0) break;
-      }
-      if (b.hp <= 0) {
-        b.alive = false;
-        this.handleLethal(b);
-        continue;
-      }
-
-      // Lava hazard burn.
-      if (this.inHazard(b)) {
-        const dmg = LAVA_BURN_DPS * DT * this.escalation.damageScale;
-        const absorbed = this.absorbWithShield(b, dmg);
-        const hpDmg = Math.min(b.hp, Math.max(0, dmg - absorbed));
-        b.hp -= hpDmg;
-        b.lastHitTime = this.time;
-        b.lavaAccum += absorbed + hpDmg;
-        b.lavaSfxT += DT;
-        if (b.lavaSfxT >= 0.7) {
-          if (b.lavaAccum >= 1) {
-            this.emit('dot', { x: b.x, y: b.y - b.radius, damage: b.lavaAccum, kind: 'lava', side: b.side });
-          }
-          b.lavaAccum = 0;
-          b.lavaSfxT = 0;
-        }
-        if (b.hp <= 0) {
-          b.alive = false;
-          this.handleLethal(b);
-        }
-      }
-    }
-  }
-
-  /* --------------------------- damage core ------------------------- */
-
-  private absorbWithShield(target: FighterBody, amount: number): number {
-    if (target.shield <= 0) return 0;
-    const absorbed = Math.min(target.shield, amount);
-    target.shield -= absorbed;
-    return absorbed;
-  }
-
-  private dealDamage(attacker: FighterBody | null, target: FighterBody, amount: number, opts: DamageOptions): number {
-    if (!target.alive || amount <= 0) return 0;
-    amount *= DAMAGE_PACE;
-    // V2: attacker's low-HP Overdrive power scaling applies to every outgoing hit.
-    if (attacker && attacker.alive && attacker !== target && attacker.side !== target.side) {
-      amount *= overdriveFor(attacker).power;
-    }
-    let remaining = amount;
-    const absorbed = this.absorbWithShield(target, remaining);
-    remaining -= absorbed;
-    const sourceSide = opts.sourceSide ?? attacker?.side ?? (target.side === 0 ? 1 : 0);
-    const direct = !LAST_STAND_EXEMPT_KINDS.has(opts.kind);
-
-    if (absorbed > 0) target.lastHitTime = this.time;
-
-    let hpDamage = 0;
-    if (remaining > 0) {
-      const isMain = target.role === 'primary' || target.role === 'boss';
-      // V2: once-per-match 1-HP LAST STAND when a fighter above 10 HP would take a direct hit that kills them
-      // or leaves them in the 1–3 HP danger zone (from >10 HP, so chip damage never triggers it).
-      if (isMain && direct && !target.lastStandUsed && target.hp > 10 && target.hp - remaining <= 6) {
-        hpDamage = target.hp - 1;
-        target.hp = 1;
-        target.lastHitTime = this.time;
-        target.lastStandUsed = true;
-        target.lastStandTimer = LAST_STAND_SECONDS;
-        target.lastStandFlash = 16;
-        target.flashFrames = 5;
-        if (this.lastStandSide === null) {
-          this.lastStandSide = target.side;
-          this.lastStandTime = this.time;
-        }
-        // Short knockback shockwave pushes every enemy away.
-        for (const e of this.bodies) {
-          if (!e.alive || e.side === target.side) continue;
-          let sdx = e.x - target.x;
-          let sdy = e.y - target.y;
-          const dist = Math.hypot(sdx, sdy);
-          if (dist > 420) continue;
-          if (dist < 1e-4) {
-            sdx = 1;
-            sdy = 0;
-          } else {
-            sdx /= dist;
-            sdy /= dist;
-          }
-          const imp = 1080 * (1 - dist / 560);
-          e.vx += sdx * imp;
-          e.vy += sdy * imp;
-          e.stunTimer = Math.max(e.stunTimer, 0.5);
-          this.clampSpeed(e);
-          this.setSquash(e, sdx, sdy);
-        }
-        this.lowHpSeen[target.side] = true;
-        this.requestHitstop(5);
-        this.emit('last_stand', {
-          side: target.side,
-          otherSide: sourceSide,
-          uid: target.uid,
-          x: target.x,
-          y: target.y,
-          value: '1 HP',
-          kind: opts.kind,
-        });
-        this.emit('shockwave', { side: target.side, otherSide: sourceSide, x: target.x, y: target.y, kind: 'last_stand' });
-      } else {
-        hpDamage = Math.min(target.hp, remaining);
-        target.hp -= hpDamage;
-        target.lastHitTime = this.time;
-        if (opts.flash !== false) target.flashFrames = 2;
-        if (opts.kind !== 'venom' && opts.kind !== 'aura' && opts.kind !== 'lava') {
-          target.squashFrames = 6;
-        }
-      }
-    }
-
-    const effective = hpDamage + absorbed;
-    if (effective <= 0) return 0;
-
-    // First blood + hit counters.
-    if (this.firstHitSide === null) {
-      this.firstHitSide = sourceSide;
-      this.firstHitTime = this.time;
-      const primary = this.getPrimary(sourceSide);
-      this.firstHitName = primary ? primary.name : this.names[sourceSide];
-      this.firstHitScaleLabel = primary ? primary.kit.scaling.label : '';
-    }
-    if (opts.counted !== false) {
-      this.hits[sourceSide]++;
-      this.lastCountedHitAt = this.time;
-    }
-
-    // Lowest team HP.
-    const team = this.teamHp(target.side);
-    if (team < this.lowestHp[target.side]) this.lowestHp[target.side] = team;
-
-    // Lifesteal (Vampire steps 25% → 45% → 65%, or Vampire buff, whichever is higher).
-    if (attacker && attacker.alive && attacker !== target) {
-      const kitRate = attacker.kit.behavior === 'scythe' ? Math.max(vampireLifestealFor(attacker.kit.hitCount), attacker.kit.wildIs ? 0 : 0.25) : attacker.kit.tuning.lifesteal ?? 0;
-      const rate = Math.max(kitRate, attacker.buffs.includes('vampire') ? VAMPIRE_BUFF_LIFESTEAL : 0);
-      if (rate > 0) {
-        const before = attacker.hp;
-        attacker.hp = Math.min(attacker.maxHp, attacker.hp + effective * rate);
-        const healed = attacker.hp - before;
-        if (healed >= 0.8) {
-          // Orbs fly from the victim back to the Vampire.
-          this.emit('heal', { side: attacker.side, uid: attacker.uid, x: target.x, y: target.y, toX: attacker.x, toY: attacker.y, damage: healed, kind: 'lifesteal' });
-        }
-      }
-    }
-
-    // V2 Critical hit-heal: +4 → +10 HP on clean weapon hits below 25% HP or during Last Stand.
-    if (attacker && attacker.alive && attacker !== target && CLEAN_HIT_KINDS.has(opts.kind) && opts.counted !== false) {
-      const odA = overdriveFor(attacker);
-      const lockedUntil = this.critHealLock.get(attacker.uid) ?? -1;
-      const inLastStand = attacker.lastStandTimer > 0;
-      // Last Stand: peak hit-heal +10 HP on EVERY clean hit for 4s. Normal Critical heal ticks every 2.4s.
-      if (odA.crit && (inLastStand || this.time >= lockedUntil)) {
-        if (!inLastStand) this.critHealLock.set(attacker.uid, this.time + 2.4);
-        const frac = attacker.hp / Math.max(1, attacker.maxHp);
-        const heal = inLastStand ? 10 : 4 + 6 * clamp((0.25 - frac) / 0.15, 0, 1);
-        const before = attacker.hp;
-        attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
-        const healed = attacker.hp - before;
-        if (healed >= 0.5) {
-          this.emit('heal', { side: attacker.side, uid: attacker.uid, x: target.x, y: target.y, toX: attacker.x, toY: attacker.y, damage: healed, kind: 'overdrive' });
-        }
-      }
-    }
-
-    // Speed doubles chaos: every clash boosts arena speed.
-    if (this.chaos === 'speed_doubles' && opts.kind !== 'venom' && opts.kind !== 'aura' && opts.kind !== 'lava') {
-      this.boostSpeedOnClash();
-    }
-
-    // 1 HP clutch callout: fighter at <= 8 HP lands a hit.
-    if (
-      opts.kind !== 'venom' &&
-      opts.kind !== 'aura' &&
-      opts.kind !== 'lava' &&
-      attacker &&
-      attacker.alive &&
-      (attacker.role === 'primary' || attacker.role === 'boss') &&
-      attacker.hp > 0 &&
-      attacker.hp <= 8 &&
-      !this.clutchFired[attacker.side]
-    ) {
-      this.clutchFired[attacker.side] = true;
-      if (this.clutchSide === null) {
-        this.clutchSide = attacker.side;
-        this.clutchHp = Math.max(1, Math.round(attacker.hp));
-        this.clutchTime = this.time;
-      }
-      this.emit('clutch', { side: attacker.side, x: attacker.x, y: attacker.y, damage: attacker.hp, value: `${Math.max(1, Math.round(attacker.hp))} HP` });
-    }
-
-    // Hitstop request.
-    if (opts.hitstop) this.requestHitstop(opts.hitstop);
-
-    return effective;
   }
 
   private requestHitstop(frames: number): void {
@@ -2763,76 +2246,55 @@ export class MatchEngine implements EscalationHost {
     }
   }
 
-  private handleLethal(body: FighterBody): void {
-    this.lastDead[body.side] = body;
-    if (body.role === 'clone') {
-      this.emit('mini_ko', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'clone' });
-    } else if (body.role === 'swarm') {
-      this.emit('mini_ko', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'swarm' });
-    }
-  }
-
   /* ---------------------------- match end -------------------------- */
 
   private checkMatchEnd(): void {
     if (this.finished) return;
-    const alive0 = this.aliveCount(0);
-    const alive1 = this.aliveCount(1);
+    const pct0 = this.territory.pct(0);
+    const pct1 = this.territory.pct(1);
 
-    if (alive0 > 0 && alive1 > 0) {
-      if (this.time >= MAX_MATCH_TIME) {
-        const f0 = this.teamHp(0) / this.teamMaxHp(0);
-        const f1 = this.teamHp(1) / this.teamMaxHp(1);
-        this.timedOut = true;
-        this.finishMatch(f0 >= f1 ? 0 : 1, 'timeout');
-      }
+    if (pct0 >= WIN_TERRITORY_PCT) {
+      this.territory.finalSweep(0);
+      this.finishMatch(0, 'ko');
+      return;
+    }
+    if (pct1 >= WIN_TERRITORY_PCT) {
+      this.territory.finalSweep(1);
+      this.finishMatch(1, 'ko');
       return;
     }
 
-    if (alive0 === 0 && alive1 === 0) {
-      // Simultaneous KO: the side with more remaining HP takes it.
-      const f0 = this.teamHp(0);
-      const f1 = this.teamHp(1);
-      this.finishMatch(f0 >= f1 ? 0 : 1, 'double_ko');
-      return;
+    if (this.time >= MAX_MATCH_TIME) {
+      this.timedOut = true;
+      const w: 0 | 1 = pct0 >= pct1 ? 0 : 1;
+      this.territory.finalSweep(w);
+      this.finishMatch(w, 'timeout');
     }
-    this.finishMatch(alive0 > 0 ? 0 : 1, 'ko');
   }
 
-  private finishMatch(winnerSide: 0 | 1, kind: 'ko' | 'timeout' | 'double_ko'): void {
+  private finishMatch(winnerSide: 0 | 1, kind: 'ko' | 'timeout'): void {
     if (this.finished) return;
     this.finished = true;
     this.winnerSide = winnerSide;
     this.koTime = this.time;
     const loserSide = (1 - winnerSide) as 0 | 1;
-
-    // Find the loser anchor body for the shatter position.
-    const deadLoser = this.lastDead[loserSide];
-    let loser = deadLoser && deadLoser.hp <= 0 ? deadLoser : this.getPrimary(loserSide);
-    if (!loser) {
-      const sideBodies = this.bodies.filter((b) => b.side === loserSide);
-      loser = sideBodies.length > 0 ? sideBodies[sideBodies.length - 1] : this.bodies[this.bodies.length - 1];
-    }
-    const winner = this.getPrimary(winnerSide);
-    this.finalHp = [this.teamHp(0), this.teamHp(1)];
+    const loser = this.getPrimary(loserSide) ?? this.bodies.find((b) => b.side === loserSide) ?? this.bodies[0];
+    const winner = this.getPrimary(winnerSide) ?? this.bodies[0];
+    if (loser) loser.alive = false;
 
     this.emit('ko', {
       side: winnerSide,
       otherSide: loserSide,
-      x: loser.x,
-      y: loser.y,
+      x: loser?.x ?? 540,
+      y: loser?.y ?? 895,
       uid: winner?.uid,
-      targetUid: loser.uid,
+      targetUid: loser?.uid,
       kind,
       heavy: true,
     });
 
-    // Summoned clones vanish with their owner.
     for (const b of this.bodies) {
-      if (b.role === 'clone') {
-        b.alive = false;
-        b.hp = 0;
-      }
+      if (b.role === 'clone') b.alive = false;
     }
     this.projectiles.length = 0;
     this.beams.length = 0;
@@ -2841,53 +2303,10 @@ export class MatchEngine implements EscalationHost {
 
   /* ----------------------------- pills ----------------------------- */
 
-  emitScale(body: FighterBody): void {
-    if (body.role !== 'primary' && body.role !== 'boss') return;
-    const pill = this.getScalePill(body);
-    this.emit('scale', {
-      side: body.side,
-      uid: body.uid,
-      label: pill.label,
-      value: pill.value,
-      x: body.x,
-      y: body.y - body.radius,
-    });
-  }
-
   getScalePill(body: FighterBody): ScalePill {
     const kit = body.kit;
-    const w = kit.weapon;
-    const t = kit.tuning;
-    if (kit.wildIs) return { label: 'FORM', value: (kit.wildForm ?? 'wild').toUpperCase() };
-    switch (kit.behavior) {
-      case 'scythe':
-        return { label: 'HEAL', value: `${Math.round(vampireLifestealFor(kit.hitCount) * 100)}%` };
-      case 'bow':
-        return { label: 'ARROWS', value: `${arrowCountFor(kit.bowHits)}` };
-      case 'clone': {
-        const active = this.bodies.filter((b) => b.alive && b.side === body.side && b.role === 'clone').length;
-        return { label: 'CLONES', value: `${active}` };
-      }
-      case 'shield': {
-        const maxC = t.parryChargeMax ?? 26;
-        return { label: 'CHARGE', value: `${Math.min(99, Math.round((kit.parryCharge / maxC) * 100))}%` };
-      }
-      case 'boomerang':
-        return { label: 'GLAIVES', value: `${kit.boomGlaives}` };
-      case 'laser':
-        return { label: 'CHARGE', value: `${kit.laserChargeTime.toFixed(2)}s x${this.laserBeamCount(body)}` };
-      case 'magnet':
-        return { label: 'AURA', value: kit.magnetMode === 'pull' ? 'PULL' : 'REPEL' };
-      case 'poison':
-        return { label: 'VENOM', value: `x${kit.venomApplied}` };
-      default: {
-        const sc = kit.scaling;
-        if (kit.archetype === 'hammer' || t.slamMult !== undefined) return { label: 'SLAM', value: `${slamMultFor(kit).toFixed(1)}x` };
-        if (sc.type === 'speed') return { label: sc.label, value: `${body.speedMult.toFixed(1)}x` };
-        if (sc.type === 'size') return { label: sc.label, value: `${body.sizeMult.toFixed(2)}x` };
-        return { label: sc.label, value: `${Math.round((w.damage + kit.bonusDamage) * body.damageMult)}` };
-      }
-    }
+    if (kit.wildIs) return { label: `${this.powerMult}x`, value: (kit.wildForm ?? 'wild').toUpperCase() };
+    return { label: 'PWR', value: `${this.powerMult}x` };
   }
 
   /* ---------------------------- summary ---------------------------- */
@@ -2903,14 +2322,16 @@ export class MatchEngine implements EscalationHost {
   get loserBody(): FighterBody | null {
     if (this.winnerSide === null) return null;
     const side = (1 - this.winnerSide) as 0 | 1;
-    const deadLoser = this.lastDead[side];
-    if (deadLoser && deadLoser.hp <= 0) return deadLoser;
-    return this.getPrimary(side);
+    return this.getPrimary(side) ?? this.bodies.find((b) => b.side === side) ?? null;
   }
 
   summary(): MatchSummary {
     const winnerSide = this.winnerSide;
     const loserSide = winnerSide === null ? null : ((1 - winnerSide) as 0 | 1);
+    const pct0 = this.territory.pct(0);
+    const pct1 = this.territory.pct(1);
+    const comeback = winnerSide !== null && this.lowestTerritoryPct[winnerSide] <= 22;
+
     return {
       seed: this.seed,
       chaos: this.chaos,
@@ -2930,35 +2351,38 @@ export class MatchEngine implements EscalationHost {
       firstHitTime: this.firstHitTime,
       firstHitName: this.firstHitName || this.defs[this.firstHitSide ?? 0].name,
       firstHitScaleLabel: this.firstHitScaleLabel || this.defs[this.firstHitSide ?? 0].scaling.label,
-      overtimeTriggered: this.escalation.overtimeTriggered,
-      overtimeTime: this.escalation.overtimeTime,
-      crateWinnerSide: this.crateWinnerSide,
-      crateWinAuto: this.crateWinAuto,
-      crateWinBoth: this.crateWinBoth,
-      crateBuff: this.crateBuff,
-      crateSpawnTime: this.crateSpawnTime,
-      suddenDeath: this.escalation.suddenDeath,
-      suddenDeathTime: this.escalation.suddenDeathTime,
-      damageScale: this.escalation.damageScale,
-      lowestHp: [this.lowestHp[0], this.lowestHp[1]],
-      clutchSide: this.clutchSide,
-      clutchHp: this.clutchHp,
-      clutchTime: this.clutchTime,
-      lastStandSide: this.lastStandSide,
-      lastStandTime: this.lastStandTime,
-      lowHpSeen: [this.lowHpSeen[0], this.lowHpSeen[1]],
-      lowHpRecovered: [this.lowHpRecovered[0], this.lowHpRecovered[1]],
-      sub15ComebackSides: [
-        this.lowHpRecovered[0] || (winnerSide === 0 && this.lowHpSeen[0]),
-        this.lowHpRecovered[1] || (winnerSide === 1 && this.lowHpSeen[1]),
-      ],
-      clutchWinner: winnerSide !== null && (this.lastStandSide === winnerSide || this.lowHpSeen[winnerSide]),
+      overtimeTriggered: this.powerTier >= 6,
+      overtimeTime: this.powerTier >= 6 ? 30 : null,
+      crateWinnerSide: null,
+      crateWinAuto: false,
+      crateWinBoth: false,
+      crateBuff: null,
+      crateSpawnTime: null,
+      suddenDeath: false,
+      suddenDeathTime: null,
+      damageScale: this.powerMult,
+      finalTerritoryPct: [pct0, pct1],
+      lowestTerritoryPct: [this.lowestTerritoryPct[0], this.lowestTerritoryPct[1]],
+      powerTierReached: this.powerTier,
+      maxMultiplier: this.powerMult,
+      powerTilesClaimed: [this.powerTilesClaimed[0], this.powerTilesClaimed[1]],
+      comebackWinner: comeback,
+      lowestHp: [this.lowestTerritoryPct[0], this.lowestTerritoryPct[1]],
+      clutchSide: comeback ? winnerSide : null,
+      clutchHp: comeback && winnerSide !== null ? Math.round(this.lowestTerritoryPct[winnerSide]) : null,
+      clutchTime: null,
+      lastStandSide: null,
+      lastStandTime: null,
+      lowHpSeen: [this.lowestTerritoryPct[0] <= 20, this.lowestTerritoryPct[1] <= 20],
+      lowHpRecovered: [winnerSide === 0 && this.lowestTerritoryPct[0] <= 20, winnerSide === 1 && this.lowestTerritoryPct[1] <= 20],
+      sub15ComebackSides: [winnerSide === 0 && this.lowestTerritoryPct[0] <= 15, winnerSide === 1 && this.lowestTerritoryPct[1] <= 15],
+      clutchWinner: comeback,
       wallSlams: [this.wallSlams[0], this.wallSlams[1]],
       parries: this.parries,
       clonesSpawned: this.clonesSpawned,
       swaps: this.swaps,
       koTime: this.koTime,
-      finalHp: [this.finalHp[0], this.finalHp[1]],
+      finalHp: [Math.round(pct0), Math.round(pct1)],
       maxObservedSpeed: this.maxObservedSpeed,
       minObservedSpeed: this.minObservedSpeed === Number.POSITIVE_INFINITY ? 0 : this.minObservedSpeed,
     };
@@ -2966,7 +2390,7 @@ export class MatchEngine implements EscalationHost {
 }
 
 /** Run a full match headlessly (used by balance_sim and deterministic checks). */
-export function simulateMatch(defA: FighterDef, defB: FighterDef, chaos: ChaosRuleId, seed: number, maxFrames = 20000): { engine: MatchEngine; summary: MatchSummary } {
+export function simulateMatch(defA: FighterDef, defB: FighterDef, chaos: ChaosRuleId, seed: number, maxFrames = 10000): { engine: MatchEngine; summary: MatchSummary } {
   const engine = new MatchEngine(defA, defB, chaos, seed, { collectEvents: false });
   let steps = 0;
   while (!engine.finished && steps < maxFrames) {

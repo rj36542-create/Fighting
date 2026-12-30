@@ -6,8 +6,8 @@ import { fontString, roundRectPath, drawText } from './text';
 import { drawWeaponArt } from './weaponArt';
 
 const INK = PALETTE.ink;
-const LAYER_STEP = 2.5;
-export const PUCK_LAYERS = 7;
+const LAYER_STEP = 2.6;
+export const PUCK_LAYERS = 8;
 
 function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
@@ -27,18 +27,18 @@ function rgba(hex: string, alpha: number): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Grounded contact shadow + 7-layer 2.5D puck                         */
+/* Grounded contact shadow + 8-layer 2.5D puck                         */
 /* ------------------------------------------------------------------ */
 
 export function drawContactShadow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, alpha = 1): void {
   ctx.save();
-  ctx.fillStyle = `rgba(15, 20, 30, ${0.38 * alpha})`;
+  ctx.fillStyle = `rgba(12, 16, 26, ${0.42 * alpha})`;
   ctx.beginPath();
-  ctx.ellipse(x, y + radius * 0.66, radius * 1.06, radius * 0.52, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + radius * 0.66, radius * 1.08, radius * 0.52, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = `rgba(15, 20, 30, ${0.2 * alpha})`;
+  ctx.fillStyle = `rgba(12, 16, 26, ${0.22 * alpha})`;
   ctx.beginPath();
-  ctx.ellipse(x, y + radius * 0.62, radius * 1.26, radius * 0.64, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + radius * 0.62, radius * 1.3, radius * 0.64, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -49,12 +49,14 @@ export interface PuckOptions {
   alpha?: number;
   emblem?: Archetype | null;
   rotation?: number;
+  facingAngle?: number | null;
   glow?: string | null;
 }
 
 /**
- * Tactile 2.5D puck: 6–8 stacked offset layers (y - layerIndex * 2.5px),
- * darker side walls, a top-edge highlight and a grounded contact shadow.
+ * Tactile V3 2.5D puck: 8 stacked offset layers (y - layerIndex * 2.6px),
+ * dark extruded side walls, metallic bezel rim, glowing core emblem,
+ * directional facing visor/arrow and a grounded contact shadow.
  */
 export function drawPuck(
   ctx: CanvasRenderingContext2D,
@@ -75,77 +77,122 @@ export function drawPuck(
 
   // Optional glow halo (buffs / power moments).
   if (opts.glow) {
-    const g = ctx.createRadialGradient(x, y - 4, radius * 0.6, x, y - 4, radius * 1.9);
-    g.addColorStop(0, rgba(opts.glow, 0.5));
+    const g = ctx.createRadialGradient(x, y - 4, radius * 0.6, x, y - 4, radius * 1.95);
+    g.addColorStop(0, rgba(opts.glow, 0.55));
     g.addColorStop(1, rgba(opts.glow, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(x, y - 4, radius * 1.9, 0, Math.PI * 2);
+    ctx.arc(x, y - 4, radius * 1.95, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Side walls: bottom (darkest) to just below the top face.
   for (let i = layers - 1; i >= 1; i--) {
-    const cy = y - i * LAYER_STEP;
+    const cy = y + i * LAYER_STEP * 0.45 - (layers - 1) * LAYER_STEP * 0.22;
+    const drawY = y - i * LAYER_STEP * 0.85;
+    void cy;
     const t = 1 - i / (layers - 1);
-    const factor = 0.46 + 0.36 * t;
+    const factor = 0.42 + 0.36 * t;
     ctx.beginPath();
-    ctx.arc(x, cy, radius, 0, Math.PI * 2);
+    ctx.arc(x, drawY, radius, 0, Math.PI * 2);
     ctx.fillStyle = opts.flash && i <= 2 ? '#f4f7ff' : shade(color, factor);
     ctx.fill();
     // Thin side sheen on the upper-left.
     ctx.beginPath();
-    ctx.arc(x, cy, radius - 2.5, Math.PI * 1.05, Math.PI * 1.55);
-    ctx.strokeStyle = `rgba(255,255,255,${0.06 + t * 0.1})`;
-    ctx.lineWidth = 2;
+    ctx.arc(x, drawY, radius - 2.5, Math.PI * 1.05, Math.PI * 1.55);
+    ctx.strokeStyle = `rgba(255,255,255,${0.08 + t * 0.12})`;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
     // Grounding ink rim.
     ctx.beginPath();
-    ctx.arc(x, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(10, 13, 20, 0.42)';
-    ctx.lineWidth = 2.2;
+    ctx.arc(x, drawY, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(10, 13, 20, 0.48)';
+    ctx.lineWidth = 2.4;
     ctx.stroke();
   }
 
   // Top face.
-  const topY = y;
+  const topY = y - (layers - 1) * LAYER_STEP * 0.85;
   ctx.beginPath();
   ctx.arc(x, topY, radius, 0, Math.PI * 2);
   if (opts.flash) {
     ctx.fillStyle = '#ffffff';
     ctx.fill();
   } else {
-    const grad = ctx.createRadialGradient(x - radius * 0.36, topY - radius * 0.42, radius * 0.1, x, topY, radius * 1.12);
-    grad.addColorStop(0, shade(accent, 1.04));
+    const grad = ctx.createRadialGradient(x - radius * 0.34, topY - radius * 0.4, radius * 0.08, x, topY, radius * 1.08);
+    grad.addColorStop(0, shade(accent, 1.06));
     grad.addColorStop(0.42, color);
-    grad.addColorStop(1, shade(color, 0.78));
+    grad.addColorStop(1, shade(color, 0.72));
     ctx.fillStyle = grad;
     ctx.fill();
   }
-  ctx.lineWidth = Math.max(3, radius * 0.11);
-  ctx.strokeStyle = opts.flash ? '#ffffff' : 'rgba(12, 16, 26, 0.62)';
+  ctx.lineWidth = Math.max(3.5, radius * 0.12);
+  ctx.strokeStyle = opts.flash ? '#ffffff' : INK;
   ctx.stroke();
 
   if (!opts.flash) {
-    // Top-edge highlight rim.
+    // Metallic outer bezel rim.
     ctx.beginPath();
-    ctx.arc(x, topY, radius - radius * 0.13, Math.PI * 1.02, Math.PI * 1.62);
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-    ctx.lineWidth = Math.max(2, radius * 0.075);
+    ctx.arc(x, topY, radius * 0.88, 0, Math.PI * 2);
+    const rimGrad = ctx.createLinearGradient(x - radius, topY - radius, x + radius, topY + radius);
+    rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+    rimGrad.addColorStop(0.5, 'rgba(203, 213, 225, 0.38)');
+    rimGrad.addColorStop(1, 'rgba(30, 41, 59, 0.55)');
+    ctx.strokeStyle = rimGrad;
+    ctx.lineWidth = Math.max(2.6, radius * 0.09);
+    ctx.stroke();
+
+    // Top-edge specular glint.
+    ctx.beginPath();
+    ctx.arc(x, topY, radius - radius * 0.14, Math.PI * 1.05, Math.PI * 1.62);
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = Math.max(2.2, radius * 0.075);
     ctx.lineCap = 'round';
     ctx.stroke();
-    // Inner painted ring.
+
+    // Glowing inner core housing.
     ctx.beginPath();
-    ctx.arc(x, topY, radius * 0.8, 0, Math.PI * 2);
-    ctx.strokeStyle = rgba(accent, 0.42);
-    ctx.lineWidth = Math.max(2, radius * 0.055);
+    ctx.arc(x, topY, radius * 0.64, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(15, 20, 34, 0.42)';
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, radius * 0.06);
+    ctx.strokeStyle = rgba(accent, 0.72);
     ctx.stroke();
+
+    // Directional facing visor / arrow on the outer rim.
+    if (opts.facingAngle !== null && opts.facingAngle !== undefined) {
+      ctx.save();
+      ctx.translate(x, topY);
+      ctx.rotate(opts.facingAngle);
+      const vr = radius * 0.96;
+      // Glowing visor wedge + crisp directional chevron.
+      ctx.beginPath();
+      ctx.moveTo(vr + radius * 0.32, 0);
+      ctx.lineTo(vr - radius * 0.16, -radius * 0.28);
+      ctx.lineTo(vr - radius * 0.04, 0);
+      ctx.lineTo(vr - radius * 0.16, radius * 0.28);
+      ctx.closePath();
+      ctx.fillStyle = '#ffcf3f';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2.4, radius * 0.07);
+      ctx.strokeStyle = INK;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      // Visor core eye gleam.
+      ctx.beginPath();
+      ctx.arc(vr - radius * 0.02, 0, Math.max(2.2, radius * 0.07), 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    }
 
     if (opts.emblem) {
       ctx.save();
       ctx.translate(x, topY);
       ctx.rotate(opts.rotation ?? 0);
-      drawEmblem(ctx, opts.emblem, 0, 0, radius * 0.46, 'rgba(15, 20, 30, 0.88)', '#ffffff');
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 10;
+      drawEmblem(ctx, opts.emblem, 0, 0, radius * 0.44, '#ffffff', accent);
       ctx.restore();
     }
   }
@@ -613,26 +660,14 @@ function drawWeaponInLocal(ctx: CanvasRenderingContext2D, body: FighterBody, tim
   void time;
 }
 
-/** Draw a fighter's orbiting weapon (or shield / bow / emitter / magnet). */
+/** Draw a fighter's orbiting weapon (all 12 V3 layered 2.5D weapons). */
 export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, time: number): void {
-  const kit = body.kit;
-  const w = kit.weapon;
-  const size = body.sizeMult;
-  const orbit = w.orbit * size;
-  const tipR = (w.orbit + w.reach) * size;
-
-  if (kit.behavior === 'shield') {
-    drawShieldWeapon(ctx, body);
-    return;
-  }
-
+  const layers = body.isMini ? 5 : PUCK_LAYERS;
+  const liftY = (layers - 1) * LAYER_STEP * 0.55;
   ctx.save();
-  ctx.translate(body.x, body.y);
-  // V2: detailed layered 2.5D weapon art (depth pass -> face -> glow -> ink outline).
+  ctx.translate(body.x, body.y - liftY);
   if (!drawWeaponArt(ctx, body, time)) drawWeaponInLocal(ctx, body, time);
   ctx.restore();
-  void orbit;
-  void tipR;
 }
 
 /* LEGACY_V1_WEAPON_SWITCH_START
@@ -830,83 +865,6 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, tim
 }
 LEGACY_V1_WEAPON_SWITCH_END */
 
-function drawShieldWeapon(ctx: CanvasRenderingContext2D, body: FighterBody): void {
-  const kit = body.kit;
-  const w = kit.weapon;
-  const t = kit.tuning;
-  const size = body.sizeMult;
-  const halfArc = (t.shieldArc ?? 0.95) * (body.buffs.includes('triple') ? 1.2 : 1);
-  const outer = (w.orbit + w.reach) * size;
-  const inner = outer * 0.52;
-  const center = body.weaponAngle;
-
-  const drawArcBand = (mono?: string, dy = 0) => {
-    ctx.save();
-    ctx.translate(body.x, body.y + dy);
-    ctx.beginPath();
-    ctx.arc(0, 0, outer, center - halfArc, center + halfArc);
-    ctx.arc(0, 0, inner, center + halfArc, center - halfArc, true);
-    ctx.closePath();
-    if (mono) ctx.fillStyle = mono;
-    else {
-      const grad = ctx.createRadialGradient(0, 0, inner, 0, 0, outer);
-      grad.addColorStop(0, body.color);
-      grad.addColorStop(0.6, shade(body.color, 1.1));
-      grad.addColorStop(1, body.accent);
-      ctx.fillStyle = grad;
-    }
-    ctx.fill();
-    ctx.lineWidth = 5 * size;
-    ctx.strokeStyle = mono ?? INK;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    if (!mono) {
-      ctx.beginPath();
-      ctx.arc(0, 0, (inner + outer) / 2 + 4, center - halfArc * 0.82, center + halfArc * 0.82);
-      ctx.strokeStyle = rgba('#ffffff', 0.55);
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-      // Boss studs.
-      for (const s of [-0.7, 0, 0.7]) {
-        const a = center + halfArc * s;
-        const rr = (inner + outer) / 2;
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 6.5 * size, 0, Math.PI * 2);
-        ctx.fillStyle = INK;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(Math.cos(a) * rr - 1.5, Math.sin(a) * rr - 1.5, 2.4 * size, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  };
-
-  // Shadow + side wall + face.
-  drawArcBand('#0f141e', 6);
-  ctx.save();
-  ctx.globalAlpha = 0.5;
-  drawArcBand(shade(body.color, 0.55), 3);
-  ctx.restore();
-  drawArcBand();
-
-  // Central hub under the shield.
-  ctx.save();
-  ctx.translate(body.x, body.y);
-  ctx.rotate(center);
-  ctx.beginPath();
-  ctx.arc(inner * 0.66, 0, 12 * size, 0, Math.PI * 2);
-  ctx.fillStyle = body.accent;
-  ctx.fill();
-  ctx.lineWidth = 4 * size;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-  ctx.restore();
-  void body.radius;
-}
-
 /* ------------------------------------------------------------------ */
 /* Fighters: puck + shield ring + weapon + status                      */
 /* ------------------------------------------------------------------ */
@@ -1021,10 +979,13 @@ export function drawFighter(ctx: CanvasRenderingContext2D, body: FighterBody, ti
     ctx.rotate(-rot);
   }
   const glow = body.buffs.includes('giant') ? '#ffcf3f' : body.buffs.includes('berserk') ? '#ff8a2a' : null;
+  const speed = Math.hypot(body.vx, body.vy);
+  const facingAngle = speed > 24 ? Math.atan2(body.vy, body.vx) : body.weaponAngle;
   drawPuck(ctx, 0, 0, r, body.color, body.accent, {
     flash: body.flashFrames > 0,
     emblem: body.role === 'clone' && body.isMini ? 'clone' : body.emblem,
-    rotation: body.angle,
+    rotation: body.angle * 0.25,
+    facingAngle,
     glow,
     layers: body.isMini ? 5 : PUCK_LAYERS,
   });
@@ -1057,40 +1018,41 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, tim
   if (p.kind === 'arrow') {
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
+    const sc = Math.max(0.85, p.radius / 9);
     ctx.save();
     ctx.translate(0, 5);
     ctx.globalAlpha = 0.28;
     ctx.strokeStyle = '#0f141e';
-    ctx.lineWidth = 7 * (p.radius / 9);
+    ctx.lineWidth = 7 * sc;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-26, 0);
-    ctx.lineTo(16, 0);
+    ctx.moveTo(-28 * sc, 0);
+    ctx.lineTo(18 * sc, 0);
     ctx.stroke();
     ctx.restore();
     // Glowing trail.
-    const grd = ctx.createLinearGradient(-46, 0, 10, 0);
+    const grd = ctx.createLinearGradient(-56 * sc, 0, 12 * sc, 0);
     grd.addColorStop(0, rgba(p.color, 0));
-    grd.addColorStop(1, rgba(p.accent, 0.75));
+    grd.addColorStop(1, rgba(p.accent, 0.85));
     ctx.strokeStyle = grd;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 6 * sc;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-46, 0);
+    ctx.moveTo(-56 * sc, 0);
     ctx.lineTo(0, 0);
     ctx.stroke();
-    // Shaft + head + fletching.
-    ctx.strokeStyle = '#3d2a1c';
-    ctx.lineWidth = 5;
+    // Shaft + broadhead + feathered fletching.
+    ctx.strokeStyle = '#fffbeb';
+    ctx.lineWidth = 4.5 * sc;
     ctx.beginPath();
-    ctx.moveTo(-24, 0);
-    ctx.lineTo(14, 0);
+    ctx.moveTo(-26 * sc, 0);
+    ctx.lineTo(14 * sc, 0);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(28, 0);
-    ctx.lineTo(8, -8);
-    ctx.lineTo(12, 0);
-    ctx.lineTo(8, 8);
+    ctx.moveTo(30 * sc, 0);
+    ctx.lineTo(8 * sc, -9 * sc);
+    ctx.lineTo(12 * sc, 0);
+    ctx.lineTo(8 * sc, 9 * sc);
     ctx.closePath();
     ctx.fillStyle = p.accent;
     ctx.fill();
@@ -1099,56 +1061,47 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, tim
     ctx.lineJoin = 'round';
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(-24, 0);
-    ctx.lineTo(-34, -7);
-    ctx.lineTo(-28, 0);
-    ctx.lineTo(-34, 7);
+    ctx.moveTo(-24 * sc, 0);
+    ctx.lineTo(-36 * sc, -8 * sc);
+    ctx.lineTo(-29 * sc, 0);
+    ctx.lineTo(-36 * sc, 8 * sc);
     ctx.closePath();
     ctx.fillStyle = p.color;
     ctx.fill();
   } else {
-    // Boomerang blade.
+    // V3 twin-blade metallic crescent glaive projectile.
     ctx.translate(p.x, p.y);
-    ctx.save();
     ctx.rotate(p.angle);
-    const R = p.radius;
-    const drawBoom = (mono?: string, dy = 0) => {
+    const R = Math.max(18, p.radius * 1.35);
+    // Spinning blur ring.
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 1.05, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(p.accent, 0.35);
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    for (const dir of [-1, 1]) {
       ctx.save();
-      ctx.translate(0, dy);
-      ctx.lineCap = 'round';
-      if (mono) {
-        ctx.beginPath();
-        ctx.moveTo(-R * 0.25, -R);
-        ctx.quadraticCurveTo(R * 0.85, 0, -R * 0.25, R);
-        ctx.lineWidth = R * 0.96;
-        ctx.strokeStyle = mono;
-        ctx.stroke();
-        ctx.restore();
-        return;
-      }
-      // Ink outline first, then the colour core, then a bright inset.
+      ctx.scale(1, dir);
       ctx.beginPath();
-      ctx.moveTo(-R * 0.25, -R);
-      ctx.quadraticCurveTo(R * 0.85, 0, -R * 0.25, R);
-      ctx.lineWidth = R * 0.96;
+      ctx.moveTo(-R * 0.15, -R * 0.15);
+      ctx.bezierCurveTo(R * 0.55, -R * 0.3, R * 0.95, -R * 0.7, R * 0.5, -R * 1.08);
+      ctx.bezierCurveTo(R * 0.45, -R * 0.65, R * 0.12, -R * 0.35, -R * 0.25, -R * 0.3);
+      ctx.closePath();
+      ctx.fillStyle = p.accent;
+      ctx.fill();
+      ctx.lineWidth = 3.2;
       ctx.strokeStyle = INK;
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-R * 0.25, -R);
-      ctx.quadraticCurveTo(R * 0.85, 0, -R * 0.25, R);
-      ctx.lineWidth = R * 0.68;
-      ctx.strokeStyle = p.color;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-R * 0.22, -R * 0.68);
-      ctx.quadraticCurveTo(R * 0.42, 0, -R * 0.22, R * 0.68);
-      ctx.lineWidth = R * 0.24;
-      ctx.strokeStyle = p.accent;
-      ctx.stroke();
       ctx.restore();
-    };
-    drawBoom('#0f141e', 5);
-    drawBoom();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffcf3f';
+    ctx.fill();
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
   }
   ctx.restore();
   void time;

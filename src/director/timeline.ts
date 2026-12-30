@@ -2,7 +2,7 @@ import { SfxEngine, type SfxType } from '../audio/sfxEngine';
 import { DT, DIRECTOR } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
 import { getFighter } from '../fighters/registry';
-import { getPowerBuff, type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
+import { type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
 import { MatchEngine, type EngineEvent, type MatchSummary } from '../physics/engine';
 import { clamp, Rng } from '../physics/rng';
 import { PhysicsCards } from '../render25d/physicsCards';
@@ -207,10 +207,9 @@ export class Director {
     return this.koTimelineT;
   }
 
-  /** Interactive "DROP CRATE" button. */
+  /** Legacy compatibility helper (power-up tiles spawn automatically in V3). */
   forceCrate(): boolean {
-    if (this.phase !== 'fight') return false;
-    return this.engine.forceSpawnCrate();
+    return false;
   }
 
   /** Render the current frame (world + HUD overlays) at 1080×1920. */
@@ -431,8 +430,8 @@ export class Director {
         break;
       }
       case 'wall_slam':
-        this.playSfx('hammer_slam', { pan, gain: 0.8 });
-        this.playSfx('flesh_hit_pop', { pan, gain: 0.6 });
+        this.playSfx('hammer_slam', { pan, gain: 0.78 });
+        this.playSfx('flesh_hit_pop', { pan, gain: 0.56 });
         break;
       case 'parry':
         this.playSfx('parry_clang', { pan, gain: 0.74 });
@@ -441,15 +440,25 @@ export class Director {
       case 'reflect':
         this.playSfx('parry_clang', { pan, gain: 0.62 });
         break;
-      case 'last_stand':
-        this.playSfx('last_stand', { gain: 0.95 });
-        this.playSfx('crowd_roar', { gain: 0.3 });
+      case 'power_double': {
+        const tier = Math.min(8, Math.log2(Math.max(1, ev.damage ?? 2)));
+        const pitch = 0.96 + tier * 0.055;
+        this.playSfx('scale_up_chime', { gain: 0.72, pitch });
+        this.playSfx('buff_power', { gain: 0.58, pitch });
+        break;
+      }
+      case 'power_tile_spawn':
+        this.playSfx('mystery_crate_spawn', { pan, gain: 0.52 });
+        break;
+      case 'power_tile_collect':
+        this.playSfx('buff_power', { pan, gain: 0.74 });
+        if (ev.kind !== 'overclock') this.playSfx('hammer_slam', { pan, gain: 0.6, pitch: 1.08 });
         break;
       case 'shockwave':
         if (t - this.lastShockSfxAt > 0.12) {
           this.lastShockSfxAt = t;
-          const g = ev.kind === 'last_stand' ? 0.8 : ev.kind === 'counter' ? 0.64 : 0.5;
-          this.playSfx('hammer_slam', { pan, gain: g, pitch: ev.kind === 'last_stand' ? 1.15 : 1 });
+          const g = ev.kind === 'counter' ? 0.64 : 0.48;
+          this.playSfx('hammer_slam', { pan, gain: g, pitch: 1 });
         }
         break;
       case 'heal':
@@ -511,10 +520,6 @@ export class Director {
           this.playSfx('scale_up_chime', { pan, gain: 0.22 });
         }
         break;
-      case 'clutch':
-        this.playSfx('crowd_roar', { gain: 0.42 });
-        this.playSfx('whoosh', { gain: 0.32 });
-        break;
       case 'repel':
         if (t - this.lastRepelSfxAt > 0.3) {
           this.lastRepelSfxAt = t;
@@ -528,50 +533,23 @@ export class Director {
 
   private bannerForEvent(ev: EngineEvent): void {
     switch (ev.type) {
-      case 'crate_spawn': {
-        const overtime = (ev.t ?? 30) >= 29.99;
-        if (overtime) this.addBanner('overtime', '30s OVERTIME!', 'MYSTERY POWER DROP!', '#ffcf3f', 1.95);
-        else this.addBanner('crate_spawn', 'MYSTERY POWER DROP!', 'CRATE INCOMING!', '#ffcf3f', 1.65);
-        this.setMicro(0.62);
-        break;
-      }
-      case 'crate_collect': {
-        const buffDef = ev.buff ? getPowerBuff(ev.buff) : null;
-        const buffTitle = buffDef ? buffDef.name : 'POWER';
-        const color = buffDef?.color ?? '#ffcf3f';
-        let title: string;
-        let sub: string;
-        if (ev.both) {
-          title = `BOTH GRAB ${buffTitle}!`;
-          sub = 'AUTO-GRANT · TRAILING TIE';
-        } else {
-          const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
-          title = `${who} GRABS ${buffTitle}!`;
-          sub = ev.auto ? 'AUTO-GRANT TO THE TRAILING FIGHTER' : 'MYSTERY POWER UNLOCKED';
-        }
-        this.addBanner('crate_collect', title, sub, color, 1.65);
+      case 'power_double': {
+        const mult = ev.value ?? '2x';
+        this.addBanner('power_double', `POWER DOUBLED! ${mult}`, 'ASYMMETRIC SIGNATURE SCALING', '#ffcf3f', 1.35);
         this.setMicro(0.45);
         break;
       }
-      case 'clutch': {
+      case 'power_tile_collect': {
         const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
-        this.addBanner('clutch', '1 HP CLUTCH?!', `${who} SURVIVES ON ${ev.value ?? '1 HP'}!`, '#ff5a4e', 1.2);
-        this.setMicro(0.5);
-        break;
-      }
-      case 'last_stand': {
-        const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
-        this.addBanner('last_stand', 'LAST STAND!', `${who} SURVIVES ON 1 HP!`, '#ffcf3f', 1.75);
-        this.setMicro(0.42);
+        const label = ev.value ?? 'POWER TILE!';
+        const col = ev.kind === 'overclock' ? '#38bdf8' : ev.kind === 'nova_cross' ? '#e879f9' : '#ffcf3f';
+        this.addBanner('power_tile', label, `${who} CLAIMS GRID SURGE`, col, 1.3);
+        this.setMicro(0.35);
         break;
       }
       case 'sudden_death':
-        this.addBanner('sudden_death', 'SUDDEN DEATH!', 'WALLS CLOSING · DAMAGE +50%', '#ff5a4e', 1.9);
+        this.addBanner('sudden_death', 'SUDDEN DEATH!', 'WALLS CLOSING · CAPTURE SURGE', '#ff5a4e', 1.85);
         this.setMicro(0.55);
-        break;
-      case 'damage_scale':
-        this.addBanner('damage_scale', `DAMAGE ×${this.engine.escalation.damageScale.toFixed(2)}!`, 'SUDDEN DEATH ESCALATION', '#ff8a2a', 1.2);
-        this.setMicro(0.35);
         break;
       case 'weapon_swap':
         if (this.timelineT - this.lastSwapBannerAt > 1.25) {
@@ -583,7 +561,7 @@ export class Director {
       case 'lava_spread':
         if (this.timelineT - this.lastLavaBannerAt > 1.5) {
           this.lastLavaBannerAt = this.timelineT;
-          this.addBanner('lava_spread', 'LAVA CLOSING IN!', 'MOVE TO THE CENTER!', '#ff7a2f', 1.15);
+          this.addBanner('lava_spread', 'LAVA CLOSING IN!', 'PUSH TOWARD THE CENTER!', '#ff7a2f', 1.15);
           this.setMicro(0.3);
         }
         break;
@@ -605,7 +583,7 @@ export class Director {
     const winnerId = this.engine.defs[winnerSide].id;
     const loserId = this.engine.defs[loserSide].id;
 
-    this.engine.drainEvents(); // drop any leftover events from the KO frame
+    this.engine.drainEvents();
     const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore, winnerId, loserId);
     this.lbAfter = after;
     this.resSummary = res;
@@ -626,13 +604,12 @@ export class Director {
 
     const loser = this.engine.loserBody;
     const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
-    // V2 KO: full shard shatter + confetti/sparks burst under the 0.45s slow-mo final-blow zoom.
     if (loser) this.renderer.juice.shatter(loser, 22);
-    this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 64);
-    this.renderer.juice.addFlash(0.4);
+    this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 72);
+    this.renderer.juice.addFlash(0.42);
     this.renderer.juice.addShake(1.2);
     this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 0.95 });
-    this.playSfx('crowd_roar', { gain: 0.45 });
+    this.playSfx('crowd_roar', { gain: 0.5 });
     this.renderer.camera.posLambda = 8;
     this.renderer.camera.zoomLambda = 10;
     this.renderer.camera.setTarget(540, 895, 1.08);
@@ -640,8 +617,8 @@ export class Director {
 
   private stepKo(dt: number): void {
     this.koT += dt;
-    // 0.45s slow-motion final-blow zoom (0.3x time dilation).
-    this.renderer.juice.update(dt * 0.3);
+    // 2.2s slow-motion victory celebration (0.35x time dilation).
+    this.renderer.juice.update(dt * 0.35);
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
   }
@@ -712,7 +689,7 @@ export class Director {
     });
 
     // Fan comment cards tumble in behind the comment-bait banner.
-    const cardTimes = [4.56, 4.7, 4.84, 4.98];
+    const cardTimes = [4.36, 4.5, 4.64, 4.78];
     if (this.cardWave < cardTimes.length && t >= cardTimes[this.cardWave]) {
       const idx = this.cardWave++;
       const slot = CARD_SLOTS[idx];

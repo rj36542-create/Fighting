@@ -29,7 +29,7 @@ function makeDef(def: Omit<FighterDef, 'weapon' | 'tuning'> & { weapon: Partial<
   };
 }
 
-const OVERDRIVE_LINE = 'Below 50% HP: +20% → +75% attack speed, +15% → +60% damage, hit-heal +4 → +10 HP';
+const DOUBLING_DEFAULT = 'Every 5s: signature territory power doubles (2x → 4x → 8x → 16x → 32x → 64x → 128x)';
 
 /** The 11 hard-coded starters. Slot 12 is the data-driven WILDCARD fan slot. */
 const BASE_STARTERS: FighterDef[] = [
@@ -42,17 +42,19 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#ef4444',
     accent: '#ffc4bd',
-    hook: '+2 DMG +8% BLADE / HIT',
-    powerLine: 'Gains +2 damage and +8% blade length on every hit, growing into a giant greatsword',
-    escalationLine: 'Every hit: +2 DMG and +8% blade length (grows into a greatsword)',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'SWORD +2 DMG',
+    hook: 'DASH SLASH · 2x→128x',
+    powerLine: 'lunges in sharp straight-line dashes, sweeping wide crimson arcs that paint thick directional slashes',
+    escalationLine: 'Straight-line dasher: locks enemy turf clusters & slices wide tile arcs',
+    overdriveLine: 'Every 5s: blade reach & slash arc width double asymmetrically (2x → 128x)',
+    directionStyle: 'STRAIGHT-LINE DASHER',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'SWORD DASH',
     hp: 285,
-    radius: 36,
-    baseSpeed: 420,
-    weapon: { orbit: 44, reach: 56, hitRadius: 20, spin: 3.6, damage: 8.5, hitInterval: 0.62, knockback: 230 },
-    scaling: { type: 'damage', perHit: 2, label: 'DMG' },
-    tuning: { swordAdd: 2, bladeGrow: 0.08 },
+    radius: 40,
+    baseSpeed: 430,
+    weapon: { orbit: 46, reach: 78, hitRadius: 24, spin: 4.2, damage: 8.5, hitInterval: 0.56, knockback: 260 },
+    scaling: { type: 'size', perHit: 0.06, label: 'REACH' },
+    tuning: { swordAdd: 2, bladeGrow: 0.06 },
   }),
   makeDef({
     id: 'dagger',
@@ -63,17 +65,19 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#a3e635',
     accent: '#f0ffc2',
-    hook: 'HYPER-SPEED BLENDER',
-    powerLine: 'Gets faster movement, spin and strike speed on every hit until it becomes a blender',
-    escalationLine: 'Every hit: +10% speed, faster spins and strikes, longer blades and dash bursts',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'DAGGER SPEED MAIN',
+    hook: 'ZIG-ZAG BLITZ · 2x→128x',
+    powerLine: 'executes sharp 45°/90° zig-zag blitz cuts, carving rapid neon lightning streaks across enemy lines',
+    escalationLine: 'Zig-zag blitz assassin: sharp 45°/90° cuts across enemy territory',
+    overdriveLine: 'Every 5s: spin speed & zig-zag blitz cadence double asymmetrically (2x → 128x)',
+    directionStyle: 'ZIG-ZAG BLITZ',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'DAGGER BLITZ',
     hp: 265,
-    radius: 34,
-    baseSpeed: 490,
-    weapon: { orbit: 36, reach: 28, hitRadius: 17, spin: 8.0, damage: 7.0, hitInterval: 0.2, knockback: 170 },
-    scaling: { type: 'speed', perHit: 0.11, label: 'SPD' },
-    tuning: { speedGrow: 0.11, bladeGrow: 0.05 },
+    radius: 38,
+    baseSpeed: 500,
+    weapon: { orbit: 42, reach: 52, hitRadius: 19, spin: 8.8, damage: 7.0, hitInterval: 0.2, knockback: 190 },
+    scaling: { type: 'speed', perHit: 0.1, label: 'SPD' },
+    tuning: { speedGrow: 0.1, bladeGrow: 0.04 },
   }),
   makeDef({
     id: 'hammer',
@@ -84,16 +88,18 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#f59e0b',
     accent: '#ffe3ad',
-    hook: 'WALL SLAM 1.8x → 3.2x',
-    powerLine: 'Builds charge on every bounce; wall slams explode in a shockwave and grow from 1.8x to 3.2x',
-    escalationLine: 'Every bounce charges the core; every 4 hits grows knockback and slam (1.8x → 2.4x → 3.2x)',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'HAMMER BONK',
+    hook: 'WALL SLAM CRATER · 2x→128x',
+    powerLine: 'winds up heavy straight-line charges that smash walls and erupt seismic craters of captured tiles',
+    escalationLine: 'Heavy wall-charge juggernaut: wall & enemy slams erupt huge tile craters',
+    overdriveLine: 'Every 5s: seismic crater radius & wall-slam shockwaves double (2x → 128x)',
+    directionStyle: 'WALL-CHARGE JUGGERNAUT',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'HAMMER CRATER',
     hp: 300,
-    radius: 38,
-    baseSpeed: 380,
-    weapon: { orbit: 48, reach: 56, hitRadius: 31, spin: 2.0, damage: 9.5, hitInterval: 0.88, knockback: 680 },
-    scaling: { type: 'none', perHit: 0, label: 'SLAM' },
+    radius: 44,
+    baseSpeed: 390,
+    weapon: { orbit: 50, reach: 70, hitRadius: 34, spin: 2.3, damage: 9.5, hitInterval: 0.82, knockback: 700 },
+    scaling: { type: 'none', perHit: 0, label: 'CRATER' },
     tuning: { slamMult: 1.8, slamStep: 0.7, slamWindow: 1.2 },
   }),
   makeDef({
@@ -105,17 +111,19 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#22c55e',
     accent: '#c3f9d6',
-    hook: 'VOLLEY 1 → 2 → 3 → 5',
-    powerLine: 'Draws faster and grows its volley from 1 arrow to 2, 3 and 5 fan arrows',
-    escalationLine: 'Hits upgrade the volley: 1 → 2 (3 hits) → 3 (7 hits) → 5 arrows (12 hits), faster draw',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'BOW ARROW SPAM',
+    hook: 'EDGE SNIPER VOLLEY · 2x→128x',
+    powerLine: 'strafes the arena perimeter while firing piercing fan volleys that paint long straight lanes of turf',
+    escalationLine: 'Edge-strafing sniper: keeps distance & fires piercing arrow lanes',
+    overdriveLine: 'Every 5s: volley arrow count, speed & lane width double (2x → 128x)',
+    directionStyle: 'EDGE-STRAFING SNIPER',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'BOW VOLLEY',
     hp: 265,
-    radius: 34,
-    baseSpeed: 350,
-    weapon: { orbit: 34, reach: 26, hitRadius: 14, spin: 2.6, damage: 6.5, hitInterval: 0.5, knockback: 150, fireInterval: 1.45, projectileSpeed: 780 },
-    scaling: { type: 'none', perHit: 0, label: 'ARROWS' },
-    tuning: { arrowDamage: 6.6, arrowsEvery: 3, arrowCap: 5, arrowBounces: 1 },
+    radius: 39,
+    baseSpeed: 375,
+    weapon: { orbit: 42, reach: 44, hitRadius: 16, spin: 2.8, damage: 6.5, hitInterval: 0.5, knockback: 160, fireInterval: 1.25, projectileSpeed: 840 },
+    scaling: { type: 'none', perHit: 0, label: 'VOLLEY' },
+    tuning: { arrowDamage: 6.6, arrowsEvery: 3, arrowCap: 9, arrowBounces: 1 },
   }),
   makeDef({
     id: 'clone',
@@ -126,38 +134,42 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#38bdf8',
     accent: '#c8ecff',
-    hook: 'SPLITS FASTER AT LOW HP',
-    powerLine: 'Spawns mini-clones every few hits and splits twice as fast as its HP drops',
-    escalationLine: 'Every 4 hits spawns a mini-clone; below 50% HP every 3 hits; below 25% HP two clones every 2 hits',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'CLONE ARMY',
+    hook: 'FLANKING SWARM · 2x→128x',
+    powerLine: 'evades along flanks while mini-clones fan out in divergent vectors to conquer empty corners at once',
+    escalationLine: 'Flanking swarm splitter: clones fan out to capture distant corners',
+    overdriveLine: 'Every 5s: clone swarm cap & trail capture radius double (2x → 128x)',
+    directionStyle: 'FLANKING SWARM',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'CLONE SWARM',
     hp: 275,
-    radius: 35,
-    baseSpeed: 420,
-    weapon: { orbit: 40, reach: 36, hitRadius: 18, spin: 7.2, damage: 10.0, hitInterval: 0.27, knockback: 180 },
-    scaling: { type: 'none', perHit: 0, label: 'CLONES' },
-    tuning: { cloneEvery: 3, cloneCap: 8, cloneHp: 96, cloneDamage: 12.0, cloneInterval: 0.22 },
+    radius: 40,
+    baseSpeed: 430,
+    weapon: { orbit: 44, reach: 46, hitRadius: 20, spin: 7.2, damage: 10.0, hitInterval: 0.27, knockback: 190 },
+    scaling: { type: 'none', perHit: 0, label: 'SWARM' },
+    tuning: { cloneEvery: 3, cloneCap: 10, cloneHp: 96, cloneDamage: 12.0, cloneInterval: 0.22 },
   }),
   makeDef({
     id: 'shield',
     name: 'SHIELD',
-    title: 'Aegis Reflector',
+    title: 'Aegis Phalanx',
     archetype: 'shield',
     behavior: 'shield',
     kind: 'starter',
     color: '#818cf8',
     accent: '#e0e5ff',
-    hook: 'PARRY STORES A COUNTER',
-    powerLine: 'Parries melee, stores blocked damage into a rune charge and fires a huge counter shockwave; reflects shots at 2x speed',
-    escalationLine: 'Every parry charges the runes; full charge releases a counter shockwave, shots reflect at 2x speed',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'SHIELD PARRY',
+    hook: 'BULLDOZER WAVE · 2x→128x',
+    powerLine: 'bulldozes straight toward enemy territory like a snowplow, deflecting shots and pushing a wide tile wave',
+    escalationLine: 'Frontline bulldozer: pushes straight into enemy center & parries waves',
+    overdriveLine: 'Every 5s: phalanx wave width & parry shockwave radius double (2x → 128x)',
+    directionStyle: 'FRONTLINE BULLDOZER',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'SHIELD PHALANX',
     hp: 295,
-    radius: 37,
+    radius: 42,
     baseSpeed: 410,
-    weapon: { orbit: 46, reach: 36, hitRadius: 21, spin: 2.8, damage: 8.0, hitInterval: 0.62, knockback: 320 },
-    scaling: { type: 'none', perHit: 0, label: 'CHARGE' },
-    tuning: { parryHeal: 3, parryShock: 6.0, parryCooldown: 1.0, shieldArc: 1.1, parryChargeMax: 26, counterMult: 0.75 },
+    weapon: { orbit: 48, reach: 44, hitRadius: 23, spin: 2.8, damage: 8.0, hitInterval: 0.6, knockback: 360 },
+    scaling: { type: 'none', perHit: 0, label: 'WAVE' },
+    tuning: { parryHeal: 3, parryShock: 6.0, parryCooldown: 0.85, shieldArc: 1.15, parryChargeMax: 24, counterMult: 0.85 },
   }),
   makeDef({
     id: 'boomerang',
@@ -168,38 +180,42 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#fb923c',
     accent: '#ffe3c7',
-    hook: '+1 GLAIVE EVERY 4 HITS',
-    powerLine: 'Throws looping glaives: every 4 hits adds another spinning blade, up to 3 at once',
-    escalationLine: 'Every 4 hits adds +1 thrown and orbiting glaive (1 → 2 → 3) and every catch grows the blade',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'BOOMERANG',
+    hook: 'FIGURE-8 GLAIVE · 2x→128x',
+    powerLine: 'weaves wide figure-8 S-curves while hurling crescent glaives that carve huge ribbons on throw and return',
+    escalationLine: 'Figure-8 flanker: sweeping S-curves + looping crescent glaive ribbons',
+    overdriveLine: 'Every 5s: glaive size, count & curved ribbon width double (2x → 128x)',
+    directionStyle: 'FIGURE-8 FLANKER',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'GLAIVE ARC',
     hp: 275,
-    radius: 35,
-    baseSpeed: 435,
-    weapon: { orbit: 38, reach: 30, hitRadius: 18, spin: 3.6, damage: 7.0, hitInterval: 0.55, knockback: 200, fireInterval: 1.5, projectileSpeed: 680 },
-    scaling: { type: 'size', perHit: 0.08, label: 'SIZE' },
-    tuning: { boomGrow: 0.07, boomCap: 1.8, boomActiveCap: 3, boomHomingDelay: 0.42, boomReturnSpeed: 850 },
+    radius: 40,
+    baseSpeed: 440,
+    weapon: { orbit: 44, reach: 48, hitRadius: 20, spin: 3.8, damage: 7.0, hitInterval: 0.52, knockback: 220, fireInterval: 1.3, projectileSpeed: 720 },
+    scaling: { type: 'size', perHit: 0.08, label: 'GLAIVES' },
+    tuning: { boomGrow: 0.07, boomCap: 2.2, boomActiveCap: 4, boomHomingDelay: 0.45, boomReturnSpeed: 880 },
   }),
   makeDef({
     id: 'laser',
     name: 'LASER',
-    title: 'Prism Beam',
+    title: 'Prism Rail-Cannon',
     archetype: 'laser',
     behavior: 'laser',
     kind: 'starter',
     color: '#e879f9',
     accent: '#fbe0ff',
-    hook: '1.4s → 0.45s RAPID BEAMS',
-    powerLine: 'Starts with a 1.4s charge beam; every shot cuts the charge (down to 0.45s) and splits into double and triple beams',
-    escalationLine: 'Every shot: charge 1.4s → 1.1s → 0.8s → 0.45s, wider beam, then double and triple spread beams',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'LASER BEAM',
+    hook: 'LOCK & SWEEP BEAM · 2x→128x',
+    powerLine: 'glides to vantage points, locks in place for 0.3s, and sweeps scorching multi-beams across enemy turf',
+    escalationLine: 'Stop-lock-sweep turret: anchors briefly then carves scorching trenches',
+    overdriveLine: 'Every 5s: beam width, spread count & fire cadence double (2x → 128x)',
+    directionStyle: 'LOCK-SWEEP TURRET',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'LASER SWEEP',
     hp: 265,
-    radius: 34,
-    baseSpeed: 300,
-    weapon: { orbit: 34, reach: 26, hitRadius: 14, spin: 1.6, damage: 6.0, hitInterval: 0.6, knockback: 140 },
-    scaling: { type: 'none', perHit: 0, label: 'CHARGE' },
-    tuning: { laserDamage: 12, chargeBase: 1.4, chargeDrop: 0.3, chargeMin: 0.45, beamLife: 0.26, beamWidth: 26, beamRange: 1400 },
+    radius: 39,
+    baseSpeed: 340,
+    weapon: { orbit: 42, reach: 48, hitRadius: 16, spin: 1.8, damage: 6.0, hitInterval: 0.58, knockback: 180 },
+    scaling: { type: 'none', perHit: 0, label: 'BEAMS' },
+    tuning: { laserDamage: 12, chargeBase: 1.15, chargeDrop: 0.25, chargeMin: 0.42, beamLife: 0.28, beamWidth: 34, beamRange: 1450 },
   }),
   makeDef({
     id: 'magnet',
@@ -210,17 +226,19 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#2dd4bf',
     accent: '#c4fff5',
-    hook: 'PULL, STEAL SPEED, REPEL',
-    powerLine: 'Pulls enemies in, steals their speed into lightning, then blasts them away; pulses keep getting faster',
-    escalationLine: 'Pulses speed up every hit; repel steals enemy speed and turns it into lightning damage',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'MAGNET PULL',
+    hook: 'CENTER PULSE RINGS · 2x→128x',
+    powerLine: 'anchors the center of the arena, pulling enemies inward and blasting concentric tile-flipping shock rings',
+    escalationLine: 'Center-control anchor: holds mid & ripples concentric tile rings',
+    overdriveLine: 'Every 5s: pull/repel ring radius & pulse frequency double (2x → 128x)',
+    directionStyle: 'CENTER ANCHOR',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'MAGNET PULSE',
     hp: 285,
-    radius: 37,
-    baseSpeed: 415,
-    weapon: { orbit: 42, reach: 32, hitRadius: 23, spin: 2.0, damage: 6.0, hitInterval: 0.65, knockback: 220 },
-    scaling: { type: 'none', perHit: 0, label: 'AURA' },
-    tuning: { magnetPull: 600, magnetRepel: 440, pullSeconds: 1.6, repelSeconds: 0.5, auraRadius: 170, auraDps: 2.6 },
+    radius: 42,
+    baseSpeed: 420,
+    weapon: { orbit: 44, reach: 42, hitRadius: 24, spin: 2.2, damage: 6.0, hitInterval: 0.62, knockback: 240 },
+    scaling: { type: 'none', perHit: 0, label: 'PULSE' },
+    tuning: { magnetPull: 640, magnetRepel: 480, pullSeconds: 1.45, repelSeconds: 0.5, auraRadius: 175, auraDps: 2.6 },
   }),
   makeDef({
     id: 'poison',
@@ -231,17 +249,19 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#84cc16',
     accent: '#e8ffbe',
-    hook: 'FASTER STACKS + SPREAD',
-    powerLine: 'Stacks venom that ticks faster over time; every third hit bursts poison onto nearby enemies',
-    escalationLine: 'Every hit adds venom stacks; ticks speed up as stacks grow and venom spreads on contact',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'POISON STACKS',
+    hook: 'BORDERLINE ACID · 2x→128x',
+    powerLine: 'snakes along the contested frontline border, dropping toxic bio-pools that organically bleed into enemy tiles',
+    escalationLine: 'Borderline trail-layer: snakes along the frontier & bleeds acid pools',
+    overdriveLine: 'Every 5s: acid pool size & organic tile-bleed rate double (2x → 128x)',
+    directionStyle: 'BORDERLINE SNAKE',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'POISON BLEED',
     hp: 270,
-    radius: 35,
-    baseSpeed: 435,
-    weapon: { orbit: 36, reach: 34, hitRadius: 17, spin: 4.4, damage: 6.4, hitInterval: 0.5, knockback: 170 },
-    scaling: { type: 'none', perHit: 0, label: 'VENOM' },
-    tuning: { poisonDps: 0.74, poisonCap: 10 },
+    radius: 40,
+    baseSpeed: 445,
+    weapon: { orbit: 42, reach: 54, hitRadius: 19, spin: 4.6, damage: 6.4, hitInterval: 0.48, knockback: 185 },
+    scaling: { type: 'none', perHit: 0, label: 'SPREAD' },
+    tuning: { poisonDps: 0.74, poisonCap: 12 },
   }),
   makeDef({
     id: 'vampire',
@@ -252,37 +272,39 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#b91c1c',
     accent: '#ffc9c9',
-    hook: 'LIFESTEAL 25% → 65%',
-    powerLine: 'Heals from every scythe hit; lifesteal climbs from 25% to 45% to 65% as hits land',
-    escalationLine: 'Lifesteal grows with hits: 25% → 45% (4 hits) → 65% (8 hits), draining HP orbs on every strike',
-    overdriveLine: OVERDRIVE_LINE,
-    fanComment: 'VAMPIRE HEAL',
+    hook: 'STALK & SIPHON · 2x→128x',
+    powerLine: 'hunts the enemy fighter directly in pounce bursts, siphoning tiles right out from under their feet',
+    escalationLine: 'Predatory hunter: stalks & pounces, draining tiles mid-flight',
+    overdriveLine: 'Every 5s: scythe reach & crimson siphon tendril count double (2x → 128x)',
+    directionStyle: 'PREDATORY HUNTER',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: 'VAMPIRE SIPHON',
     hp: 280,
-    radius: 36,
-    baseSpeed: 420,
-    weapon: { orbit: 46, reach: 58, hitRadius: 25, spin: 6.2, damage: 10.0, hitInterval: 0.26, knockback: 250 },
-    scaling: { type: 'none', perHit: 0, label: 'HEAL' },
+    radius: 41,
+    baseSpeed: 435,
+    weapon: { orbit: 46, reach: 76, hitRadius: 27, spin: 6.2, damage: 10.0, hitInterval: 0.28, knockback: 260 },
+    scaling: { type: 'none', perHit: 0, label: 'SIPHON' },
     tuning: { lifesteal: 0.25 },
   }),
 ];
 
-const WILDCARD_LINE = 'Morphs into a boosted random weapon every 5 seconds; every swap adds +6% damage and +4% spin forever';
+const WILDCARD_LINE = 'Shifts between Dash, Sniper, Bulldozer & Swarm every 5s while morphing weapons and doubling power';
 
 const WILDCARD_FALLBACK: CustomFighterJson = {
   id: 'wildcard',
   name: 'WILDCARD',
-  title: 'Chaos Wildcard',
+  title: 'Chaos Shifter',
   archetype: 'wildcard',
   scaling: 'none',
   scalingPerHit: 0,
-  weaponName: 'Wild Form',
+  weaponName: 'Chaos D20',
   color: '#facc15',
   accent: '#fff4b8',
-  hook: 'NEW WEAPON EVERY 5s',
+  hook: 'CHAOS SHIFTER · 2x→128x',
   powerLine: WILDCARD_LINE,
-  escalationLine: WILDCARD_LINE,
-  overdriveLine: OVERDRIVE_LINE,
-  fanComment: 'WILDCARD MORPH',
+  escalationLine: 'Chaos shifter: swaps steering style & weapon every 5s Power Double',
+  overdriveLine: DOUBLING_DEFAULT,
+  fanComment: 'WILDCARD CHAOS',
 };
 
 function weaponFromScaling(type: ScalingSpec['type'], base: ScalingSpec): ScalingSpec {
@@ -303,7 +325,7 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
   let weapon: Partial<WeaponSpec> = { orbit: 40, reach: 46, hitRadius: 19, spin: 5.4, damage: 7.2, hitInterval: 0.38, knockback: 240 };
   let tuning: FighterDef['tuning'] = {};
   let hp = 275;
-  let radius = 34;
+  let radius = 40;
   let baseSpeed = 420;
   let scalingLabel = 'DMG';
   let powerLine = json.powerLine;
@@ -318,48 +340,49 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
     behavior = 'wildcard';
     tuning = { wildEvery: 5, wildBonus: 0.03 };
     hp = 280;
-    radius = 36;
+    radius = 41;
     baseSpeed = 420;
     scalingLabel = 'FORM';
     powerLine ??= WILDCARD_LINE;
   } else if (raw === 'ranged') {
     archetype = 'wildcard';
     behavior = 'bow';
-    weapon = { orbit: 34, reach: 26, hitRadius: 14, spin: 3.2, damage: 6.5, hitInterval: 0.3, knockback: 150, fireInterval: 1.0, projectileSpeed: 800 };
-    tuning = { arrowDamage: 6.5, arrowsEvery: 3, arrowCap: 5, arrowBounces: 1 };
-    scalingLabel = 'ARROWS';
-    powerLine ??= 'fires scaling arrows across the arena';
+    weapon = { orbit: 42, reach: 44, hitRadius: 16, spin: 3.2, damage: 6.5, hitInterval: 0.3, knockback: 150, fireInterval: 1.0, projectileSpeed: 800 };
+    tuning = { arrowDamage: 6.5, arrowsEvery: 3, arrowCap: 9, arrowBounces: 1 };
+    scalingLabel = 'VOLLEY';
+    powerLine ??= 'fires scaling arrow lanes across the arena';
   } else if (raw === 'scythe') {
     archetype = 'wildcard';
     behavior = 'scythe';
-    weapon = { orbit: 46, reach: 54, hitRadius: 24, spin: 4.0, damage: 7.6, hitInterval: 0.38, knockback: 260 };
+    weapon = { orbit: 46, reach: 76, hitRadius: 27, spin: 4.0, damage: 7.6, hitInterval: 0.38, knockback: 260 };
     tuning = { lifesteal: 0.25 };
-    scalingLabel = 'HEAL';
+    scalingLabel = 'SIPHON';
   } else if (raw === 'aura') {
     archetype = 'wildcard';
     behavior = 'magnet';
-    weapon = { orbit: 42, reach: 32, hitRadius: 22, spin: 2.2, damage: 6.6, hitInterval: 0.34, knockback: 200 };
+    weapon = { orbit: 44, reach: 42, hitRadius: 22, spin: 2.2, damage: 6.6, hitInterval: 0.34, knockback: 200 };
     tuning = { magnetPull: 560, magnetRepel: 440, pullSeconds: 1.8, repelSeconds: 0.8, auraRadius: 175, auraDps: 6.0 };
-    scalingLabel = 'AURA';
-    powerLine ??= 'drags the enemy close and burns them in its aura';
+    scalingLabel = 'PULSE';
+    powerLine ??= 'drags the enemy close and ripples tile rings';
   } else if (raw === 'shield') {
     archetype = 'wildcard';
     behavior = 'shield';
-    weapon = { orbit: 46, reach: 34, hitRadius: 20, spin: 2.8, damage: 6.8, hitInterval: 0.46, knockback: 360 };
-    tuning = { parryHeal: 4, parryShock: 6.5, parryCooldown: 0.5, shieldArc: 0.95, parryChargeMax: 26, counterMult: 0.85 };
-    scalingLabel = 'CHARGE';
-    powerLine ??= 'parries melee, reflects shots and heals on every parry';
+    weapon = { orbit: 48, reach: 44, hitRadius: 20, spin: 2.8, damage: 6.8, hitInterval: 0.46, knockback: 360 };
+    tuning = { parryHeal: 4, parryShock: 6.5, parryCooldown: 0.5, shieldArc: 1.1, parryChargeMax: 24, counterMult: 0.85 };
+    scalingLabel = 'WAVE';
+    powerLine ??= 'bulldozes frontline tiles and reflects shots at 2x speed';
   } else if (raw === 'poison') {
     archetype = 'wildcard';
     behavior = 'poison';
-    weapon = { orbit: 36, reach: 34, hitRadius: 16, spin: 6.2, damage: 6.6, hitInterval: 0.3, knockback: 170 };
+    weapon = { orbit: 42, reach: 54, hitRadius: 19, spin: 6.2, damage: 6.6, hitInterval: 0.3, knockback: 170 };
     tuning = { poisonDps: 1.1, poisonCap: 12 };
-    scalingLabel = 'VENOM';
-    powerLine ??= 'stacks venom that ticks every second';
+    scalingLabel = 'SPREAD';
+    powerLine ??= 'drops toxic bio-pools that bleed across enemy tiles';
   } else if (raw === 'melee') {
     archetype = 'wildcard';
     behavior = 'melee';
-    scalingLabel = 'DMG';
+    weapon = { orbit: 46, reach: 72, hitRadius: 22, spin: 5.4, damage: 7.2, hitInterval: 0.38, knockback: 240 };
+    scalingLabel = 'REACH';
   } else {
     // Existing starter archetype: clone stats, then apply the requested identity.
     const base = STARTER_BASE_BY_ID[raw];
@@ -379,11 +402,11 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
   if (!powerLine) {
     powerLine =
       scalingType === 'damage'
-        ? `gains +${perHit} damage on every hit`
+        ? `doubles territory capture power every 5s`
         : scalingType === 'speed'
-          ? `gains +${Math.round(perHit * 100)}% speed on every hit`
+          ? `gains +${Math.round(perHit * 100)}% speed and doubles every 5s`
           : scalingType === 'size'
-            ? `grows its weapon by ${Math.round(perHit * 100)}% on every hit`
+            ? `grows weapon reach by ${Math.round(perHit * 100)}% and doubles every 5s`
             : 'fights with a custom fan-made weapon';
   }
 
@@ -393,7 +416,7 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
   if (!wildcardSlot) {
     if (behavior === 'bow') {
       scaling.type = 'none';
-      scaling.label = 'ARROWS';
+      scaling.label = 'VOLLEY';
     } else {
       scaling.label = weaponFromScaling(scalingType, scaling).label;
     }
@@ -402,17 +425,19 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
   return makeDef({
     id,
     name,
-    title: json.title || (isWildcardSlot ? 'Chaos Wildcard' : 'Fan Fighter'),
+    title: json.title || (isWildcardSlot ? 'Chaos Shifter' : 'Fan Fighter'),
     archetype: wildcardSlot ? 'wildcard' : archetype,
     behavior,
     kind: isWildcardSlot ? 'starter' : 'custom',
     color,
     accent,
-    hook: (json.hook || (wildcardSlot ? 'NEW WEAPON EVERY 5s' : '+2 DMG PER HIT')).toUpperCase(),
+    hook: (json.hook || (wildcardSlot ? 'CHAOS SHIFTER · 2x→128x' : 'TERRITORY · 2x→128x')).toUpperCase(),
     powerLine,
-    escalationLine: json.escalationLine ?? (wildcardSlot ? WILDCARD_LINE : `Scales every hit: ${json.hook || `+${perHit} ${scaling.label}`}`),
-    overdriveLine: json.overdriveLine ?? OVERDRIVE_LINE,
-    fanComment: json.fanComment || `${name} ${json.hook || '+3 DMG'}`.toUpperCase(),
+    escalationLine: json.escalationLine ?? (wildcardSlot ? WILDCARD_LINE : `Scales every 5s: ${json.hook || `+${perHit} ${scaling.label}`}`),
+    overdriveLine: json.overdriveLine ?? DOUBLING_DEFAULT,
+    directionStyle: wildcardSlot ? 'CHAOS SHIFTER' : 'DIRECTIONAL BRAWLER',
+    doublingLine: DOUBLING_DEFAULT,
+    fanComment: json.fanComment || `${name} V3`.toUpperCase(),
     hp,
     radius,
     baseSpeed,
