@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+
+# Export artifacts: large videos stay local; scripts, summaries, keyframes and reports are committed
+exports/*.mp4
+exports/*.wav
+exports/audio/
+
+# Android build output (the Capacitor project in android/ is committed)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+android/.idea/
+android/app/src/main/assets/public/

@@ -1,0 +1,19 @@
+{
+  "comment": "Fan Fighter slot. Add one object per viewer-requested fighter (10 lines). The first entry fills the WILDCARD starter slot; extra entries are used by the Shorts batch exporter as viewer fights and appear in the Sandbox picker.",
+  "fighters": [
+    {
+      "id": "wildcard",
+      "name": "WILDCARD",
+      "title": "Fan Slot",
+      "archetype": "melee",
+      "scaling": "damage",
+      "scalingPerHit": 2,
+      "weaponName": "Rune Blade",
+      "color": "#facc15",
+      "accent": "#fff4b8",
+      "hook": "+2 DMG PER HIT",
+      "powerLine": "gains +2 damage on every single hit",
+      "fanComment": "WILDCARD +2 DMG"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-30T00:00:00.000Z",
+  "ratings": {
+    "hammer": 1612,
+    "vampire": 1572,
+    "sword": 1556,
+    "laser": 1512,
+    "clone": 1486,
+    "shield": 1452,
+    "poison": 1422,
+    "boomerang": 1396,
+    "dagger": 1368,
+    "bow": 1335,
+    "magnet": 1304,
+    "wildcard": 1275
+  },
+  "records": {
+    "hammer": {
+      "wins": 14,
+      "losses": 5,
+      "streak": 2
+    },
+    "vampire": {
+      "wins": 13,
+      "losses": 6,
+      "streak": 1
+    },
+    "sword": {
+      "wins": 12,
+      "losses": 5,
+      "streak": 3
+    },
+    "laser": {
+      "wins": 11,
+      "losses": 7,
+      "streak": 1
+    },
+    "clone": {
+      "wins": 10,
+      "losses": 7,
+      "streak": 0
+    },
+    "shield": {
+      "wins": 9,
+      "losses": 8,
+      "streak": 1
+    },
+    "poison": {
+      "wins": 8,
+      "losses": 8,
+      "streak": 0
+    },
+    "boomerang": {
+      "wins": 8,
+      "losses": 9,
+      "streak": 0
+    },
+    "dagger": {
+      "wins": 7,
+      "losses": 9,
+      "streak": 0
+    },
+    "bow": {
+      "wins": 6,
+      "losses": 10,
+      "streak": 0
+    },
+    "magnet": {
+      "wins": 5,
+      "losses": 11,
+      "streak": 0
+    },
+    "wildcard": {
+      "wins": 4,
+      "losses": 12,
+      "streak": 0
+    }
+  },
+  "remaining": [
+    "hammer",
+    "vampire",
+    "sword",
+    "laser",
+    "clone",
+    "shield",
+    "poison",
+    "boomerang",
+    "dagger",
+    "bow",
+    "magnet",
+    "wildcard"
+  ]
+}

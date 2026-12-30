@@ -1,0 +1,289 @@
+import { Rng } from '../physics/rng';
+import { bytesToBase64, DEFAULT_GAINS, renderSfxToWav, type SfxEvent, type SfxType } from './sfxSynth';
+
+export type { SfxEvent, SfxType } from './sfxSynth';
+
+interface PlayOptions {
+  /** Timeline time (seconds). Required for deterministic logs. */
+  t?: number;
+  /** Pan in [-1, 1]. */
+  pan?: number;
+  gain?: number;
+  pitch?: number;
+}
+
+/**
+ * Pitch-varied, low-pass-softened SFX engine.
+ *  - Live: synthesizes WebAudio nodes on demand (unlocks on first gesture).
+ *  - Logging: every cue is recorded with a deterministic ±12% pitch drawn
+ *    from its own seed, so the exporter can render the identical soundtrack.
+ */
+export class SfxEngine {
+  muted = false;
+  events: SfxEvent[] = [];
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+  private pitchRng: Rng;
+  private liveClock = 0;
+
+  constructor(seed = 9001) {
+    this.pitchRng = new Rng(seed);
+  }
+
+  /** Create/resume the AudioContext. Call from a user gesture. */
+  unlock(): void {
+    if (typeof window === 'undefined') return;
+    if (!this.ctx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      try {
+        this.ctx = new Ctor();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.8;
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -16;
+        comp.knee.value = 20;
+        comp.ratio.value = 5;
+        this.master.connect(comp);
+        comp.connect(this.ctx.destination);
+        const len = Math.floor(this.ctx.sampleRate * 1.2);
+        this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = this.noiseBuf.getChannelData(0);
+        const r = new Rng(31337);
+        for (let i = 0; i < len; i++) data[i] = r.next() * 2 - 1;
+      } catch {
+        this.ctx = null;
+        this.master = null;
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.02);
+  }
+
+  resetLog(): void {
+    this.events = [];
+    this.liveClock = 0;
+  }
+
+  getEvents(): SfxEvent[] {
+    return this.events;
+  }
+
+  /**
+   * Play + log one sound cue.
+   * @param type cue name
+   * @param opts timeline time `t`, pan, gain, optional fixed pitch
+   */
+  play(type: SfxType, opts: PlayOptions = {}): SfxEvent {
+    const pitch = opts.pitch ?? 1 + this.pitchRng.range(-0.12, 0.12);
+    const ev: SfxEvent = {
+      t: opts.t ?? this.liveClock,
+      type,
+      pitch,
+      pan: Math.max(-1, Math.min(1, opts.pan ?? 0)),
+      gain: opts.gain ?? DEFAULT_GAINS[type],
+    };
+    this.events.push(ev);
+    if (!this.muted) this.playLive(ev);
+    return ev;
+  }
+
+  /** Advance the fallback clock for interactive play (when no timeline is given). */
+  setClock(t: number): void {
+    this.liveClock = t;
+  }
+
+  /** Render the logged cues (up to durationSec) into a WAV file. */
+  renderWav(durationSec: number): Uint8Array {
+    return renderSfxToWav(
+      this.events.filter((e) => e.t >= 0 && e.t <= durationSec),
+      durationSec,
+      48000,
+    );
+  }
+
+  renderWavBase64(durationSec: number): string {
+    return bytesToBase64(this.renderWav(durationSec));
+  }
+
+  /* ------------------------- live WebAudio ------------------------- */
+
+  private out(pan: number): AudioNode | null {
+    if (!this.ctx || !this.master) return null;
+    if (Math.abs(pan) < 0.01) return this.master;
+    const p = this.ctx.createStereoPanner();
+    p.pan.value = pan;
+    p.connect(this.master);
+    return p;
+  }
+
+  private tone(
+    dest: AudioNode,
+    when: number,
+    dur: number,
+    f0: number,
+    f1: number,
+    gain: number,
+    wave: OscillatorType,
+    opts: { lp?: number; attack?: number; decay?: number; glide?: number } = {},
+  ): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = wave;
+    o.frequency.setValueAtTime(Math.max(20, f0), when);
+    const glide = opts.glide ?? 1;
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), when + Math.max(0.01, dur * glide));
+    const attack = opts.attack ?? 0.004;
+    const peak = gain * 0.8;
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), when + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    let last: AudioNode = o;
+    if (opts.lp) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = opts.lp;
+      f.Q.value = 0.7;
+      o.connect(f);
+      last = f;
+    }
+    last.connect(g);
+    g.connect(dest);
+    o.start(when);
+    o.stop(when + dur + 0.03);
+  }
+
+  private noise(
+    dest: AudioNode,
+    when: number,
+    dur: number,
+    gain: number,
+    opts: { lp?: number; hp?: number; type?: BiquadFilterType } = {},
+  ): void {
+    if (!this.noiseBuf) return;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = opts.type ?? 'lowpass';
+    f.frequency.value = opts.lp ?? 2400;
+    f.Q.value = 0.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * 0.8), when + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(f);
+    if (opts.hp) {
+      const hpf = ctx.createBiquadFilter();
+      hpf.type = 'highpass';
+      hpf.frequency.value = opts.hp;
+      f.connect(hpf);
+      hpf.connect(g);
+    } else {
+      f.connect(g);
+    }
+    g.connect(dest);
+    src.start(when, Math.random() * 0.5);
+    src.stop(when + dur + 0.03);
+  }
+
+  private playLive(ev: SfxEvent): void {
+    if (!this.ctx || !this.master) return;
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume().catch(() => undefined);
+    }
+    const dest = this.out(ev.pan);
+    if (!dest) return;
+    const ctx = this.ctx;
+    const when = ctx.currentTime + 0.004;
+    const p = ev.pitch;
+    const g = ev.gain;
+    switch (ev.type) {
+      case 'card_drop_thud':
+        this.tone(dest, when, 0.22, 150 * p, 52 * p, 0.8 * g, 'sine', { decay: 0.1 });
+        this.noise(dest, when, 0.12, 0.45 * g, { lp: 400 });
+        break;
+      case 'bell_start':
+        this.tone(dest, when, 0.9, 700 * p, 700 * p, 0.5 * g, 'sine');
+        this.tone(dest, when, 0.7, 1407 * p, 1407 * p, 0.28 * g, 'sine');
+        this.tone(dest, when, 0.5, 2086 * p, 2086 * p, 0.14 * g, 'sine');
+        this.noise(dest, when, 0.05, 0.3 * g, { lp: 3000, type: 'highpass' });
+        break;
+      case 'weapon_clash':
+        this.noise(dest, when, 0.12, 0.55 * g, { lp: 2200, hp: 500 });
+        this.tone(dest, when, 0.12, 1480 * p, 1480 * p, 0.26 * g, 'triangle', { lp: 3200 });
+        this.tone(dest, when, 0.1, 2210 * p, 2210 * p, 0.14 * g, 'sine');
+        this.tone(dest, when, 0.09, 320 * p, 180 * p, 0.36 * g, 'sine');
+        break;
+      case 'parry_clang':
+        this.tone(dest, when, 0.26, 1180 * p, 1180 * p, 0.34 * g, 'triangle');
+        this.tone(dest, when, 0.22, 1760 * p, 1760 * p, 0.24 * g, 'sine');
+        this.noise(dest, when, 0.08, 0.35 * g, { lp: 3200, hp: 1200 });
+        break;
+      case 'flesh_hit_pop':
+        this.tone(dest, when, 0.13, 240 * p, 84 * p, 0.75 * g, 'sine');
+        this.noise(dest, when, 0.06, 0.4 * g, { lp: 1300 });
+        break;
+      case 'scale_up_chime':
+        [659.25, 830.61, 987.77].forEach((f, i) => this.tone(dest, when + i * 0.055, 0.28, f * p, f * p, 0.32 * g, 'triangle'));
+        break;
+      case 'mystery_crate_spawn':
+        this.tone(dest, when, 0.42, 940 * p, 280 * p, 0.42 * g, 'sine');
+        [1046.5, 1318.5, 1568].forEach((f, i) => this.tone(dest, when + 0.32 + i * 0.06, 0.36, f * p, f * p, 0.24 * g, 'triangle'));
+        this.noise(dest, when + 0.2, 0.35, 0.3 * g, { lp: 5000, type: 'highpass' });
+        break;
+      case 'sudden_death_alarm':
+        for (let c = 0; c < 2; c++) {
+          const base = (c % 2 === 0 ? 466 : 349) * p;
+          this.tone(dest, when + c * 0.42, 0.38, base, base, 0.34 * g, 'sawtooth', { lp: 1300 });
+        }
+        break;
+      case 'ko_shatter':
+        this.noise(dest, when, 0.45, 0.65 * g, { lp: 2800, hp: 600 });
+        this.tone(dest, when, 0.42, 110 * p, 42 * p, 0.7 * g, 'sine');
+        for (let i = 0; i < 6; i++) {
+          const f = (700 + Math.random() * 1500) * p;
+          this.tone(dest, when + 0.02 + Math.random() * 0.4, 0.07, f, f * 0.6, 0.25 * g, 'triangle');
+        }
+        break;
+      case 'rank_up_fanfare':
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(dest, when + i * 0.11, 0.26, f * p, f * p, 0.38 * g, 'triangle'));
+        [523.25, 659.25, 783.99, 1046.5].forEach((f) => this.tone(dest, when + 0.44, 0.55, f * p, f * p, 0.18 * g, 'triangle'));
+        break;
+      case 'crowd_roar':
+        this.noise(dest, when, 1.8, 0.55 * g, { lp: 800, hp: 140 });
+        break;
+      case 'arrow_shot':
+        this.noise(dest, when, 0.11, 0.4 * g, { lp: 2600, hp: 1200 });
+        this.tone(dest, when, 0.09, 620 * p, 1320 * p, 0.2 * g, 'triangle');
+        break;
+      case 'laser_zap':
+        this.tone(dest, when, 0.3, 1500 * p, 280 * p, 0.4 * g, 'sawtooth', { lp: 2200 });
+        this.noise(dest, when, 0.18, 0.3 * g, { lp: 4000, type: 'highpass' });
+        break;
+      case 'lava_sizzle':
+        this.noise(dest, when, 0.4, 0.42 * g, { lp: 2200, hp: 600 });
+        this.tone(dest, when, 0.28, 90 * p, 60 * p, 0.3 * g, 'sine');
+        break;
+      case 'buff_power':
+        this.tone(dest, when, 0.46, 240 * p, 980 * p, 0.36 * g, 'sawtooth', { lp: 2400 });
+        this.tone(dest, when + 0.4, 0.36, 1318.5 * p, 1318.5 * p, 0.26 * g, 'triangle');
+        this.tone(dest, when + 0.48, 0.36, 1568 * p, 1568 * p, 0.22 * g, 'triangle');
+        break;
+      case 'whoosh':
+        this.noise(dest, when, 0.22, 0.45 * g, { lp: 1200, hp: 180 });
+        break;
+      case 'switch_whoosh':
+        this.noise(dest, when, 0.2, 0.4 * g, { lp: 1800, hp: 260 });
+        this.tone(dest, when + 0.08, 0.13, 420 * p, 840 * p, 0.3 * g, 'triangle');
+        break;
+    }
+  }
+}

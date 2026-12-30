@@ -1,0 +1,19 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: SWORD vs CLONE · Chaos: shrinking_lava · Seed 1742
+Video: 0:49 (49.0s = intro 4.0s + fight 37.2s + KO slow-mo 1.2s + outro 6.5s)
+Result: SWORD wins in 34.7s · hits 20–17 · rank #3 → #2 (RANK UP)
+
+[0:00–0:04 | INTRO HOOK]
+"SWORD is on a 3-fight win streak—so today I threw him against CLONE, who spawns a 25 HP mini-clone every four hits, up to six at once. Choose who wins before the bell!"
+
+[0:04–0:36 | EARLY CLASH]
+"Right off the bell, CLONE lands first blood and starts scaling CLONES. SWORD is bouncing fast off the walls trying to find an angle..."
+
+[0:36–0:39 | OVERTIME POWER DROP]
+"Thirty seconds in and nobody's dropping—so the arena just dropped a Mystery Power Crate! SWORD grabs Vampire Lifesteal and the damage goes insane!"
+
+[0:39–0:41 | CLIMAX / COMEBACK]
+"ONE HP CLUTCH! Wait—SWORD is down to 6 HP! One more tap and it's over—NO WAY, SWORD lands a massive combo and shatters CLONE!"
+
+[0:42–0:49 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"SWORD climbs to rank #2 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #3 VAMPIRE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"

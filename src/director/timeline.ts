@@ -1,0 +1,761 @@
+import { SfxEngine, type SfxType } from '../audio/sfxEngine';
+import { DT, DIRECTOR } from '../config/layout';
+import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
+import { getFighter } from '../fighters/registry';
+import { getPowerBuff, type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
+import { MatchEngine, type EngineEvent, type MatchSummary } from '../physics/engine';
+import { clamp, Rng } from '../physics/rng';
+import { PhysicsCards } from '../render25d/physicsCards';
+import { WorldRenderer } from '../render25d/worldRenderer';
+import {
+  applyMatchResult,
+  cloneLeaderboard,
+  rankedEntries,
+  type LeaderboardData,
+  type MatchResultSummary,
+  type RankedEntry,
+} from '../state/leaderboard';
+import {
+  BAIT_LINE2_DETACH,
+  commentBaitLine2Anchors,
+  HudRenderer,
+  OUTRO_GEOM,
+  type Banner,
+  type DirectorPhase,
+  type HudState,
+  type OutroData,
+} from './hudOverlays';
+import { buildMatchScript, makeMatchId, type MatchScript, type ScriptFacts } from './scriptGenerator';
+
+export interface DirectorOptions {
+  defA: FighterDef;
+  defB: FighterDef;
+  chaos: ChaosRuleId;
+  arena?: ArenaTheme;
+  seed: number;
+  /** Pre-match ladder snapshot. */
+  leaderboard: LeaderboardData;
+  /** Shared live SFX engine (optional; one is created when omitted). */
+  sfx?: SfxEngine;
+  onComplete?: (result: DirectorResult) => void;
+}
+
+export interface DirectorResult {
+  matchId: string;
+  winnerId: string;
+  loserId: string;
+  chaos: ChaosRuleId;
+  seed: number;
+  arenaTheme: ArenaTheme;
+  summary: MatchSummary;
+  facts: ScriptFacts;
+  leaderboardBefore: LeaderboardData;
+  leaderboardAfter: LeaderboardData;
+  result: MatchResultSummary;
+  ranksBefore: Record<string, number>;
+  script: MatchScript;
+  totalDuration: number;
+  frames: number;
+}
+
+const CARD_SLOTS = [
+  { x: 164, handle: '@PIXELBRAWL', text: 'SWORD +2 DMG PLS' },
+  { x: 386, handle: '@LUCKDICE', text: 'CLONE ARMY NEXT!' },
+  { x: 606, handle: '@TOYBOX_TV', text: 'MAGNET + LAVA!!' },
+  { x: 796, handle: '@PUNCHCARD', text: 'RUNE BLADE PLS' },
+];
+
+const CARD_ANGLE = [-0.1, 0.05, -0.04, 0.1];
+
+function titleName(name: string): string {
+  return name
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .join(' ');
+}
+
+/**
+ * Shorts Director timeline (File 03):
+ *   intro 4.0s → live deterministic physics (uncapped) → 1.2s KO slow-mo →
+ *   6.5s outro (leaderboard + remaining strip + next fight + comment bait).
+ *
+ * One `stepFrame()` = exactly 1/60s of timeline. The same class drives the
+ * headless exporter and the interactive app, so both are frame-identical.
+ */
+export class Director {
+  readonly opts: DirectorOptions;
+  readonly chaos: ChaosRuleDef;
+  readonly arenaTheme: ArenaTheme;
+  readonly engine: MatchEngine;
+  readonly renderer: WorldRenderer;
+  readonly cards: PhysicsCards;
+  readonly hud: HudRenderer;
+  readonly sfx: SfxEngine;
+  readonly leaderboardBefore: LeaderboardData;
+
+  phase: DirectorPhase = 'intro';
+  frame = 0;
+  timelineT = 0;
+  introT = 0;
+  /** Seconds since the bell; used by the intro card exit animation. */
+  exitT: number = 99;
+  fightElapsed = 0;
+  koT = 0;
+  outroT = 0;
+
+  banners: Banner[] = [];
+  debugShowSafe = false;
+
+  private readonly rankA: number | null;
+  private readonly rankB: number | null;
+  private readonly ranksBefore: Record<string, number>;
+  private bannerSeq = 0;
+
+  // Cue bookkeeping (deterministic, frame-based).
+  private introCues = new Set<string>();
+  private outroCues = new Set<string>();
+  private wordWave = 0;
+  private cardWave = 0;
+  private microZoomT = 0;
+  private lastHitSfxAt = -10;
+  private lastScaleSfxAt = -10;
+  private lastSwapSfxAt = -10;
+  private lastLavaSfxAt = -10;
+  private lastRepelSfxAt = -10;
+  private lastCloneSfxAt = -10;
+  private lastMiniSfxAt = -10;
+  private lastSwapBannerAt = -10;
+  private lastLavaBannerAt = -10;
+
+  // Actual moment tracking for the generated script.
+  private firstHitAt: number | null = null;
+  private firstHitSeen = false;
+  private crateAt: number | null = null;
+  private clutchAt: number | null = null;
+  private suddenAt: number | null = null;
+  private fightStartAt: number = DIRECTOR.INTRO_SECONDS;
+  private koTimelineT = 0;
+  private outroStartedAt = 0;
+  private finalDuration = 0;
+
+  private outroData: OutroData | null = null;
+  private lbAfter: LeaderboardData | null = null;
+  private resSummary: MatchResultSummary | null = null;
+  private resultInfo: DirectorResult | null = null;
+  private fxRng: Rng;
+
+  constructor(opts: DirectorOptions) {
+    this.opts = opts;
+    this.chaos = getChaosRule(opts.chaos);
+    this.arenaTheme = opts.arena ?? defaultArenaForChaos(opts.chaos);
+    this.engine = new MatchEngine(opts.defA, opts.defB, opts.chaos, opts.seed, { collectEvents: true });
+    this.renderer = new WorldRenderer(this.arenaTheme, opts.seed);
+    this.cards = new PhysicsCards(opts.seed);
+    this.hud = new HudRenderer();
+    this.sfx = opts.sfx ?? new SfxEngine((opts.seed ^ 0x5f3759df) >>> 0);
+    this.sfx.resetLog();
+    this.leaderboardBefore = cloneLeaderboard(opts.leaderboard);
+    this.fxRng = new Rng((opts.seed ^ 0x51f15e5) >>> 0);
+
+    const ranked = rankedEntries(this.leaderboardBefore);
+    this.ranksBefore = {};
+    for (const e of ranked) this.ranksBefore[e.id] = e.rank;
+    this.rankA = this.rankBadge(opts.defA);
+    this.rankB = this.rankBadge(opts.defB);
+
+    // Open on the tight 1.45x intro push, centred between both fighters.
+    this.renderer.camera.snap(this.engine.arena.x + this.engine.arena.w / 2, 895, 1.45);
+  }
+
+  private rankBadge(def: FighterDef): number | null {
+    const rec = this.leaderboardBefore.records[def.id];
+    const games = (rec?.wins ?? 0) + (rec?.losses ?? 0);
+    if (def.kind === 'custom' && games === 0) return null;
+    if (this.leaderboardBefore.ratings[def.id] === undefined) return null;
+    return this.ranksBefore[def.id] ?? null;
+  }
+
+  /* --------------------------- public API --------------------------- */
+
+  get totalDuration(): number {
+    if (this.phase === 'finished') return this.finalDuration;
+    return this.timelineT;
+  }
+
+  get result(): DirectorResult | null {
+    return this.resultInfo;
+  }
+
+  get outro(): OutroData | null {
+    return this.outroData;
+  }
+
+  get fightClock(): number {
+    return this.engine.time;
+  }
+
+  /** Video-timeline second of the knockout (0 before the KO). */
+  get koAt(): number {
+    return this.koTimelineT;
+  }
+
+  /** Interactive "DROP CRATE" button. */
+  forceCrate(): boolean {
+    if (this.phase !== 'fight') return false;
+    return this.engine.forceSpawnCrate();
+  }
+
+  /** Render the current frame (world + HUD overlays) at 1080×1920. */
+  render(ctx: CanvasRenderingContext2D): void {
+    this.renderer.render(ctx, this.engine, this.timelineT);
+    this.hud.draw(ctx, this.hudState());
+  }
+
+  hudState(): HudState {
+    return {
+      phase: this.phase,
+      introT: this.introT,
+      exitT: this.exitT,
+      fightElapsed: this.fightElapsed,
+      koT: this.koT,
+      outroT: this.phase === 'finished' ? Math.max(this.outroT, DIRECTOR.OUTRO_SECONDS) : this.outroT,
+      timelineT: this.timelineT,
+      dt: DT,
+      defA: this.opts.defA,
+      defB: this.opts.defB,
+      chaos: this.chaos,
+      engine: this.engine,
+      rankA: this.rankA,
+      rankB: this.rankB,
+      banners: this.banners,
+      outro: this.outroData,
+      cards: this.cards,
+      camera: this.renderer.camera,
+      showSafeGuides: this.debugShowSafe,
+    };
+  }
+
+  /** Render the logged SFX cues into a base64 WAV for the MP4 mux. */
+  renderAudioWavBase64(): string {
+    const dur = (this.finalDuration || this.timelineT) + 0.05;
+    return this.sfx.renderWavBase64(dur);
+  }
+
+  /* ----------------------------- stepping --------------------------- */
+
+  stepFrame(dt: number = DT): void {
+    if (this.phase === 'finished') return;
+    this.frame++;
+    this.timelineT += dt;
+    switch (this.phase) {
+      case 'intro':
+        this.stepIntro(dt);
+        break;
+      case 'fight':
+        this.stepFight(dt);
+        break;
+      case 'ko':
+        this.stepKo(dt);
+        break;
+      case 'outro':
+        this.stepOutro(dt);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number } = {}): void {
+    this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch });
+  }
+
+  private panFor(x: number | undefined): number {
+    return clamp(((x ?? 540) - 540) / 540, -1, 1) * 0.65;
+  }
+
+  private addBanner(kind: string, title: string, subtitle: string | undefined, color: string, duration: number): void {
+    this.banners.push({ id: ++this.bannerSeq, kind, title, subtitle, color, startT: this.timelineT, duration });
+    if (this.banners.length > 8) this.banners.shift();
+  }
+
+  private setMicro(sec: number): void {
+    this.microZoomT = Math.max(this.microZoomT, sec);
+  }
+
+  /* ------------------------------ intro ----------------------------- */
+
+  private stepIntro(dt: number): void {
+    this.introT += dt;
+    const t = this.introT;
+    if (!this.introCues.has('banner')) {
+      this.introCues.add('banner');
+      this.playSfx('card_drop_thud', { gain: 0.95 });
+    }
+    if (t >= 0.5 && !this.introCues.has('cardL')) {
+      this.introCues.add('cardL');
+      this.playSfx('card_drop_thud', { pan: -0.55, gain: 0.82 });
+    }
+    if (t >= 0.62 && !this.introCues.has('cardR')) {
+      this.introCues.add('cardR');
+      this.playSfx('card_drop_thud', { pan: 0.55, gain: 0.82 });
+    }
+    if (t >= 2.5 && !this.introCues.has('pick')) {
+      this.introCues.add('pick');
+      this.playSfx('whoosh', { gain: 0.5 });
+      this.playSfx('scale_up_chime', { gain: 0.34 });
+    }
+    if (t >= 3.0 && !this.introCues.has('count2')) {
+      this.introCues.add('count2');
+      this.playSfx('card_drop_thud', { gain: 0.28, pitch: 1.18 });
+    }
+    if (t >= 3.5 && !this.introCues.has('count1')) {
+      this.introCues.add('count1');
+      this.playSfx('card_drop_thud', { gain: 0.32, pitch: 1.32 });
+    }
+    this.renderer.updateCamera(this.engine, dt, { intro: true });
+    this.renderer.juice.update(dt);
+    if (t >= DIRECTOR.INTRO_SECONDS) this.beginFight();
+  }
+
+  private beginFight(): void {
+    this.phase = 'fight';
+    this.exitT = 0;
+    this.fightElapsed = 0;
+    this.fightStartAt = this.timelineT;
+    this.playSfx('bell_start', { gain: 0.78 });
+    this.playSfx('crowd_roar', { gain: 0.32 });
+    this.renderer.camera.posLambda = 6.2;
+    this.renderer.camera.zoomLambda = 7.5;
+  }
+
+  /* ------------------------------ fight ----------------------------- */
+
+  private stepFight(dt: number): void {
+    this.exitT = Math.min(99, this.exitT + dt);
+    this.fightElapsed += dt;
+    this.engine.step();
+    const events = this.engine.drainEvents();
+    if (events.length > 0) this.processEvents(events);
+    if (this.microZoomT > 0) this.microZoomT = Math.max(0, this.microZoomT - dt);
+    const zoomBias = 0.12 * clamp(this.microZoomT / 0.28, 0, 1);
+    this.renderer.updateCamera(this.engine, dt, { zoomBias });
+    this.renderer.juice.update(dt);
+    if (this.engine.finished) this.beginKo();
+  }
+
+  private processEvents(events: EngineEvent[]): void {
+    this.renderer.juice.handleEvents(events, this.timelineT);
+    for (const ev of events) {
+      this.trackFact(ev);
+      this.sfxForEvent(ev);
+      this.bannerForEvent(ev);
+    }
+  }
+
+  private trackFact(ev: EngineEvent): void {
+    if (ev.type === 'hit' && !this.firstHitSeen) {
+      const kind = ev.kind ?? 'melee';
+      if (kind !== 'venom' && kind !== 'lava' && kind !== 'aura') {
+        this.firstHitSeen = true;
+        this.firstHitAt = this.timelineT;
+      }
+    } else if (ev.type === 'crate_spawn' && this.crateAt === null) {
+      this.crateAt = this.timelineT;
+    } else if (ev.type === 'clutch' && this.clutchAt === null) {
+      this.clutchAt = this.timelineT;
+    } else if (ev.type === 'sudden_death' && this.suddenAt === null) {
+      this.suddenAt = this.timelineT;
+    }
+  }
+
+  private sfxForEvent(ev: EngineEvent): void {
+    const pan = this.panFor(ev.x);
+    const t = this.timelineT;
+    switch (ev.type) {
+      case 'hit': {
+        const kind = ev.kind ?? 'melee';
+        if (kind === 'venom' || kind === 'lava' || kind === 'aura') break;
+        if (t - this.lastHitSfxAt < 0.055) break;
+        this.lastHitSfxAt = t;
+        const dmg = ev.damage ?? 0;
+        const heavy = !!ev.heavy || dmg >= 7;
+        if (kind === 'slam' || heavy) {
+          this.playSfx('weapon_clash', { pan, gain: kind === 'slam' ? 0.64 : 0.52, pitch: 1 + clamp(dmg * 0.007, 0, 0.12) });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.6 });
+        } else if (kind === 'beam') {
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: 0.9 });
+        } else {
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.4 + Math.min(0.22, dmg * 0.014) });
+        }
+        break;
+      }
+      case 'wall_slam':
+        this.playSfx('weapon_clash', { pan, gain: 0.78 });
+        this.playSfx('flesh_hit_pop', { pan, gain: 0.66 });
+        break;
+      case 'parry':
+      case 'reflect':
+        this.playSfx('parry_clang', { pan, gain: 0.56 });
+        break;
+      case 'clash':
+        this.playSfx('weapon_clash', { pan, gain: 0.5 });
+        break;
+      case 'ricochet':
+        this.playSfx('weapon_clash', { pan, gain: 0.44 });
+        break;
+      case 'shoot':
+        if (ev.kind === 'arrow') this.playSfx('arrow_shot', { pan, gain: 0.3 });
+        else if (ev.kind === 'boomerang') this.playSfx('whoosh', { pan, gain: 0.3 });
+        else if (ev.kind === 'laser') this.playSfx('laser_zap', { pan, gain: 0.42 });
+        break;
+      case 'clone_spawn':
+        if (t - this.lastCloneSfxAt > 0.2) {
+          this.lastCloneSfxAt = t;
+          this.playSfx('scale_up_chime', { pan, gain: 0.22 });
+        }
+        break;
+      case 'mini_ko':
+        if (t - this.lastMiniSfxAt > 0.07) {
+          this.lastMiniSfxAt = t;
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: 1.1 });
+        }
+        break;
+      case 'crate_spawn':
+        this.playSfx('mystery_crate_spawn', { gain: 0.74 });
+        break;
+      case 'crate_collect':
+        this.playSfx('buff_power', { pan, gain: 0.72 });
+        break;
+      case 'sudden_death':
+        this.playSfx('sudden_death_alarm', { gain: 0.72 });
+        break;
+      case 'damage_scale':
+        this.playSfx('buff_power', { gain: 0.44 });
+        break;
+      case 'lava_spread':
+        if (t - this.lastLavaSfxAt > 0.5) {
+          this.lastLavaSfxAt = t;
+          this.playSfx('lava_sizzle', { gain: 0.42 });
+        }
+        break;
+      case 'weapon_swap':
+        if (t - this.lastSwapSfxAt > 0.3) {
+          this.lastSwapSfxAt = t;
+          this.playSfx('switch_whoosh', { pan, gain: 0.46 });
+        }
+        break;
+      case 'scale':
+        if (t - this.lastScaleSfxAt > 0.24) {
+          this.lastScaleSfxAt = t;
+          this.playSfx('scale_up_chime', { pan, gain: 0.22 });
+        }
+        break;
+      case 'clutch':
+        this.playSfx('crowd_roar', { gain: 0.42 });
+        this.playSfx('whoosh', { gain: 0.32 });
+        break;
+      case 'repel':
+        if (t - this.lastRepelSfxAt > 0.3) {
+          this.lastRepelSfxAt = t;
+          this.playSfx('whoosh', { pan, gain: 0.28 });
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  private bannerForEvent(ev: EngineEvent): void {
+    switch (ev.type) {
+      case 'crate_spawn': {
+        const overtime = (ev.t ?? 30) >= 29.99;
+        if (overtime) this.addBanner('overtime', '30s OVERTIME!', 'MYSTERY POWER DROP!', '#ffcf3f', 1.95);
+        else this.addBanner('crate_spawn', 'MYSTERY POWER DROP!', 'CRATE INCOMING!', '#ffcf3f', 1.65);
+        this.setMicro(0.62);
+        break;
+      }
+      case 'crate_collect': {
+        const buffDef = ev.buff ? getPowerBuff(ev.buff) : null;
+        const buffTitle = buffDef ? buffDef.name : 'POWER';
+        const color = buffDef?.color ?? '#ffcf3f';
+        let title: string;
+        let sub: string;
+        if (ev.both) {
+          title = `BOTH GRAB ${buffTitle}!`;
+          sub = 'AUTO-GRANT · TRAILING TIE';
+        } else {
+          const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
+          title = `${who} GRABS ${buffTitle}!`;
+          sub = ev.auto ? 'AUTO-GRANT TO THE TRAILING FIGHTER' : 'MYSTERY POWER UNLOCKED';
+        }
+        this.addBanner('crate_collect', title, sub, color, 1.65);
+        this.setMicro(0.45);
+        break;
+      }
+      case 'clutch': {
+        const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
+        this.addBanner('clutch', '1 HP CLUTCH?!', `${who} SURVIVES ON ${ev.value ?? '1 HP'}!`, '#ff5a4e', 1.2);
+        this.setMicro(0.5);
+        break;
+      }
+      case 'sudden_death':
+        this.addBanner('sudden_death', 'SUDDEN DEATH!', 'WALLS CLOSING · DAMAGE +50%', '#ff5a4e', 1.9);
+        this.setMicro(0.55);
+        break;
+      case 'damage_scale':
+        this.addBanner('damage_scale', `DAMAGE ×${this.engine.escalation.damageScale.toFixed(2)}!`, 'SUDDEN DEATH ESCALATION', '#ff8a2a', 1.2);
+        this.setMicro(0.35);
+        break;
+      case 'weapon_swap':
+        if (this.timelineT - this.lastSwapBannerAt > 1.25) {
+          this.lastSwapBannerAt = this.timelineT;
+          const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
+          this.addBanner('weapon_swap', 'WEAPON SWAP!', `${who} → ${(ev.value ?? 'NEW WEAPON').toUpperCase()}`, '#32d6ff', 1.35);
+        }
+        break;
+      case 'lava_spread':
+        if (this.timelineT - this.lastLavaBannerAt > 1.5) {
+          this.lastLavaBannerAt = this.timelineT;
+          this.addBanner('lava_spread', 'LAVA CLOSING IN!', 'MOVE TO THE CENTER!', '#ff7a2f', 1.15);
+          this.setMicro(0.3);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  /* -------------------------------- KO ------------------------------ */
+
+  private beginKo(): void {
+    this.phase = 'ko';
+    this.koT = 0;
+    this.koTimelineT = this.timelineT;
+    this.microZoomT = 0;
+
+    const winnerSide = (this.engine.winnerSide ?? 0) as 0 | 1;
+    const loserSide = (1 - winnerSide) as 0 | 1;
+    const winnerId = this.engine.defs[winnerSide].id;
+    const loserId = this.engine.defs[loserSide].id;
+
+    this.engine.drainEvents(); // drop any leftover events from the KO frame
+    const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore, winnerId, loserId);
+    this.lbAfter = after;
+    this.resSummary = res;
+    const rowsBefore = rankedEntries(this.leaderboardBefore);
+    const rowsAfter: RankedEntry[] = rankedEntries(after);
+    const winnerDef = getFighter(winnerId) ?? this.engine.defs[winnerSide];
+    const loserDef = getFighter(loserId) ?? this.engine.defs[loserSide];
+    this.outroData = {
+      summary: res,
+      rowsBefore,
+      rowsAfter,
+      leaderboardBefore: this.leaderboardBefore,
+      leaderboardAfter: after,
+      winnerDef,
+      loserDef,
+      hasWinnerStrip: !rowsAfter.slice(0, 5).some((r) => r.id === winnerId),
+    };
+
+    const loser = this.engine.loserBody;
+    const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
+    if (loser) this.renderer.juice.shatter(loser, 11);
+    this.renderer.juice.addFlash(0.35);
+    this.renderer.juice.addShake(1.1);
+    this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 0.95 });
+    this.playSfx('crowd_roar', { gain: 0.45 });
+
+    const fx = ((winner?.x ?? 540) + (loser?.x ?? 540)) / 2;
+    const fy = ((winner?.y ?? 895) + (loser?.y ?? 895)) / 2;
+    this.renderer.camera.posLambda = 7.5;
+    this.renderer.camera.zoomLambda = 9;
+    this.renderer.camera.setTarget(fx, fy, 1.12);
+  }
+
+  private stepKo(dt: number): void {
+    this.koT += dt;
+    this.renderer.juice.update(dt * 0.35);
+    this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
+    if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
+  }
+
+  /* ------------------------------ outro ----------------------------- */
+
+  private beginOutro(): void {
+    this.phase = 'outro';
+    this.outroT = 0;
+    this.outroStartedAt = this.timelineT;
+    this.cards.reset();
+    this.cards.floorY = OUTRO_GEOM.cardsFloorY;
+    this.outroCues.clear();
+    this.wordWave = 0;
+    this.cardWave = 0;
+  }
+
+  private cue(key: string, at: number, fn: () => void): void {
+    if (this.outroT >= at && !this.outroCues.has(key)) {
+      this.outroCues.add(key);
+      fn();
+    }
+  }
+
+  private stepOutro(dt: number): void {
+    this.outroT += dt;
+    const t = this.outroT;
+    this.renderer.juice.update(dt * 0.5);
+    this.cards.update(dt);
+
+    const cam = this.renderer.camera;
+    const winner = this.engine.winnerBody ?? this.engine.getPrimary(this.engine.winnerSide ?? 0);
+    if (winner) {
+      cam.posLambda = 2.4;
+      cam.zoomLambda = 3;
+      cam.setTarget(winner.x, winner.y, 1.05);
+    }
+    cam.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
+
+    this.cue('lb_in', 0, () => {
+      this.playSfx('whoosh', { gain: 0.5 });
+    });
+    this.cue('rows_land', 0.52, () => {
+      this.playSfx('card_drop_thud', { gain: 0.42, pitch: 0.95 });
+    });
+    this.cue('strip_in', 0.62, () => {
+      this.playSfx('scale_up_chime', { gain: 0.28 });
+    });
+    this.cue('next_in', 0.86, () => {
+      this.playSfx('card_drop_thud', { gain: 0.36, pan: 0.25, pitch: 1.08 });
+    });
+    this.cue('rank', 1.66, () => {
+      const r = this.resSummary;
+      if (!r) return;
+      if (r.rankUp) {
+        this.playSfx('rank_up_fanfare', { gain: 0.74 });
+        this.playSfx('crowd_roar', { gain: 0.3 });
+      } else {
+        this.playSfx('scale_up_chime', { gain: 0.36 });
+      }
+    });
+    this.cue('bait', DIRECTOR.COMMENT_BAIT_SECONDS, () => {
+      this.playSfx('card_drop_thud', { gain: 0.86 });
+      this.playSfx('whoosh', { gain: 0.36 });
+    });
+    this.cue('bait_words1', DIRECTOR.COMMENT_BAIT_SECONDS + 0.24, () => {
+      this.playSfx('scale_up_chime', { gain: 0.26 });
+    });
+
+    // Fan comment cards tumble in behind the comment-bait banner.
+    const cardTimes = [4.56, 4.7, 4.84, 4.98];
+    if (this.cardWave < cardTimes.length && t >= cardTimes[this.cardWave]) {
+      const idx = this.cardWave++;
+      const slot = CARD_SLOTS[idx];
+      const accent = (idx % 2 === 0 ? this.opts.defA : this.opts.defB).color;
+      this.cards.spawnCard({
+        x: slot.x,
+        y: 640 + idx * 14,
+        vx: (480 - slot.x) * 0.08,
+        vy: 120 + idx * 24,
+        angle: CARD_ANGLE[idx],
+        vr: idx % 2 === 0 ? 0.9 : -0.8,
+        w: 300,
+        h: 92,
+        fill: idx % 2 === 0 ? '#fff7e6' : '#ffe9a8',
+        accent,
+        handle: slot.handle,
+        text: slot.text,
+      });
+      this.playSfx('whoosh', { pan: (slot.x - 540) / 540, gain: 0.26 });
+    }
+
+    // Line-2 words tear off the banner and fall off the bottom edge.
+    if (this.wordWave < BAIT_LINE2_DETACH.length && t >= DIRECTOR.COMMENT_BAIT_SECONDS + BAIT_LINE2_DETACH[this.wordWave]) {
+      const w = this.wordWave++;
+      const a = commentBaitLine2Anchors()[w];
+      if (a) {
+        this.cards.spawnWord({
+          x: a.x,
+          y: a.y,
+          text: a.text,
+          size: a.size,
+          color: '#e23b32',
+          stroke: '#141824',
+          strokeWidth: 9,
+          vx: (a.x - 480) * 0.35 + (this.fxRng.next() * 2 - 1) * 40,
+          vy: 30 + this.fxRng.next() * 70,
+          angle: (this.fxRng.next() * 2 - 1) * 0.12,
+          vr: (this.fxRng.next() * 2 - 1) * 1.6,
+          life: 1.6,
+        });
+      }
+      this.playSfx('whoosh', { gain: 0.24, pan: (w - 1.5) * 0.3 });
+    }
+
+    if (t >= DIRECTOR.OUTRO_SECONDS) this.finish();
+  }
+
+  private finish(): void {
+    this.phase = 'finished';
+    this.finalDuration = this.timelineT;
+    const info = this.finalizeResult();
+    this.opts.onComplete?.(info);
+  }
+
+  private finalizeResult(): DirectorResult {
+    if (this.resultInfo) return this.resultInfo;
+    const d = this.outroData;
+    if (!d || !this.lbAfter || !this.resSummary) throw new Error('Director result requested before knockout');
+    const summary = this.engine.summary();
+    const facts: ScriptFacts = {
+      fightStart: this.fightStartAt,
+      firstHitT: this.firstHitAt ?? (summary.firstHitTime !== null ? this.fightStartAt + summary.firstHitTime : null),
+      crateT: this.crateAt ?? (summary.crateSpawnTime !== null ? this.fightStartAt + summary.crateSpawnTime : null),
+      clutchT: this.clutchAt ?? (summary.clutchTime !== null ? this.fightStartAt + summary.clutchTime : null),
+      suddenT: this.suddenAt ?? (summary.suddenDeathTime !== null ? this.fightStartAt + summary.suddenDeathTime : null),
+      koT: this.koTimelineT,
+      koEngineTime: summary.duration,
+      outroStart: this.outroStartedAt,
+      totalDuration: this.finalDuration,
+    };
+    const matchId = makeMatchId(this.opts.defA, this.opts.defB, this.opts.seed, this.opts.chaos === 'standard' ? '' : this.opts.chaos);
+    const script = buildMatchScript({
+      defA: this.opts.defA,
+      defB: this.opts.defB,
+      chaos: this.opts.chaos,
+      seed: this.opts.seed,
+      summary,
+      facts,
+      leaderboardBefore: this.leaderboardBefore,
+      leaderboardAfter: this.lbAfter,
+      result: this.resSummary,
+      matchId,
+    });
+    this.resultInfo = {
+      matchId,
+      winnerId: d.summary.winnerId,
+      loserId: d.summary.loserId,
+      chaos: this.opts.chaos,
+      seed: this.opts.seed,
+      arenaTheme: this.arenaTheme,
+      summary,
+      facts,
+      leaderboardBefore: this.leaderboardBefore,
+      leaderboardAfter: this.lbAfter,
+      result: d.summary,
+      ranksBefore: { ...this.ranksBefore },
+      script,
+      totalDuration: facts.totalDuration,
+      frames: this.frame,
+    };
+    return this.resultInfo;
+  }
+
+  /** Convenience: build the script even if called right after the KO (for live UI). */
+  buildPendingScript(): MatchScript | null {
+    if (!this.outroData) return null;
+    if (this.resultInfo) return this.resultInfo.script;
+    return null;
+  }
+}
+
+export { titleName as titleCasePower };

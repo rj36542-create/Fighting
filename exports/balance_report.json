@@ -1,0 +1,253 @@
+{
+  "generatedAt": "2026-12-30T15:24:19.648Z",
+  "params": {
+    "matches": 100,
+    "seed": 12345,
+    "quick": false,
+    "chaosMatches": 12,
+    "matrix": false
+  },
+  "fighters": [
+    {
+      "id": "sword",
+      "name": "SWORD",
+      "wins": 678,
+      "losses": 422,
+      "winRate": 0.6163636363636363,
+      "avgDuration": 18.201409090909262,
+      "overtimeRate": 0.014545454545454545,
+      "suddenDeathRate": 0.0018181818181818182
+    },
+    {
+      "id": "dagger",
+      "name": "DAGGER",
+      "wins": 497,
+      "losses": 603,
+      "winRate": 0.45181818181818184,
+      "avgDuration": 20.566803030303113,
+      "overtimeRate": 0.03272727272727273,
+      "suddenDeathRate": 0.0009090909090909091
+    },
+    {
+      "id": "hammer",
+      "name": "HAMMER",
+      "wins": 604,
+      "losses": 496,
+      "winRate": 0.5490909090909091,
+      "avgDuration": 19.039727272727404,
+      "overtimeRate": 0.03090909090909091,
+      "suddenDeathRate": 0
+    },
+    {
+      "id": "bow",
+      "name": "BOW",
+      "wins": 470,
+      "losses": 630,
+      "winRate": 0.42727272727272725,
+      "avgDuration": 26.341848484848235,
+      "overtimeRate": 0.1990909090909091,
+      "suddenDeathRate": 0.023636363636363636
+    },
+    {
+      "id": "clone",
+      "name": "CLONE",
+      "wins": 463,
+      "losses": 637,
+      "winRate": 0.4209090909090909,
+      "avgDuration": 20.88319696969705,
+      "overtimeRate": 0.06454545454545454,
+      "suddenDeathRate": 0.0018181818181818182
+    },
+    {
+      "id": "shield",
+      "name": "SHIELD",
+      "wins": 453,
+      "losses": 647,
+      "winRate": 0.4118181818181818,
+      "avgDuration": 26.693499999999652,
+      "overtimeRate": 0.25545454545454543,
+      "suddenDeathRate": 0.024545454545454544
+    },
+    {
+      "id": "boomerang",
+      "name": "BOOMERANG",
+      "wins": 467,
+      "losses": 633,
+      "winRate": 0.42454545454545456,
+      "avgDuration": 22.717318181818154,
+      "overtimeRate": 0.09181818181818181,
+      "suddenDeathRate": 0.004545454545454545
+    },
+    {
+      "id": "laser",
+      "name": "LASER",
+      "wins": 437,
+      "losses": 663,
+      "winRate": 0.3972727272727273,
+      "avgDuration": 25.738454545454324,
+      "overtimeRate": 0.04363636363636364,
+      "suddenDeathRate": 0
+    },
+    {
+      "id": "magnet",
+      "name": "MAGNET",
+      "wins": 490,
+      "losses": 610,
+      "winRate": 0.44545454545454544,
+      "avgDuration": 18.10312121212143,
+      "overtimeRate": 0.01090909090909091,
+      "suddenDeathRate": 0
+    },
+    {
+      "id": "poison",
+      "name": "POISON",
+      "wins": 712,
+      "losses": 388,
+      "winRate": 0.6472727272727272,
+      "avgDuration": 18.41695454545472,
+      "overtimeRate": 0.004545454545454545,
+      "suddenDeathRate": 0
+    },
+    {
+      "id": "vampire",
+      "name": "VAMPIRE",
+      "wins": 620,
+      "losses": 480,
+      "winRate": 0.5636363636363636,
+      "avgDuration": 23.317196969696933,
+      "overtimeRate": 0.14727272727272728,
+      "suddenDeathRate": 0
+    },
+    {
+      "id": "wildcard",
+      "name": "WILDCARD",
+      "wins": 709,
+      "losses": 391,
+      "winRate": 0.6445454545454545,
+      "avgDuration": 18.519439393939592,
+      "overtimeRate": 0.013636363636363636,
+      "suddenDeathRate": 0.0009090909090909091
+    }
+  ],
+  "roundRobin": {
+    "totalMatches": 6600,
+    "unfinished": 0,
+    "timeouts": 0,
+    "avgDuration": 21.544914141414264,
+    "minDuration": 7.866666666666644,
+    "maxDuration": 82.63333333332993,
+    "overtimeRate": 0.07575757575757576,
+    "suddenDeathRate": 0.0048484848484848485,
+    "elapsedSec": 25.727821983,
+    "simulatedSeconds": 142196.43333333413,
+    "speedFactor": 5526.9518510852695
+  },
+  "chaos": [
+    {
+      "id": "standard",
+      "name": "STANDARD RANKED DUEL",
+      "matches": 96,
+      "avgDuration": 22.276215277777766,
+      "maxDuration": 42.73333333333219,
+      "overtimeRate": 0.11458333333333333,
+      "suddenDeathRate": 0,
+      "stalemates": 0,
+      "winSplit": [
+        37,
+        59
+      ]
+    },
+    {
+      "id": "speed_doubles",
+      "name": "SPEED DOUBLES ON HIT",
+      "matches": 96,
+      "avgDuration": 22.361458333333292,
+      "maxDuration": 56.383333333331414,
+      "overtimeRate": 0.08333333333333333,
+      "suddenDeathRate": 0.010416666666666666,
+      "stalemates": 0,
+      "winSplit": [
+        30,
+        66
+      ]
+    },
+    {
+      "id": "shrinking_lava",
+      "name": "SHRINKING LAVA ARENA",
+      "matches": 96,
+      "avgDuration": 22.263194444444434,
+      "maxDuration": 70.3499999999973,
+      "overtimeRate": 0.08333333333333333,
+      "suddenDeathRate": 0.010416666666666666,
+      "stalemates": 0,
+      "winSplit": [
+        32,
+        64
+      ]
+    },
+    {
+      "id": "boss_vs_minis",
+      "name": "1 BOSS VS 12 MINIS",
+      "matches": 96,
+      "avgDuration": 16.69618055555562,
+      "maxDuration": 35.433333333332605,
+      "overtimeRate": 0.0625,
+      "suddenDeathRate": 0,
+      "stalemates": 0,
+      "winSplit": [
+        66,
+        30
+      ]
+    },
+    {
+      "id": "weapon_swap",
+      "name": "WEAPON SWAP EVERY 10s",
+      "matches": 96,
+      "avgDuration": 25.12239583333317,
+      "maxDuration": 45.53333333333203,
+      "overtimeRate": 0.28125,
+      "suddenDeathRate": 0,
+      "stalemates": 0,
+      "winSplit": [
+        43,
+        53
+      ]
+    },
+    {
+      "id": "ricochet_madness",
+      "name": "RICOCHET MADNESS",
+      "matches": 96,
+      "avgDuration": 24.824999999999857,
+      "maxDuration": 49.416666666665144,
+      "overtimeRate": 0.15625,
+      "suddenDeathRate": 0,
+      "stalemates": 0,
+      "winSplit": [
+        45,
+        51
+      ]
+    }
+  ],
+  "laws": {
+    "matches": 36,
+    "frames": 51369,
+    "violations": [],
+    "minSpeed": 259.99999999999994,
+    "maxSpeed": 980.0000000000002,
+    "maxPenetration": 9.959521989344466e-7,
+    "maxOutOfBounds": 0
+  },
+  "determinism": {
+    "ok": true,
+    "details": [
+      "sword vs laser [standard] seed 3282144377: winner=sword t=29.25s deterministic",
+      "clone vs poison [shrinking_lava] seed 3544624825: winner=poison t=16.30s deterministic",
+      "hammer vs wildcard [boss_vs_minis] seed 852558438: winner=hammer t=15.02s deterministic",
+      "poison vs dagger [weapon_swap] seed 2886254757: winner=dagger t=9.83s deterministic",
+      "bow vs bow [ricochet_madness] seed 1482145491: winner=bow t=36.42s deterministic",
+      "dagger vs shield [speed_doubles] seed 2353978800: winner=shield t=19.45s deterministic"
+    ]
+  },
+  "failures": [],
+  "verdict": "PASS"
+}
