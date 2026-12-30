@@ -1,0 +1,16 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: SWORD vs LASER · Chaos: speed_doubles · Seed 14919
+Video: 0:43 (43.3s = intro 4.0s + fight 31.6s + KO slow-mo 1.2s + outro 6.5s)
+Result: LASER wins in 29.6s · hits 8–22 · rank #4 → #3 (RANK UP)
+
+[0:00–0:04 | INTRO HOOK]
+"SWORD is on a 3-fight win streak—so today I threw him against LASER, who charges a piercing beam and cuts 0.15 seconds off the charge after every hit. Choose who wins before the bell!"
+
+[0:04–0:31 | EARLY CLASH]
+"Right off the bell, SWORD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle..."
+
+[0:31–0:36 | CLIMAX / COMEBACK]
+"ONE HP CLUTCH! Wait—LASER is down to 20 HP! One more tap and it's over—NO WAY, LASER lands a massive combo and shatters SWORD!"
+
+[0:37–0:43 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"LASER climbs to rank #3 on the leaderboard, with 8 fighters still standing—and #5 CLONE vs #6 SHIELD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"

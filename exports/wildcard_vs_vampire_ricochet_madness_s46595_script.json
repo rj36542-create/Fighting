@@ -1,0 +1,141 @@
+{
+  "matchId": "wildcard_vs_vampire_s46595_ricochet_madness",
+  "title": "WILDCARD vs VAMPIRE",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: WILDCARD vs VAMPIRE · Chaos: ricochet_madness · Seed 46595\nVideo: 0:26 (26.1s = intro 4.0s + fight 14.4s + KO slow-mo 1.2s + outro 6.5s)\nResult: VAMPIRE wins in 13.1s · hits 6–14 · rank #2 → #2 (+26 RP)",
+  "totalDuration": 26.0999999999998,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "WILDCARD is chasing a win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 13.383333333333571,
+      "text": "Right off the bell, WILDCARD lands first blood and starts scaling DMG. VAMPIRE is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 13.383333333333571,
+      "end": 18.38333333333357,
+      "text": "Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters WILDCARD!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 19.58333333333357,
+      "end": 26.0999999999998,
+      "text": "VAMPIRE climbs to rank #2 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #3 SWORD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "WILDCARD is chasing a win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!\n\nRight off the bell, WILDCARD lands first blood and starts scaling DMG. VAMPIRE is bouncing fast off the walls trying to find an angle...\n\nWait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters WILDCARD!\n\nVAMPIRE climbs to rank #2 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #3 SWORD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: WILDCARD vs VAMPIRE · Chaos: ricochet_madness · Seed 46595\nVideo: 0:26 (26.1s = intro 4.0s + fight 14.4s + KO slow-mo 1.2s + outro 6.5s)\nResult: VAMPIRE wins in 13.1s · hits 6–14 · rank #2 → #2 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"WILDCARD is chasing a win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!\"\n\n[0:04–0:13 | EARLY CLASH]\n\"Right off the bell, WILDCARD lands first blood and starts scaling DMG. VAMPIRE is bouncing fast off the walls trying to find an angle...\"\n\n[0:13–0:18 | CLIMAX / COMEBACK]\n\"Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters WILDCARD!\"\n\n[0:20–0:26 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"VAMPIRE climbs to rank #2 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #3 SWORD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "wildcard_vs_vampire_s46595_ricochet_madness",
+    "fighterA": "wildcard",
+    "fighterB": "vampire",
+    "fighterAName": "WILDCARD",
+    "fighterBName": "VAMPIRE",
+    "chaos": "ricochet_madness",
+    "seed": 46595,
+    "winnerId": "vampire",
+    "loserId": "wildcard",
+    "winnerName": "VAMPIRE",
+    "durationEngine": 13.133333333333566,
+    "totalDuration": 26.0999999999998,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": null,
+    "clutchHp": null,
+    "hits": [
+      6,
+      14
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      0,
+      73.24000000000001
+    ],
+    "finalHp": [
+      0,
+      85.55999999999999
+    ],
+    "winnerRankBefore": 2,
+    "winnerRankAfter": 2,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 2,
+    "seasonReset": false,
+    "nextMatchup": [
+      "hammer",
+      "sword"
+    ],
+    "remaining": [
+      "hammer",
+      "sword",
+      "laser",
+      "clone",
+      "shield",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 5.18333333333332,
+      "crateT": null,
+      "clutchT": null,
+      "suddenT": null,
+      "koT": 18.38333333333357,
+      "koEngineTime": 13.133333333333566,
+      "outroStart": 19.583333333333503,
+      "totalDuration": 26.0999999999998
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "WILDCARD is chasing a win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 13.383333333333571,
+        "text": "Right off the bell, WILDCARD lands first blood and starts scaling DMG. VAMPIRE is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 13.383333333333571,
+        "end": 18.38333333333357,
+        "text": "Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters WILDCARD!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 19.58333333333357,
+        "end": 26.0999999999998,
+        "text": "VAMPIRE climbs to rank #2 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #3 SWORD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

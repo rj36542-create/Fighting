@@ -247,12 +247,16 @@ export class JuiceSystem {
         break;
       }
       case 'wall_bounce': {
+        // `ev.damage` on a wall bounce is the impact speed in px/s, not HP damage —
+        // never print it as a damage number (hammer wall slams emit `wall_slam` with real damage).
         const power = ev.damage ?? 0;
         if (power > 140) {
           this.addRing(x, y, 8, 54 + Math.min(70, power * 0.12), 0.26, '#fff1c2', 6);
           if (power > 300) {
             this.addShake(Math.min(0.34, power * 0.0007));
-            this.floatText(x, y - 22, `-${Math.round(power)}`, '#fff1c2', 34);
+          }
+          if (power > 560) {
+            this.floatText(x, y - 24, 'BONK!', '#fff1c2', 30, {}, 0.55);
           }
         }
         break;

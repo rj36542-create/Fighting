@@ -300,20 +300,25 @@ export class Director {
       this.introCues.add('cardR');
       this.playSfx('card_drop_thud', { pan: 0.55, gain: 0.82 });
     }
-    if (t >= 2.5 && !this.introCues.has('pick')) {
+    if (t >= 1.25 && !this.introCues.has('pick')) {
       this.introCues.add('pick');
       this.playSfx('whoosh', { gain: 0.5 });
       this.playSfx('scale_up_chime', { gain: 0.34 });
     }
-    if (t >= 3.0 && !this.introCues.has('count2')) {
+    if (t >= 2.0 && !this.introCues.has('count2')) {
       this.introCues.add('count2');
       this.playSfx('card_drop_thud', { gain: 0.28, pitch: 1.18 });
     }
-    if (t >= 3.5 && !this.introCues.has('count1')) {
+    if (t >= 2.75 && !this.introCues.has('count1')) {
       this.introCues.add('count1');
       this.playSfx('card_drop_thud', { gain: 0.32, pitch: 1.32 });
     }
-    this.renderer.updateCamera(this.engine, dt, { intro: true });
+    if (t >= 3.5 && !this.introCues.has('fight')) {
+      this.introCues.add('fight');
+      this.playSfx('scale_up_chime', { gain: 0.4 });
+      this.playSfx('card_drop_thud', { gain: 0.36, pitch: 1.45 });
+    }
+    this.renderer.updateCamera(this.engine, dt, { intro: true, introT: t });
     this.renderer.juice.update(dt);
     if (t >= DIRECTOR.INTRO_SECONDS) this.beginFight();
   }

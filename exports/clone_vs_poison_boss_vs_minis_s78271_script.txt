@@ -1,0 +1,16 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: CLONE vs POISON · Chaos: boss_vs_minis · Seed 78271
+Video: 0:27 (27.4s = intro 4.0s + fight 15.7s + KO slow-mo 1.2s + outro 6.5s)
+Result: CLONE wins in 11.1s · hits 42–39 · rank #5 → #4 (RANK UP)
+
+[0:00–0:04 | INTRO HOOK]
+"CLONE is chasing a win streak—so today I threw him against POISON, who stacks venom that ticks 1 HP per second per stack. Choose who wins before the bell!"
+
+[0:04–0:15 | EARLY CLASH]
+"Right off the bell, POISON lands first blood and starts scaling VENOM. CLONE is bouncing fast off the walls trying to find an angle..."
+
+[0:15–0:20 | CLIMAX / COMEBACK]
+"Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters POISON!"
+
+[0:21–0:27 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"CLONE climbs to rank #4 on the leaderboard, with 4 fighters still standing—and #8 BOOMERANG vs #9 DAGGER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"

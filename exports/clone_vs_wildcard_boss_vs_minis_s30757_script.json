@@ -1,0 +1,136 @@
+{
+  "matchId": "clone_vs_wildcard_s30757_boss_vs_minis",
+  "title": "CLONE vs WILDCARD",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: CLONE vs WILDCARD · Chaos: boss_vs_minis · Seed 30757\nVideo: 0:26 (26.2s = intro 4.0s + fight 14.5s + KO slow-mo 1.2s + outro 6.5s)\nResult: CLONE wins in 9.9s · hits 46–34 · rank #5 → #5 (+26 RP)",
+  "totalDuration": 26.24999999999979,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "CLONE is chasing a win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 13.533333333333562,
+      "text": "Right off the bell, CLONE lands first blood and starts scaling CLONES. WILDCARD is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 13.533333333333562,
+      "end": 18.533333333333562,
+      "text": "Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters WILDCARD!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 19.73333333333356,
+      "end": 26.24999999999979,
+      "text": "CLONE climbs to rank #5 on the leaderboard, with 5 fighters still standing—and #7 POISON vs #8 BOOMERANG is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "CLONE is chasing a win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!\n\nRight off the bell, CLONE lands first blood and starts scaling CLONES. WILDCARD is bouncing fast off the walls trying to find an angle...\n\nWait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters WILDCARD!\n\nCLONE climbs to rank #5 on the leaderboard, with 5 fighters still standing—and #7 POISON vs #8 BOOMERANG is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: CLONE vs WILDCARD · Chaos: boss_vs_minis · Seed 30757\nVideo: 0:26 (26.2s = intro 4.0s + fight 14.5s + KO slow-mo 1.2s + outro 6.5s)\nResult: CLONE wins in 9.9s · hits 46–34 · rank #5 → #5 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"CLONE is chasing a win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!\"\n\n[0:04–0:14 | EARLY CLASH]\n\"Right off the bell, CLONE lands first blood and starts scaling CLONES. WILDCARD is bouncing fast off the walls trying to find an angle...\"\n\n[0:14–0:19 | CLIMAX / COMEBACK]\n\"Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters WILDCARD!\"\n\n[0:20–0:26 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"CLONE climbs to rank #5 on the leaderboard, with 5 fighters still standing—and #7 POISON vs #8 BOOMERANG is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "clone_vs_wildcard_s30757_boss_vs_minis",
+    "fighterA": "clone",
+    "fighterB": "wildcard",
+    "fighterAName": "CLONE",
+    "fighterBName": "WILDCARD",
+    "chaos": "boss_vs_minis",
+    "seed": 30757,
+    "winnerId": "clone",
+    "loserId": "wildcard",
+    "winnerName": "CLONE",
+    "durationEngine": 9.883333333333404,
+    "totalDuration": 26.24999999999979,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": null,
+    "clutchHp": null,
+    "hits": [
+      46,
+      34
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      382.2999999999999,
+      0
+    ],
+    "finalHp": [
+      382.2999999999999,
+      0
+    ],
+    "winnerRankBefore": 5,
+    "winnerRankAfter": 5,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 1,
+    "seasonReset": false,
+    "nextMatchup": [
+      "poison",
+      "boomerang"
+    ],
+    "remaining": [
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 4.233333333333324,
+      "crateT": null,
+      "clutchT": null,
+      "suddenT": null,
+      "koT": 18.533333333333562,
+      "koEngineTime": 9.883333333333404,
+      "outroStart": 19.733333333333494,
+      "totalDuration": 26.24999999999979
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "CLONE is chasing a win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 13.533333333333562,
+        "text": "Right off the bell, CLONE lands first blood and starts scaling CLONES. WILDCARD is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 13.533333333333562,
+        "end": 18.533333333333562,
+        "text": "Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters WILDCARD!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 19.73333333333356,
+        "end": 26.24999999999979,
+        "text": "CLONE climbs to rank #5 on the leaderboard, with 5 fighters still standing—and #7 POISON vs #8 BOOMERANG is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

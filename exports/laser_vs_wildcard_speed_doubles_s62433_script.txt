@@ -1,0 +1,16 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: LASER vs WILDCARD · Chaos: speed_doubles · Seed 62433
+Video: 0:32 (32.4s = intro 4.0s + fight 20.7s + KO slow-mo 1.2s + outro 6.5s)
+Result: WILDCARD wins in 19.2s · hits 12–10 · rank #12 → #12 (+26 RP)
+
+[0:00–0:04 | INTRO HOOK]
+"LASER is on a 1-fight win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!"
+
+[0:04–0:20 | EARLY CLASH]
+"Right off the bell, WILDCARD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle..."
+
+[0:20–0:25 | CLIMAX / COMEBACK]
+"Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, WILDCARD lands a massive combo and shatters LASER!"
+
+[0:26–0:32 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"WILDCARD climbs to rank #12 on the leaderboard, with 7 fighters still standing—and #5 CLONE vs #6 SHIELD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"

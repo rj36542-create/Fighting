@@ -1,0 +1,139 @@
+{
+  "matchId": "hammer_vs_sword_s54514",
+  "title": "HAMMER vs SWORD",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: HAMMER vs SWORD · Chaos: standard · Seed 54514\nVideo: 0:31 (30.7s = intro 4.0s + fight 19.0s + KO slow-mo 1.2s + outro 6.5s)\nResult: SWORD wins in 17.6s · hits 11–10 · rank #3 → #3 (+26 RP)",
+  "totalDuration": 30.716666666666203,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "HAMMER is on a 2-fight win streak—so today I threw him against SWORD, who adds +2 damage to every hit, climbing from 3 to 5 to 7 to 9. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 17.999999999999975,
+      "text": "Right off the bell, SWORD lands first blood and starts scaling DMG. HAMMER is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 17.999999999999975,
+      "end": 22.999999999999975,
+      "text": "ONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, SWORD lands a massive combo and shatters HAMMER!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 24.199999999999974,
+      "end": 30.716666666666203,
+      "text": "SWORD climbs to rank #3 on the leaderboard, with 8 fighters still standing—and #4 LASER vs #5 CLONE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "HAMMER is on a 2-fight win streak—so today I threw him against SWORD, who adds +2 damage to every hit, climbing from 3 to 5 to 7 to 9. Choose who wins before the bell!\n\nRight off the bell, SWORD lands first blood and starts scaling DMG. HAMMER is bouncing fast off the walls trying to find an angle...\n\nONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, SWORD lands a massive combo and shatters HAMMER!\n\nSWORD climbs to rank #3 on the leaderboard, with 8 fighters still standing—and #4 LASER vs #5 CLONE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: HAMMER vs SWORD · Chaos: standard · Seed 54514\nVideo: 0:31 (30.7s = intro 4.0s + fight 19.0s + KO slow-mo 1.2s + outro 6.5s)\nResult: SWORD wins in 17.6s · hits 11–10 · rank #3 → #3 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"HAMMER is on a 2-fight win streak—so today I threw him against SWORD, who adds +2 damage to every hit, climbing from 3 to 5 to 7 to 9. Choose who wins before the bell!\"\n\n[0:04–0:18 | EARLY CLASH]\n\"Right off the bell, SWORD lands first blood and starts scaling DMG. HAMMER is bouncing fast off the walls trying to find an angle...\"\n\n[0:18–0:23 | CLIMAX / COMEBACK]\n\"ONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, SWORD lands a massive combo and shatters HAMMER!\"\n\n[0:24–0:31 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"SWORD climbs to rank #3 on the leaderboard, with 8 fighters still standing—and #4 LASER vs #5 CLONE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "hammer_vs_sword_s54514",
+    "fighterA": "hammer",
+    "fighterB": "sword",
+    "fighterAName": "HAMMER",
+    "fighterBName": "SWORD",
+    "chaos": "standard",
+    "seed": 54514,
+    "winnerId": "sword",
+    "loserId": "hammer",
+    "winnerName": "SWORD",
+    "durationEngine": 17.616666666666948,
+    "totalDuration": 30.716666666666203,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": 0,
+    "clutchHp": 1,
+    "hits": [
+      11,
+      10
+    ],
+    "wallSlams": [
+      4,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      0,
+      25.19999999999998
+    ],
+    "finalHp": [
+      0,
+      25.19999999999998
+    ],
+    "winnerRankBefore": 3,
+    "winnerRankAfter": 3,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 4,
+    "seasonReset": false,
+    "nextMatchup": [
+      "laser",
+      "clone"
+    ],
+    "remaining": [
+      "laser",
+      "clone",
+      "shield",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 4.599999999999989,
+      "crateT": null,
+      "clutchT": 22.016666666666698,
+      "suddenT": null,
+      "koT": 22.999999999999975,
+      "koEngineTime": 17.616666666666948,
+      "outroStart": 24.199999999999907,
+      "totalDuration": 30.716666666666203
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "HAMMER is on a 2-fight win streak—so today I threw him against SWORD, who adds +2 damage to every hit, climbing from 3 to 5 to 7 to 9. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 17.999999999999975,
+        "text": "Right off the bell, SWORD lands first blood and starts scaling DMG. HAMMER is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 17.999999999999975,
+        "end": 22.999999999999975,
+        "text": "ONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, SWORD lands a massive combo and shatters HAMMER!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 24.199999999999974,
+        "end": 30.716666666666203,
+        "text": "SWORD climbs to rank #3 on the leaderboard, with 8 fighters still standing—and #4 LASER vs #5 CLONE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

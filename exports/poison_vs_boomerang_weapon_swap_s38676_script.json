@@ -1,0 +1,134 @@
+{
+  "matchId": "poison_vs_boomerang_s38676_weapon_swap",
+  "title": "POISON vs BOOMERANG",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: POISON vs BOOMERANG · Chaos: weapon_swap · Seed 38676\nVideo: 0:33 (33.4s = intro 4.0s + fight 21.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: POISON wins in 20.6s · hits 8–14 · rank #7 → #7 (+26 RP)",
+  "totalDuration": 33.41666666666605,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "POISON is chasing a win streak—so today I threw him against BOOMERANG, who throws looping blades that grow 12% bigger on every catch. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 20.69999999999982,
+      "text": "Right off the bell, POISON lands first blood and starts scaling VENOM. BOOMERANG is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 20.69999999999982,
+      "end": 25.69999999999982,
+      "text": "ONE HP CLUTCH! Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, POISON lands a massive combo and shatters BOOMERANG!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 26.89999999999982,
+      "end": 33.41666666666605,
+      "text": "POISON climbs to rank #7 on the leaderboard, with 3 fighters still standing—and #9 DAGGER vs #10 BOW is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "POISON is chasing a win streak—so today I threw him against BOOMERANG, who throws looping blades that grow 12% bigger on every catch. Choose who wins before the bell!\n\nRight off the bell, POISON lands first blood and starts scaling VENOM. BOOMERANG is bouncing fast off the walls trying to find an angle...\n\nONE HP CLUTCH! Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, POISON lands a massive combo and shatters BOOMERANG!\n\nPOISON climbs to rank #7 on the leaderboard, with 3 fighters still standing—and #9 DAGGER vs #10 BOW is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: POISON vs BOOMERANG · Chaos: weapon_swap · Seed 38676\nVideo: 0:33 (33.4s = intro 4.0s + fight 21.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: POISON wins in 20.6s · hits 8–14 · rank #7 → #7 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"POISON is chasing a win streak—so today I threw him against BOOMERANG, who throws looping blades that grow 12% bigger on every catch. Choose who wins before the bell!\"\n\n[0:04–0:21 | EARLY CLASH]\n\"Right off the bell, POISON lands first blood and starts scaling VENOM. BOOMERANG is bouncing fast off the walls trying to find an angle...\"\n\n[0:21–0:26 | CLIMAX / COMEBACK]\n\"ONE HP CLUTCH! Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, POISON lands a massive combo and shatters BOOMERANG!\"\n\n[0:27–0:33 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"POISON climbs to rank #7 on the leaderboard, with 3 fighters still standing—and #9 DAGGER vs #10 BOW is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "poison_vs_boomerang_s38676_weapon_swap",
+    "fighterA": "poison",
+    "fighterB": "boomerang",
+    "fighterAName": "POISON",
+    "fighterBName": "BOOMERANG",
+    "chaos": "weapon_swap",
+    "seed": 38676,
+    "winnerId": "poison",
+    "loserId": "boomerang",
+    "winnerName": "POISON",
+    "durationEngine": 20.633333333333443,
+    "totalDuration": 33.41666666666605,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": 1,
+    "clutchHp": 7,
+    "hits": [
+      8,
+      14
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      1.30867072853315,
+      0
+    ],
+    "finalHp": [
+      1.30867072853315,
+      0
+    ],
+    "winnerRankBefore": 7,
+    "winnerRankAfter": 7,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 1,
+    "seasonReset": false,
+    "nextMatchup": [
+      "dagger",
+      "bow"
+    ],
+    "remaining": [
+      "dagger",
+      "bow",
+      "magnet"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 4.583333333333322,
+      "crateT": null,
+      "clutchT": 25.149999999999853,
+      "suddenT": null,
+      "koT": 25.69999999999982,
+      "koEngineTime": 20.633333333333443,
+      "outroStart": 26.899999999999753,
+      "totalDuration": 33.41666666666605
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "POISON is chasing a win streak—so today I threw him against BOOMERANG, who throws looping blades that grow 12% bigger on every catch. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 20.69999999999982,
+        "text": "Right off the bell, POISON lands first blood and starts scaling VENOM. BOOMERANG is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 20.69999999999982,
+        "end": 25.69999999999982,
+        "text": "ONE HP CLUTCH! Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, POISON lands a massive combo and shatters BOOMERANG!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 26.89999999999982,
+        "end": 33.41666666666605,
+        "text": "POISON climbs to rank #7 on the leaderboard, with 3 fighters still standing—and #9 DAGGER vs #10 BOW is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

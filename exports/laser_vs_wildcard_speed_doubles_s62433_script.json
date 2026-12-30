@@ -1,0 +1,138 @@
+{
+  "matchId": "laser_vs_wildcard_s62433_speed_doubles",
+  "title": "LASER vs WILDCARD",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs WILDCARD · Chaos: speed_doubles · Seed 62433\nVideo: 0:32 (32.4s = intro 4.0s + fight 20.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: WILDCARD wins in 19.2s · hits 12–10 · rank #12 → #12 (+26 RP)",
+  "totalDuration": 32.44999999999944,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "LASER is on a 1-fight win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 19.73333333333321,
+      "text": "Right off the bell, WILDCARD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 19.73333333333321,
+      "end": 24.73333333333321,
+      "text": "Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, WILDCARD lands a massive combo and shatters LASER!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 25.93333333333321,
+      "end": 32.44999999999944,
+      "text": "WILDCARD climbs to rank #12 on the leaderboard, with 7 fighters still standing—and #5 CLONE vs #6 SHIELD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "LASER is on a 1-fight win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!\n\nRight off the bell, WILDCARD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle...\n\nWait—LASER is down to 1 HP! One more tap and it's over—NO WAY, WILDCARD lands a massive combo and shatters LASER!\n\nWILDCARD climbs to rank #12 on the leaderboard, with 7 fighters still standing—and #5 CLONE vs #6 SHIELD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs WILDCARD · Chaos: speed_doubles · Seed 62433\nVideo: 0:32 (32.4s = intro 4.0s + fight 20.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: WILDCARD wins in 19.2s · hits 12–10 · rank #12 → #12 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"LASER is on a 1-fight win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!\"\n\n[0:04–0:20 | EARLY CLASH]\n\"Right off the bell, WILDCARD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle...\"\n\n[0:20–0:25 | CLIMAX / COMEBACK]\n\"Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, WILDCARD lands a massive combo and shatters LASER!\"\n\n[0:26–0:32 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"WILDCARD climbs to rank #12 on the leaderboard, with 7 fighters still standing—and #5 CLONE vs #6 SHIELD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "laser_vs_wildcard_s62433_speed_doubles",
+    "fighterA": "laser",
+    "fighterB": "wildcard",
+    "fighterAName": "LASER",
+    "fighterBName": "WILDCARD",
+    "chaos": "speed_doubles",
+    "seed": 62433,
+    "winnerId": "wildcard",
+    "loserId": "laser",
+    "winnerName": "WILDCARD",
+    "durationEngine": 19.233333333333523,
+    "totalDuration": 32.44999999999944,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": null,
+    "clutchHp": null,
+    "hits": [
+      12,
+      10
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      0,
+      44.80000000000003
+    ],
+    "finalHp": [
+      0,
+      44.80000000000003
+    ],
+    "winnerRankBefore": 12,
+    "winnerRankAfter": 12,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 1,
+    "seasonReset": false,
+    "nextMatchup": [
+      "clone",
+      "shield"
+    ],
+    "remaining": [
+      "clone",
+      "shield",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 4.633333333333322,
+      "crateT": null,
+      "clutchT": null,
+      "suddenT": null,
+      "koT": 24.73333333333321,
+      "koEngineTime": 19.233333333333523,
+      "outroStart": 25.93333333333314,
+      "totalDuration": 32.44999999999944
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "LASER is on a 1-fight win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 19.73333333333321,
+        "text": "Right off the bell, WILDCARD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 19.73333333333321,
+        "end": 24.73333333333321,
+        "text": "Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, WILDCARD lands a massive combo and shatters LASER!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 25.93333333333321,
+        "end": 32.44999999999944,
+        "text": "WILDCARD climbs to rank #12 on the leaderboard, with 7 fighters still standing—and #5 CLONE vs #6 SHIELD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

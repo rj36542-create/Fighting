@@ -367,13 +367,14 @@ export class HudRenderer {
       ctx.restore();
     }
 
-    // 3. PICK NOW! 3... 2... 1... (2.5s).
-    const pickT = t - 2.5;
+    // 3. PICK NOW! 3... 2... 1... FIGHT! (1.25s → 4.0s, 0.75s beats).
+    const pickT = t - 1.25;
     if (pickT > 0) {
       const pop = springPop(pickT, 0.28);
-      const count = pickT >= 1.0 ? 1 : pickT >= 0.5 ? 2 : 3;
-      const sinceChange = pickT - (count === 3 ? 0 : count === 2 ? 0.5 : 1.0);
-      const bump = 1 + 0.1 * Math.exp(-sinceChange * 9) * (sinceChange > 0.001 ? 1 : 0);
+      const beat = Math.floor(pickT / 0.75); // 0: 3..., 1: 2..., 2: 1..., 3: FIGHT!
+      const numStr = beat <= 0 ? '3...' : beat === 1 ? '2...' : beat === 2 ? '1...' : 'FIGHT!';
+      const sinceChange = pickT - beat * 0.75;
+      const bump = 1 + 0.12 * Math.exp(-sinceChange * 9) * (sinceChange > 0.001 ? 1 : 0);
       ctx.save();
       ctx.globalAlpha = clamp(pickT / 0.08, 0, 1) * (1 - exitE);
       ctx.translate(OUTRO_GEOM.cx, 806 + exitE * 360);
@@ -385,12 +386,15 @@ export class HudRenderer {
       drawTape(ctx, 352, -58, 84, 26, 0.28, PALETTE.gold);
       const size = 60;
       const w1 = measureText(ctx, 'PICK NOW!', { size, role: 'display' });
-      const numStr = `${count}...`;
       const w2 = measureText(ctx, numStr, { size, role: 'display' });
       const gap = 20;
       const startX = -(w1 + gap + w2) / 2;
       drawText(ctx, 'PICK NOW!', startX, 3, { size, role: 'display', fill: '#d6322c', stroke: PALETTE.ink, strokeWidth: 8, shadow: { dx: 0, dy: 4, color: PALETTE.ink }, align: 'left' });
-      drawText(ctx, numStr, startX + w1 + gap, 3, { size: size + 4, role: 'display', fill: PALETTE.ink, strokeWidth: 0, shadow: null, align: 'left' });
+      if (beat >= 3) {
+        drawText(ctx, numStr, startX + w1 + gap, 3, { size, role: 'display', fill: '#d6322c', stroke: PALETTE.ink, strokeWidth: 8, shadow: { dx: 0, dy: 4, color: PALETTE.ink }, align: 'left', maxWidth: 784 - (w1 + gap) - 72, minSize: 40 });
+      } else {
+        drawText(ctx, numStr, startX + w1 + gap, 3, { size: size + 4, role: 'display', fill: PALETTE.ink, strokeWidth: 0, shadow: null, align: 'left' });
+      }
       ctx.restore();
     }
   }
@@ -971,7 +975,7 @@ export class HudRenderer {
         const pop = springPop(popT, 0.22);
         if (pop <= 0.001) continue;
         const cx = startX + i * slotW;
-        const cy = sy + 72;
+        const cy = sy + 72 + Math.sin(t * 3.4 + i * 0.75) * 2.6;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(pop, pop);
@@ -1010,13 +1014,15 @@ export class HudRenderer {
           const rB = ranks.get(dB.id);
           const labelA = `${rA ? `#${rA} ` : ''}${dA.name}`;
           const labelB = `${rB ? `#${rB} ` : ''}${dB.name}`;
-          // Mini pucks + names.
-          drawPuck(ctx, 292, ny + G.nextH / 2, 22, dA.color, dA.accent, { layers: 4, emblem: dA.archetype });
+          // Mini pucks + names (gentle idle bob keeps the strip alive).
+          const bobA = Math.sin(t * 3.1) * 2.4;
+          const bobB = Math.sin(t * 3.1 + Math.PI) * 2.4;
+          drawPuck(ctx, 292, ny + G.nextH / 2 + bobA, 22, dA.color, dA.accent, { layers: 4, emblem: dA.archetype });
           const size = 31;
           drawText(ctx, labelA, 324, ny + 46, { size, role: 'display', fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left', maxWidth: 232, minSize: 20 });
           const vsW = 46;
           drawText(ctx, 'VS', 600, ny + 46, { size: 32, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink } });
-          drawPuck(ctx, 664, ny + G.nextH / 2, 22, dB.color, dB.accent, { layers: 4, emblem: dB.archetype });
+          drawPuck(ctx, 664, ny + G.nextH / 2 + bobB, 22, dB.color, dB.accent, { layers: 4, emblem: dB.archetype });
           drawText(ctx, labelB, 696, ny + 46, { size, role: 'display', fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left', maxWidth: 190, minSize: 20 });
           void vsW;
         }
@@ -1070,28 +1076,33 @@ export class HudRenderer {
       ctx.save();
       roundRectPath(ctx, x, plateY, w, plateH, 18);
       ctx.clip();
-      const shineX = x - 200 + ((t * 260) % (w + 400));
-      const sg = ctx.createLinearGradient(shineX, 0, shineX + 160, 0);
+      const shineX = x - 260 + ((t * 300) % (w + 520));
+      const sg = ctx.createLinearGradient(shineX, 0, shineX + 240, 0);
       sg.addColorStop(0, 'rgba(255, 207, 63, 0)');
-      sg.addColorStop(0.5, 'rgba(255, 207, 63, 0.14)');
+      sg.addColorStop(0.5, 'rgba(255, 207, 63, 0.26)');
       sg.addColorStop(1, 'rgba(255, 207, 63, 0)');
       ctx.fillStyle = sg;
       ctx.fillRect(x, plateY, w, plateH);
       ctx.restore();
     }
 
-    // Rank badge.
+    // Rank badge (the winner's badge keeps a gentle heartbeat).
     const rankX = x + 42;
     const rankColors: Record<number, string> = { 1: '#ffcf3f', 2: '#cfd8e3', 3: '#e09a5a' };
     const rb = rankColors[row.rank] ?? '#2c3852';
+    const rankPulse = isWinner && !compact ? 1 + 0.08 * Math.sin(t * 6.3) : 1;
+    ctx.save();
+    ctx.translate(rankX, cy);
+    ctx.scale(rankPulse, rankPulse);
     ctx.beginPath();
-    ctx.arc(rankX, cy, 29, 0, Math.PI * 2);
+    ctx.arc(0, 0, 29, 0, Math.PI * 2);
     ctx.fillStyle = rb;
     ctx.fill();
     ctx.lineWidth = 4;
     ctx.strokeStyle = PALETTE.ink;
     ctx.stroke();
-    drawText(ctx, String(row.rank), rankX, cy + 2, { size: 34, role: 'display', fill: row.rank <= 3 ? PALETTE.ink : PALETTE.paper, strokeWidth: 0, shadow: null });
+    drawText(ctx, String(row.rank), 0, 2, { size: 34, role: 'display', fill: row.rank <= 3 ? PALETTE.ink : PALETTE.paper, strokeWidth: 0, shadow: null });
+    ctx.restore();
 
     // Mini 2.5D puck.
     const def = getFighter(row.id);
@@ -1153,16 +1164,18 @@ export class HudRenderer {
       const pop = Math.max(0.001, springPop(local, 0.24));
       ctx.save();
       ctx.translate(x + w - 96, plateY);
-      ctx.scale(pop, pop);
+      const beat = 1 + 0.045 * Math.sin(local * 6.8);
+      ctx.scale(pop * beat, pop * beat);
       ctx.rotate(-0.03);
       drawCard(ctx, -86, -19, 172, 38, 19, { fill: '#4ade80', stroke: PALETTE.ink, strokeWidth: 4, shadowColor: '#04060c', shadowY: 4 });
       drawText(ctx, '+RANK UP', 0, 1, { size: 24, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
       ctx.restore();
     } else if (isWinner && !o.summary.rankUp && delta > 0 && t >= 1.62 && !compact) {
       const pop = Math.max(0.001, springPop(t - 1.62, 0.24));
+      const beat = 1 + 0.045 * Math.sin((t - 1.62) * 6.8);
       ctx.save();
       ctx.translate(x + w - 110, plateY);
-      ctx.scale(pop, pop);
+      ctx.scale(pop * beat, pop * beat);
       drawCard(ctx, -92, -19, 184, 38, 19, { fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 4, shadowColor: '#04060c', shadowY: 4 });
       drawText(ctx, `+${delta} RATING`, 0, 1, { size: 22, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
       ctx.restore();

@@ -1,0 +1,137 @@
+{
+  "matchId": "wildcard_vs_shield_s70352_shrinking_lava",
+  "title": "WILDCARD vs SHIELD",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: WILDCARD vs SHIELD · Chaos: shrinking_lava · Seed 70352\nVideo: 0:29 (29.0s = intro 4.0s + fight 17.3s + KO slow-mo 1.2s + outro 6.5s)\nResult: SHIELD wins in 16.2s · hits 8–12 · rank #6 → #6 (+26 RP)",
+  "totalDuration": 29.04999999999963,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "WILDCARD is on a 1-fight win streak—so today I threw him against SHIELD, who parries melee, reflects projectiles, heals 4 HP and shocks the attacker. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 16.333333333333403,
+      "text": "Right off the bell, SHIELD lands first blood and starts scaling HEAL. WILDCARD is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 16.333333333333403,
+      "end": 21.333333333333403,
+      "text": "ONE HP CLUTCH! Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, SHIELD lands a massive combo and shatters WILDCARD!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 22.533333333333402,
+      "end": 29.04999999999963,
+      "text": "SHIELD climbs to rank #6 on the leaderboard, with 6 fighters still standing—and #5 CLONE vs #7 POISON is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "WILDCARD is on a 1-fight win streak—so today I threw him against SHIELD, who parries melee, reflects projectiles, heals 4 HP and shocks the attacker. Choose who wins before the bell!\n\nRight off the bell, SHIELD lands first blood and starts scaling HEAL. WILDCARD is bouncing fast off the walls trying to find an angle...\n\nONE HP CLUTCH! Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, SHIELD lands a massive combo and shatters WILDCARD!\n\nSHIELD climbs to rank #6 on the leaderboard, with 6 fighters still standing—and #5 CLONE vs #7 POISON is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: WILDCARD vs SHIELD · Chaos: shrinking_lava · Seed 70352\nVideo: 0:29 (29.0s = intro 4.0s + fight 17.3s + KO slow-mo 1.2s + outro 6.5s)\nResult: SHIELD wins in 16.2s · hits 8–12 · rank #6 → #6 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"WILDCARD is on a 1-fight win streak—so today I threw him against SHIELD, who parries melee, reflects projectiles, heals 4 HP and shocks the attacker. Choose who wins before the bell!\"\n\n[0:04–0:16 | EARLY CLASH]\n\"Right off the bell, SHIELD lands first blood and starts scaling HEAL. WILDCARD is bouncing fast off the walls trying to find an angle...\"\n\n[0:16–0:21 | CLIMAX / COMEBACK]\n\"ONE HP CLUTCH! Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, SHIELD lands a massive combo and shatters WILDCARD!\"\n\n[0:23–0:29 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"SHIELD climbs to rank #6 on the leaderboard, with 6 fighters still standing—and #5 CLONE vs #7 POISON is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "wildcard_vs_shield_s70352_shrinking_lava",
+    "fighterA": "wildcard",
+    "fighterB": "shield",
+    "fighterAName": "WILDCARD",
+    "fighterBName": "SHIELD",
+    "chaos": "shrinking_lava",
+    "seed": 70352,
+    "winnerId": "shield",
+    "loserId": "wildcard",
+    "winnerName": "SHIELD",
+    "durationEngine": 16.16666666666703,
+    "totalDuration": 29.04999999999963,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": 0,
+    "clutchHp": 8,
+    "hits": [
+      8,
+      12
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 12,
+    "lowestHp": [
+      0,
+      53.70666666666673
+    ],
+    "finalHp": [
+      0,
+      57.70666666666673
+    ],
+    "winnerRankBefore": 6,
+    "winnerRankAfter": 6,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 2,
+    "seasonReset": false,
+    "nextMatchup": [
+      "clone",
+      "poison"
+    ],
+    "remaining": [
+      "clone",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 5.783333333333318,
+      "crateT": null,
+      "clutchT": 20.41666666666679,
+      "suddenT": null,
+      "koT": 21.333333333333403,
+      "koEngineTime": 16.16666666666703,
+      "outroStart": 22.533333333333335,
+      "totalDuration": 29.04999999999963
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "WILDCARD is on a 1-fight win streak—so today I threw him against SHIELD, who parries melee, reflects projectiles, heals 4 HP and shocks the attacker. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 16.333333333333403,
+        "text": "Right off the bell, SHIELD lands first blood and starts scaling HEAL. WILDCARD is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 16.333333333333403,
+        "end": 21.333333333333403,
+        "text": "ONE HP CLUTCH! Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, SHIELD lands a massive combo and shatters WILDCARD!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 22.533333333333402,
+        "end": 29.04999999999963,
+        "text": "SHIELD climbs to rank #6 on the leaderboard, with 6 fighters still standing—and #5 CLONE vs #7 POISON is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "matchId": "clone_vs_poison_s78271_boss_vs_minis",
+  "title": "CLONE vs POISON",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: CLONE vs POISON · Chaos: boss_vs_minis · Seed 78271\nVideo: 0:27 (27.4s = intro 4.0s + fight 15.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: CLONE wins in 11.1s · hits 42–39 · rank #5 → #4 (RANK UP)",
+  "totalDuration": 27.399999999999725,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "CLONE is chasing a win streak—so today I threw him against POISON, who stacks venom that ticks 1 HP per second per stack. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 14.683333333333497,
+      "text": "Right off the bell, POISON lands first blood and starts scaling VENOM. CLONE is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 14.683333333333497,
+      "end": 19.683333333333497,
+      "text": "Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters POISON!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 20.883333333333496,
+      "end": 27.399999999999725,
+      "text": "CLONE climbs to rank #4 on the leaderboard, with 4 fighters still standing—and #8 BOOMERANG vs #9 DAGGER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "CLONE is chasing a win streak—so today I threw him against POISON, who stacks venom that ticks 1 HP per second per stack. Choose who wins before the bell!\n\nRight off the bell, POISON lands first blood and starts scaling VENOM. CLONE is bouncing fast off the walls trying to find an angle...\n\nWait—POISON is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters POISON!\n\nCLONE climbs to rank #4 on the leaderboard, with 4 fighters still standing—and #8 BOOMERANG vs #9 DAGGER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: CLONE vs POISON · Chaos: boss_vs_minis · Seed 78271\nVideo: 0:27 (27.4s = intro 4.0s + fight 15.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: CLONE wins in 11.1s · hits 42–39 · rank #5 → #4 (RANK UP)\n\n[0:00–0:04 | INTRO HOOK]\n\"CLONE is chasing a win streak—so today I threw him against POISON, who stacks venom that ticks 1 HP per second per stack. Choose who wins before the bell!\"\n\n[0:04–0:15 | EARLY CLASH]\n\"Right off the bell, POISON lands first blood and starts scaling VENOM. CLONE is bouncing fast off the walls trying to find an angle...\"\n\n[0:15–0:20 | CLIMAX / COMEBACK]\n\"Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters POISON!\"\n\n[0:21–0:27 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"CLONE climbs to rank #4 on the leaderboard, with 4 fighters still standing—and #8 BOOMERANG vs #9 DAGGER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "clone_vs_poison_s78271_boss_vs_minis",
+    "fighterA": "clone",
+    "fighterB": "poison",
+    "fighterAName": "CLONE",
+    "fighterBName": "POISON",
+    "chaos": "boss_vs_minis",
+    "seed": 78271,
+    "winnerId": "clone",
+    "loserId": "poison",
+    "winnerName": "CLONE",
+    "durationEngine": 11.116666666666799,
+    "totalDuration": 27.399999999999725,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": null,
+    "clutchHp": null,
+    "hits": [
+      42,
+      39
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      304.1666666666712,
+      0
+    ],
+    "finalHp": [
+      304.1666666666712,
+      0
+    ],
+    "winnerRankBefore": 5,
+    "winnerRankAfter": 4,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": true,
+    "streakAfter": 1,
+    "seasonReset": false,
+    "nextMatchup": [
+      "boomerang",
+      "dagger"
+    ],
+    "remaining": [
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 4.233333333333324,
+      "crateT": null,
+      "clutchT": null,
+      "suddenT": null,
+      "koT": 19.683333333333497,
+      "koEngineTime": 11.116666666666799,
+      "outroStart": 20.88333333333343,
+      "totalDuration": 27.399999999999725
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "CLONE is chasing a win streak—so today I threw him against POISON, who stacks venom that ticks 1 HP per second per stack. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 14.683333333333497,
+        "text": "Right off the bell, POISON lands first blood and starts scaling VENOM. CLONE is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 14.683333333333497,
+        "end": 19.683333333333497,
+        "text": "Wait—POISON is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters POISON!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 20.883333333333496,
+        "end": 27.399999999999725,
+        "text": "CLONE climbs to rank #4 on the leaderboard, with 4 fighters still standing—and #8 BOOMERANG vs #9 DAGGER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

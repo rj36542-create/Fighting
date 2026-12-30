@@ -1,0 +1,141 @@
+{
+  "matchId": "hammer_vs_vampire_s7000",
+  "title": "HAMMER vs VAMPIRE",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: HAMMER vs VAMPIRE · Chaos: standard · Seed 7000\nVideo: 0:39 (39.5s = intro 4.0s + fight 27.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: VAMPIRE wins in 26.0s · hits 15–14 · rank #2 → #1 (RANK UP)",
+  "totalDuration": 39.483333333332375,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "HAMMER is on a 2-fight win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 26.766666666666143,
+      "text": "Right off the bell, VAMPIRE lands first blood and starts scaling HEAL. HAMMER is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 26.766666666666143,
+      "end": 31.766666666666143,
+      "text": "ONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters HAMMER!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 32.96666666666614,
+      "end": 39.483333333332375,
+      "text": "VAMPIRE climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #3 SWORD vs #4 LASER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "HAMMER is on a 2-fight win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!\n\nRight off the bell, VAMPIRE lands first blood and starts scaling HEAL. HAMMER is bouncing fast off the walls trying to find an angle...\n\nONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters HAMMER!\n\nVAMPIRE climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #3 SWORD vs #4 LASER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: HAMMER vs VAMPIRE · Chaos: standard · Seed 7000\nVideo: 0:39 (39.5s = intro 4.0s + fight 27.7s + KO slow-mo 1.2s + outro 6.5s)\nResult: VAMPIRE wins in 26.0s · hits 15–14 · rank #2 → #1 (RANK UP)\n\n[0:00–0:04 | INTRO HOOK]\n\"HAMMER is on a 2-fight win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!\"\n\n[0:04–0:27 | EARLY CLASH]\n\"Right off the bell, VAMPIRE lands first blood and starts scaling HEAL. HAMMER is bouncing fast off the walls trying to find an angle...\"\n\n[0:27–0:32 | CLIMAX / COMEBACK]\n\"ONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters HAMMER!\"\n\n[0:33–0:39 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"VAMPIRE climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #3 SWORD vs #4 LASER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "hammer_vs_vampire_s7000",
+    "fighterA": "hammer",
+    "fighterB": "vampire",
+    "fighterAName": "HAMMER",
+    "fighterBName": "VAMPIRE",
+    "chaos": "standard",
+    "seed": 7000,
+    "winnerId": "vampire",
+    "loserId": "hammer",
+    "winnerName": "VAMPIRE",
+    "durationEngine": 25.966666666666473,
+    "totalDuration": 39.483333333332375,
+    "overtimeTriggered": false,
+    "crateBuff": null,
+    "crateWinnerSide": null,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": 0,
+    "clutchHp": 6,
+    "hits": [
+      15,
+      14
+    ],
+    "wallSlams": [
+      5,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      0,
+      28.71999999999997
+    ],
+    "finalHp": [
+      0,
+      30.95999999999996
+    ],
+    "winnerRankBefore": 2,
+    "winnerRankAfter": 1,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": true,
+    "streakAfter": 2,
+    "seasonReset": false,
+    "nextMatchup": [
+      "sword",
+      "laser"
+    ],
+    "remaining": [
+      "sword",
+      "laser",
+      "clone",
+      "shield",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet",
+      "wildcard"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 5.583333333333319,
+      "crateT": null,
+      "clutchT": 29.416666666666277,
+      "suddenT": null,
+      "koT": 31.766666666666143,
+      "koEngineTime": 25.966666666666473,
+      "outroStart": 32.96666666666608,
+      "totalDuration": 39.483333333332375
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "HAMMER is on a 2-fight win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 26.766666666666143,
+        "text": "Right off the bell, VAMPIRE lands first blood and starts scaling HEAL. HAMMER is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 26.766666666666143,
+        "end": 31.766666666666143,
+        "text": "ONE HP CLUTCH! Wait—HAMMER is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters HAMMER!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 32.96666666666614,
+        "end": 39.483333333332375,
+        "text": "VAMPIRE climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #3 SWORD vs #4 LASER is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

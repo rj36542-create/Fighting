@@ -10,6 +10,8 @@ import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './
 export interface CameraFocus {
   /** Tight 1.45x intro push onto the two fighters. */
   intro?: boolean;
+  /** Seconds into the intro; drives the slow push-in from 1.45x to 1.54x. */
+  introT?: number;
   /** Extra zoom from clutch / power-drop micro zooms (up to +0.12). */
   zoomBias?: number;
   focusX?: number;
@@ -51,7 +53,9 @@ export class WorldRenderer {
         fx = pair.reduce((s, p) => s + p.x, 0) / pair.length;
         fy = pair.reduce((s, p) => s + p.y, 0) / pair.length;
       }
-      zoom = 1.45;
+      // Slow continuous push-in keeps the 4s intro alive while cards read.
+      zoom = 1.45 + 0.09 * clamp((focus.introT ?? 0) / 4, 0, 1);
+      fy += 14 * clamp((focus.introT ?? 0) / 4, 0, 1);
     } else if (focus.focusX !== undefined && focus.focusY !== undefined) {
       fx = focus.focusX;
       fy = focus.focusY;

@@ -1,0 +1,16 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: CLONE vs WILDCARD · Chaos: boss_vs_minis · Seed 30757
+Video: 0:26 (26.2s = intro 4.0s + fight 14.5s + KO slow-mo 1.2s + outro 6.5s)
+Result: CLONE wins in 9.9s · hits 46–34 · rank #5 → #5 (+26 RP)
+
+[0:00–0:04 | INTRO HOOK]
+"CLONE is chasing a win streak—so today I threw him against WILDCARD, who gains +2 damage on every single hit. Choose who wins before the bell!"
+
+[0:04–0:14 | EARLY CLASH]
+"Right off the bell, CLONE lands first blood and starts scaling CLONES. WILDCARD is bouncing fast off the walls trying to find an angle..."
+
+[0:14–0:19 | CLIMAX / COMEBACK]
+"Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, CLONE lands a massive combo and shatters WILDCARD!"
+
+[0:20–0:26 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"CLONE climbs to rank #5 on the leaderboard, with 5 fighters still standing—and #7 POISON vs #8 BOOMERANG is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"

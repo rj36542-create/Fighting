@@ -1,0 +1,16 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: WILDCARD vs VAMPIRE · Chaos: ricochet_madness · Seed 46595
+Video: 0:26 (26.1s = intro 4.0s + fight 14.4s + KO slow-mo 1.2s + outro 6.5s)
+Result: VAMPIRE wins in 13.1s · hits 6–14 · rank #2 → #2 (+26 RP)
+
+[0:00–0:04 | INTRO HOOK]
+"WILDCARD is chasing a win streak—so today I threw him against VAMPIRE, who heals 35% of all damage it deals with its sweeping scythe. Choose who wins before the bell!"
+
+[0:04–0:13 | EARLY CLASH]
+"Right off the bell, WILDCARD lands first blood and starts scaling DMG. VAMPIRE is bouncing fast off the walls trying to find an angle..."
+
+[0:13–0:18 | CLIMAX / COMEBACK]
+"Wait—WILDCARD is down to 1 HP! One more tap and it's over—NO WAY, VAMPIRE lands a massive combo and shatters WILDCARD!"
+
+[0:20–0:26 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"VAMPIRE climbs to rank #2 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #3 SWORD is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
