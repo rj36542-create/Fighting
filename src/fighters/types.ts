@@ -27,7 +27,8 @@ export type BehaviorKind =
   | 'boomerang'
   | 'laser'
   | 'magnet'
-  | 'poison';
+  | 'poison'
+  | 'wildcard';
 
 export type ChaosRuleId =
   | 'standard'
@@ -112,6 +113,18 @@ export interface FighterTuning {
   poisonDps?: number;
   poisonCap?: number;
   lifesteal?: number;
+  /** Extra multiplier applied to blade length per hit (sword 0.08, dagger 0.05). */
+  bladeGrow?: number;
+  /** Step added to the hammer slam multiplier every 4 hits (1.8 -> 2.4 -> 3.2). */
+  slamStep?: number;
+  /** Stored parry charge needed before Shield releases a counter shockwave. */
+  parryChargeMax?: number;
+  /** Damage multiplier for the Shield counter shockwave. */
+  counterMult?: number;
+  /** Wildcard: seconds between random weapon forms. */
+  wildEvery?: number;
+  /** Wildcard: permanent damage bonus per swap. */
+  wildBonus?: number;
 }
 
 export interface FighterDef {
@@ -129,6 +142,10 @@ export interface FighterDef {
   hook: string;
   /** One-line power explanation used by the voiceover script. */
   powerLine: string;
+  /** V2: one-line escalation rule shown in the Sandbox preview card. */
+  escalationLine?: string;
+  /** V2: one-line low-HP Overdrive explanation shown in the Sandbox preview card. */
+  overdriveLine?: string;
   /** Comment-bait text used by falling comment cards. */
   fanComment: string;
   hp: number;
@@ -152,6 +169,8 @@ export interface CustomFighterJson {
   accent?: string;
   hook?: string;
   powerLine?: string;
+  escalationLine?: string;
+  overdriveLine?: string;
   fanComment?: string;
 }
 

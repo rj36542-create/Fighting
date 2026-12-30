@@ -1,0 +1,155 @@
+{
+  "matchId": "laser_vs_sword_s22",
+  "title": "LASER vs SWORD",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs SWORD · Chaos: standard · Seed 22\nVideo: 0:49 (48.8s = intro 4.0s + fight 37.8s + KO slow-mo 1.2s + outro 6.5s)\nResult: LASER wins in 34.2s · hits 47–25 · rank #4 → #3 (RANK UP)",
+  "totalDuration": 48.84999999999851,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "LASER is on a 1-fight win streak—so today I threw him against SWORD, who Gains +2 damage and +8% blade length on every hit, growing into a giant greatsword. Choose who wins before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CLASH",
+      "start": 4.016666666666658,
+      "end": 36.99999999999918,
+      "text": "Right off the bell, SWORD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle..."
+    },
+    {
+      "key": "overtime",
+      "tag": "OVERTIME POWER DROP",
+      "start": 36.99999999999918,
+      "end": 39.99999999999918,
+      "text": "Thirty seconds in and nobody's dropping—so the arena just dropped a Mystery Power Crate! SWORD grabs Triple Threat and the damage goes insane!"
+    },
+    {
+      "key": "climax",
+      "tag": "CLIMAX / COMEBACK",
+      "start": 39.99999999999918,
+      "end": 41.816666666665576,
+      "text": "ONE HP CLUTCH! Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, LASER lands a massive combo and shatters SWORD!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 43.01666666666558,
+      "end": 48.84999999999851,
+      "text": "LASER climbs to rank #3 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "LASER is on a 1-fight win streak—so today I threw him against SWORD, who Gains +2 damage and +8% blade length on every hit, growing into a giant greatsword. Choose who wins before the bell!\n\nRight off the bell, SWORD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle...\n\nThirty seconds in and nobody's dropping—so the arena just dropped a Mystery Power Crate! SWORD grabs Triple Threat and the damage goes insane!\n\nONE HP CLUTCH! Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, LASER lands a massive combo and shatters SWORD!\n\nLASER climbs to rank #3 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs SWORD · Chaos: standard · Seed 22\nVideo: 0:49 (48.8s = intro 4.0s + fight 37.8s + KO slow-mo 1.2s + outro 6.5s)\nResult: LASER wins in 34.2s · hits 47–25 · rank #4 → #3 (RANK UP)\n\n[0:00–0:04 | INTRO HOOK]\n\"LASER is on a 1-fight win streak—so today I threw him against SWORD, who Gains +2 damage and +8% blade length on every hit, growing into a giant greatsword. Choose who wins before the bell!\"\n\n[0:04–0:37 | EARLY CLASH]\n\"Right off the bell, SWORD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle...\"\n\n[0:37–0:40 | OVERTIME POWER DROP]\n\"Thirty seconds in and nobody's dropping—so the arena just dropped a Mystery Power Crate! SWORD grabs Triple Threat and the damage goes insane!\"\n\n[0:40–0:42 | CLIMAX / COMEBACK]\n\"ONE HP CLUTCH! Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, LASER lands a massive combo and shatters SWORD!\"\n\n[0:43–0:49 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"LASER climbs to rank #3 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "laser_vs_sword_s22",
+    "fighterA": "laser",
+    "fighterB": "sword",
+    "fighterAName": "LASER",
+    "fighterBName": "SWORD",
+    "chaos": "standard",
+    "seed": 22,
+    "winnerId": "laser",
+    "loserId": "sword",
+    "winnerName": "LASER",
+    "durationEngine": 34.24999999999934,
+    "totalDuration": 48.84999999999851,
+    "overtimeTriggered": true,
+    "crateBuff": "triple",
+    "crateWinnerSide": 1,
+    "crateWinAuto": false,
+    "crateWinBoth": false,
+    "suddenDeath": false,
+    "clutchSide": 1,
+    "clutchHp": 2,
+    "hits": [
+      47,
+      25
+    ],
+    "wallSlams": [
+      0,
+      0
+    ],
+    "parries": 0,
+    "lowestHp": [
+      1,
+      0
+    ],
+    "finalHp": [
+      104.64788536052856,
+      0
+    ],
+    "winnerRankBefore": 4,
+    "winnerRankAfter": 3,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": true,
+    "streakAfter": 2,
+    "seasonReset": false,
+    "nextMatchup": [
+      "hammer",
+      "vampire"
+    ],
+    "remaining": [
+      "hammer",
+      "vampire",
+      "clone",
+      "shield",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet",
+      "wildcard"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 4.466666666666656,
+      "crateT": 36.99999999999918,
+      "clutchT": 41.14999999999895,
+      "suddenT": null,
+      "koT": 41.816666666665576,
+      "koEngineTime": 34.24999999999934,
+      "outroStart": 42.33333333333221,
+      "totalDuration": 48.84999999999851
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "LASER is on a 1-fight win streak—so today I threw him against SWORD, who Gains +2 damage and +8% blade length on every hit, growing into a giant greatsword. Choose who wins before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CLASH",
+        "start": 4.016666666666658,
+        "end": 36.99999999999918,
+        "text": "Right off the bell, SWORD lands first blood and starts scaling DMG. LASER is bouncing fast off the walls trying to find an angle..."
+      },
+      {
+        "key": "overtime",
+        "tag": "OVERTIME POWER DROP",
+        "start": 36.99999999999918,
+        "end": 39.99999999999918,
+        "text": "Thirty seconds in and nobody's dropping—so the arena just dropped a Mystery Power Crate! SWORD grabs Triple Threat and the damage goes insane!"
+      },
+      {
+        "key": "climax",
+        "tag": "CLIMAX / COMEBACK",
+        "start": 39.99999999999918,
+        "end": 41.816666666665576,
+        "text": "ONE HP CLUTCH! Wait—LASER is down to 1 HP! One more tap and it's over—NO WAY, LASER lands a massive combo and shatters SWORD!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 43.01666666666558,
+        "end": 48.84999999999851,
+        "text": "LASER climbs to rank #3 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Want YOUR fighter in the arena? Drop a name and one power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

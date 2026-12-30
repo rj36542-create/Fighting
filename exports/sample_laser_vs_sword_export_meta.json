@@ -1,0 +1,24 @@
+{
+  "generatedAt": "2026-12-30T17:16:58.200Z",
+  "results": [
+    {
+      "label": "sample_laser_vs_sword",
+      "video": "exports/sample_laser_vs_sword.mp4",
+      "script": "exports/sample_laser_vs_sword_script.txt",
+      "scriptJson": "exports/sample_laser_vs_sword_script.json",
+      "frames": 2931,
+      "duration": 48.84999999999851,
+      "fightDuration": 34.24999999999934,
+      "winner": "laser",
+      "loser": "sword",
+      "chaos": "standard",
+      "seed": 22,
+      "keyframes": [
+        "intro",
+        "drop",
+        "outro"
+      ],
+      "scriptHeader": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT | Match: LASER vs SWORD · Chaos: standard · Seed 22 | Video: 0:49 (48.8s = intro 4.0s + fight 37.8s + KO slow-mo 1.2s + outro 6.5s) | Result: LASER wins in 34.2s · hits 47–25 · rank #4 → #3 (RANK UP)"
+    }
+  ]
+}

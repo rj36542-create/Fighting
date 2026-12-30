@@ -12,7 +12,27 @@
 ![30s Mystery Power Drop](exports/keyframes/fight_30s_drop.png)
 ![Outro leaderboard](exports/keyframes/outro_leaderboard.png)
 
-Sample match: [`exports/sample_sword_vs_clone.mp4`](exports/sample_sword_vs_clone.mp4) · script: [`exports/sample_sword_vs_clone_script.txt`](exports/sample_sword_vs_clone_script.txt)
+Sample match: [`exports/sample_laser_vs_sword.mp4`](exports/sample_laser_vs_sword.mp4) · script: [`exports/sample_laser_vs_sword_script.txt`](exports/sample_laser_vs_sword_script.txt) (1080×1920 @ 60 fps, audio normalised to ≈ −16 LUFS)
+
+---
+
+## V2 Overhaul (2.5D look, 260–300 HP escalation, 1-HP Last Stand, comeback balance)
+
+![V2 asset sheet](exports/asset_sheet_preview.png)
+
+| Sandbox (412×915) | 1-HP Last Stand (1080×1920) | Champion banner (1080×1920) |
+|---|---|---|
+| ![Sandbox](exports/v2_screens/sandbox_412.png) | ![Last Stand](exports/v2_screens/laststand1hp_1080.png) | ![Champion](exports/v2_screens/champion_1080.png) |
+
+- **Reference research + sourced assets** — the visual study of the reference clip is in [`docs/VISUAL_RESEARCH.md`](docs/VISUAL_RESEARCH.md); every third-party asset (game-icons.net weapon/emblem SVGs CC BY 3.0, Kenney Impact Sound WAVs CC0) is listed in [`CREDITS.md`](CREDITS.md).
+- **Layered 2.5D renderer** — stacked-layer fighter pucks with contact shadows, new per-weapon depth-pass renderers (`src/render25d/weaponArt.ts`): broadsword/rune blade, twin neon daggers, war hammer with gold striking caps, recurve bow + broadhead arrow, mitosis orbs, crescent glaive, prism laser emitter, horseshoe magnet, venom kris, blood scythe, arcane shield; bubbling magma hazard field (`drawMagmaField`) with basalt crust plates, swelling bubbles and embers.
+- **Escalation for all 12 weapons** — Laser charge 1.4 → 1.1 → 0.8 → 0.45 s with double/triple beams; Sword +2 dmg/+8% blade per hit; Dagger speed blender; Hammer wall slams 1.8× → 2.4× → 3.2× with shockwaves; Vampire lifesteal 25% → 45% → 65%; Clone faster low-HP splits; Shield stored charge → counter shockwave → reflected projectiles; Poison faster stacks/spread; Boomerang +1 glaive every 4 hits; Bow 1 → 2 → 3 → 5 arrow volleys; Magnet faster pulses + velocity-stealing lightning; Wildcard random weapon every 5 s with a permanent swap bonus.
+- **Overdrive + 1-HP Last Stand** — below 50% → 25% → 10% HP every fighter gains up to +75% attack speed / +60% damage and crit hit-heal (+4 → +10 HP, 2.4 s lock). The first lethal-looking hit per match can trigger **LAST STAND**: HP is set to 1, a 0.35 s slow-mo flash + knockback shockwave fires, and 4 s of peak Overdrive runs with crit hit-heal on every clean hit. The HUD shows gold `LAST STAND` and red `OVERDRIVE` chips under the HP bars.
+- **Balance** — `npm run balance` (6600 matches) gates: every fighter 35–65%, average fight 35–60 s, 0 stalemates, determinism, and reports the unrigged 1-HP clutch/comeback win rate (target 10–25%). Latest report: [`exports/balance_report.md`](exports/balance_report.md).
+- **UI** — Live Matchup Preview Card at the top of Sandbox (animated 2.5D portraits, Name/Title/Rank, Base Power, Escalation, Low-HP Overdrive, HP/Speed/Scaling badges), A/B slot tabs, a 2-column Fighter Card Grid with full (never truncated) names, real weapon SVG emblems on Home, Sandbox, Leaderboard, Builder and the intro/outro cards, Roster strip on Home, champion banner + confetti in the KO slow-mo, and a single-row `QUIT / PAUSE / DROP CRATE / SOUND` control bar that fits down to 360 px.
+- **Audio** — upgraded WebAudio synth recipes + real Kenney Impact layers for metallic clashes/parries, hammer bass, laser zap, vampire drain chime, ascending combo pitch, Last Stand heartbeat/bass-drop, accelerating Overtime tension pulse; offline soundtrack RMS-normalised and muxed with `loudnorm=I=-16`.
+- **QA routes** — `?mode=assetsheet` renders the 1920×1080 asset quality-gate sheet (`exports/asset_sheet_preview.png`); director mode accepts `&ff=<seconds>&pause=1[&qa=1]` to jump to a deterministic timeline frame for screenshots.
+- **Screenshots** — `exports/v2_screens/` at 412×915 and 1080×1920: home, sandbox (preview card, grid, bottom), intro, mid-fight, 1-HP Last Stand, Overdrive comeback, champion KO and leaderboard outro, plus 360×800 checks.
 
 ---
 
@@ -43,9 +63,9 @@ npm run export:batch -- --count=10         # ranked queue batch → exports/<a>_
 | `--batch --count=N` | Ranked-queue batch; chaos rotates through all 6 rules, every 3rd/4th slot prefers a Fan Fighter from `data/custom_fighters.json` (else `wildcard`) |
 | `--start-index=K` `--start-seed=S` `--save-leaderboard` `--summary=<file>` | Batch rotation offset, seed base (default 7000), persist evolved ladder back to `data/leaderboard.json`, custom summary filename |
 | `--crf=<n> --preset=<p>` | libx264 settings (default `18`, `veryfast`) |
-| `--frames=png\|jpeg` | Frame transport. Single runs default to lossless PNG; batch defaults to JPEG q=0.95 (≈2× faster capture, visually transparent after H.264). Keyframe runs always use PNG |
+| `--frames=png\|jpeg` | Frame transport. Single runs default to lossless PNG; batch defaults to JPEG q=0.95 (≈2× faster capture, visually transparent after H.264). Pass `--frames=jpeg` explicitly for fast single exports (keyframes are then written as `.jpg`) |
 
-Each export writes the MP4 (H.264 yuv420p 60 fps + AAC 192 kbps 48 kHz stereo, `+faststart`), `<name>_script.txt` (Chatterbox-TTS-ready voiceover script synced to actual match timestamps), `<name>_script.json`, and an export meta JSON. Batch runs write `exports/batch_summary.json`.
+Each export writes the MP4 (H.264 yuv420p 60 fps + AAC 192 kbps 48 kHz stereo with `loudnorm=I=-16:TP=-1.5:LRA=11`, `+faststart`), `<name>_script.txt` (Chatterbox-TTS-ready voiceover script synced to actual match timestamps), `<name>_script.json`, and an export meta JSON. Batch runs write `exports/batch_summary.json`.
 
 > **Bare Linux containers:** Chromium needs system libs (`libglib-2.0`, `libnss3`, …) and a fontconfig file. If `/etc/fonts/fonts.conf` is missing, point `FONTCONFIG_FILE` at a `fonts.conf` that includes `fonts-dejavu-core`, otherwise Canvas glyph fallback aborts Chromium with `SkFontMgr_FontConfigInterface ... Not implemented`. The exporter prints a hint when it detects this.
 
@@ -133,10 +153,11 @@ Safe zones respected: right 14% and bottom 22% stay free of critical text and nu
 `npm run balance` → full report in [`exports/balance_report.md`](exports/balance_report.md) / `.json`.
 
 - Round robin: 12 × 11 × 100 = **6,600 standard matches** at seed 12345.
-- Win rates all inside 35–65%: POISON 64.7 · WILDCARD 64.5 · SWORD 61.6 · VAMPIRE 56.4 · HAMMER 54.9 · DAGGER 45.2 · MAGNET 44.5 · BOW 42.7 · BOOMERANG 42.5 · CLONE 42.1 · SHIELD 41.2 · LASER 39.7.
-- Avg duration 21.5 s (min 7.9, max 82.6); 30 s drop rate 7.6%; sudden death 0.5%; **0 stalemates / timeouts**.
+- Win rates all inside 35–65%: SHIELD 59.1 · WILDCARD 57.9 · LASER 57.3 · BOW 52.8 · BOOMERANG 51.9 · MAGNET 50.7 · CLONE 48.5 · DAGGER 47.7 · HAMMER 45.3 · POISON 45.1 · VAMPIRE 45.1 · SWORD 38.5.
+- Avg duration **39.7 s** (min 15.2 s, max 86.7 s, target 35–60 s); overtime (30 s drop) 88.7%; sudden death 8.9%; **0 stalemates / timeouts**.
+- **V2 comeback metrics (unrigged):** 1-HP LAST STAND triggered in 57.2% of matches; **1-HP clutch/comeback wins 13.5%** (target 10–25%, 23.6% of Last Stands convert); winner dipped ≤15% HP at some point in 60.4% of matches; sub-15% → ≥40% HP recovery 3.3%.
 - Chaos audit: 96 matches × each of the 6 chaos rules, 0 stalemates.
-- Anti-catch law audit (36 matches, 51,369 frames): speed always inside 260–980 px/s, max overlap after pushApart 0.00 px, max wall-breach 0.00 px, 0 violations.
+- Anti-catch law audit (36 matches, 91,352 frames): speed always inside 260–980 px/s, max overlap after pushApart 0.00 px, max wall-breach 0.00 px, 0 violations.
 - Determinism: 6 seeds across all chaos rules re-run identically (PASS).
 
 ---
@@ -158,8 +179,8 @@ The web layer calls `@capacitor/status-bar` and `@capacitor/app` (hardware back 
 
 ## Design notes & limitations
 
-- **Reference video:** the Drive folder `Shorts/Refrence` (`1Enpp8mEaASRGCcY6AuX_lHfnvhZV-SX4`) is empty. The only similarly named file in Drive (`REFRENCE VIDEO`, `1jrk3rnzffQgjAw32wtsh0eyMKum8NosT`) is a "make a cartoon with Claude" tutorial, not the top-down toy-road auto-battler described in the spec. The visual style therefore follows the written spec (cream paper cut-outs, chunky ink outlines, Lilita One display type, tape, spring pop-ins, hard offset shadows) plus the tactile cut-out animation principles seen in that tutorial. If the intended reference is shared, palette/pose/layout details can be tuned to it.
+- **Reference video:** the real reference clip (`1g0oWJHtUTURg8e3mWmfhGllvUs3z4saD`, 1080×1920 @ 60 fps, 23.4 s) was downloaded and frame-sampled. Findings (stacked-slice 2.5D depth, tabletop palette, pop-in overshoot, camera zoom reveals, physics UI cards) are documented in [`docs/VISUAL_RESEARCH.md`](docs/VISUAL_RESEARCH.md); the V2 renderer, UI and asset sheet follow them.
 - **Custom Fighter Builder** maps custom powers onto the six tuned power families (melee / shooter / area / swarm / support / chaos) so custom fighters inherit balanced engine behaviour without new physics code.
 - **Batch runs** evolve the ladder in memory across the batch (each video's leaderboard reflects all earlier matches in that run). `--save-leaderboard` is opt-in so the committed seed ladder stays canonical.
-- **Audio** is fully synthesized SFX (no music track, no voiceover generated); scripts are written for Chatterbox TTS but TTS itself is not called.
+- **Audio** is WebAudio-synthesized SFX layered with 12 real Kenney Impact Sound samples (CC0, inlined into `src/audio/sampleBank.ts`); there is no music track and no generated voiceover — scripts are written for Chatterbox TTS but TTS itself is not called.
 - **Ads** are a functional stub only (see `adService.ts`); no ad SDK or ads.txt is bundled.

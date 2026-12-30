@@ -23,7 +23,14 @@ import {
   saveLeaderboardToStorage,
   type LeaderboardData,
 } from '../state/leaderboard';
+import { drawPuck } from '../render25d/spriteStack';
 import { clear, h, ICONS, svgIcon } from '../ui/dom';
+
+/** V2: real game-icons.net (CC BY 3.0) weapon SVGs used on cards, previews and the roster. */
+const ICON_SLUGS = new Set(['sword', 'dagger', 'hammer', 'bow', 'clone', 'shield', 'boomerang', 'laser', 'magnet', 'poison', 'vampire', 'wildcard']);
+function weaponIconUrl(archetype: string): string {
+  return `assets/icons/${ICON_SLUGS.has(archetype) ? archetype : 'wildcard'}.svg`;
+}
 
 const SAVED_CUSTOM_KEY = 'arena_chaos_custom_fighters_v1';
 const CUSTOM_ARCHETYPES: Array<{ value: string; label: string }> = [
@@ -88,7 +95,11 @@ export class App {
   private resultTimer: number | null = null;
 
   private sandbox: SandboxState = { a: 'sword', b: 'hammer', chaos: 'standard', seed: '' };
+  private pickSlot: 'a' | 'b' = 'a';
   private safeGuides = false;
+  private qaFastForward = 0;
+  private qaPause = false;
+  private portraitCache = new Map<string, string>();
 
   constructor(root: HTMLElement) {
     this.canvas = h('canvas', { id: 'stage', width: 1080, height: 1920, 'aria-label': 'Arena Chaos battle stage' });
@@ -152,6 +163,10 @@ export class App {
     this.leaderboard = normalizeLeaderboard(this.leaderboard);
 
     if (isDirector) {
+      // QA / screenshot hook: fast-forward the deterministic timeline and optionally pause on that frame.
+      const ff = Number.parseFloat(params.get('ff') ?? '0');
+      this.qaFastForward = Number.isFinite(ff) && ff > 0 ? ff : 0;
+      this.qaPause = params.get('pause') === '1';
       const a = params.get('a') ?? 'sword';
       const b = params.get('b') ?? 'hammer';
       const chaosRaw = params.get('chaos') ?? 'standard';
@@ -340,9 +355,39 @@ export class App {
         this.menuTile('CUSTOM FIGHTER', 'Build a fan fighter from a comment', svgIcon(ICONS.plus), () => this.showBuilder()),
       );
 
+      // V2 roster strip: all 12 fighters with real 2.5D portraits + weapon emblems.
+      const roster = h('div', { class: 'roster-strip' });
+      roster.append(h('div', { class: 'section-label' }, 'THE ROSTER · TAP TO INSPECT IN SANDBOX'));
+      const rosterRow = h('div', { class: 'roster-row' });
+      for (const def of listAllFighters()) {
+        if (def.kind === 'custom') continue;
+        const r = ranks.get(def.id);
+        rosterRow.append(
+          h(
+            'button',
+            {
+              class: 'roster-chip',
+              type: 'button',
+              style: { borderColor: def.color },
+              onClick: () => {
+                this.unlockAudio();
+                this.sandbox.b = def.id;
+                this.pickSlot = 'a';
+                this.showSandbox(true);
+              },
+            },
+            this.portraitEl(def, 62),
+            h('span', { class: 'roster-name' }, def.name),
+            h('span', { class: 'roster-rank' }, r ? `#${r}` : '—'),
+          ),
+        );
+      }
+      roster.append(rosterRow);
+
       screen.append(
         nextCard,
         menuGrid,
+        roster,
         h(
           'div',
           { class: 'home-foot' },
@@ -353,14 +398,64 @@ export class App {
     });
   }
 
+  /** Render a crisp 2.5D fighter portrait (layered puck + weapon emblem) to a cached data URL. */
+  private portraitDataUrl(def: Pick<FighterDef, 'id' | 'color' | 'accent' | 'archetype'>, size = 96): string {
+    const key = `${def.id}:${size}`;
+    const hit = this.portraitCache.get(key);
+    if (hit) return hit;
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = size;
+      cv.height = size;
+      const ctx = cv.getContext('2d');
+      if (!ctx) return '';
+      drawPuck(ctx, size / 2, size / 2 + size * 0.05, size * 0.34, def.color, def.accent, {
+        layers: 6,
+        emblem: def.archetype,
+        glow: def.color,
+      });
+      const url = cv.toDataURL('image/png');
+      this.portraitCache.set(key, url);
+      return url;
+    } catch {
+      return '';
+    }
+  }
+
+  private portraitEl(def: Pick<FighterDef, 'id' | 'color' | 'accent' | 'archetype'>, size = 96): HTMLElement {
+    const url = this.portraitDataUrl(def, size);
+    return h(
+      'span',
+      { class: 'portrait-wrap', style: { width: `${size}px`, height: `${size}px` } },
+      url
+        ? h('img', { class: 'portrait-img', src: url, alt: `${def.id} portrait`, draggable: 'false' })
+        : h('img', { class: 'portrait-icon', src: weaponIconUrl(def.archetype), alt: def.id, draggable: 'false' }),
+    );
+  }
+
+  /** Real weapon emblem sprite (game-icons.net SVG) inside a colored arcade ring. */
+  private emblemEl(def: Pick<FighterDef, 'color' | 'accent' | 'archetype'> | undefined, size = 28, fallbackArchetype = 'wildcard'): HTMLElement {
+    const arch = def?.archetype ?? fallbackArchetype;
+    const color = def?.color ?? '#facc15';
+    return h(
+      'span',
+      {
+        class: 'emblem',
+        style: { width: `${size}px`, height: `${size}px`, borderColor: color, boxShadow: `0 0 ${Math.round(size * 0.35)}px ${color}55` },
+      },
+      h('img', { src: weaponIconUrl(arch), alt: `${arch} emblem`, width: Math.round(size * 0.62), height: Math.round(size * 0.62), draggable: 'false' }),
+    );
+  }
+
   private fighterBadge(def: FighterDef, rank: number | undefined): HTMLElement {
     return h(
       'div',
       { class: 'fighter-badge' },
-      h('span', { class: 'puck-dot', style: { background: def.color, borderColor: def.accent } }),
+      h('div', { class: 'fb-portrait' }, this.portraitEl(def, 86), this.emblemEl(def, 28)),
       h('span', { class: 'fb-rank' }, rank ? `#${rank}` : 'NEW'),
       h('span', { class: 'fb-name' }, def.name),
-      h('span', { class: 'fb-hook' }, def.hook),
+      h('span', { class: 'fb-title' }, def.title.toUpperCase()),
+      h('span', { class: 'fb-hook' }, h('span', null, `${def.weapon.damage} DMG`), ' · ', def.hook),
     );
   }
 
@@ -388,40 +483,131 @@ export class App {
     if (!getFighter(this.sandbox.b)) this.sandbox.b = 'hammer';
     if (!adService.isChaosUnlocked(this.sandbox.chaos)) this.sandbox.chaos = 'standard';
     const ranks = this.rankMap();
+    const defA = getFighter(this.sandbox.a) ?? getStarterFallback();
+    const defB = getFighter(this.sandbox.b) ?? getStarterFallback();
+    const OVERDRIVE_FALLBACK = 'Below 50% HP: +20% → +75% attack speed, +15% → +60% damage, crit hit-heal +4 → +10 HP';
 
     this.renderScreen((screen) => {
       screen.append(this.header('SANDBOX', () => this.showHome()));
 
-      const picker = (label: string, key: 'a' | 'b', side: 'red' | 'cyan'): HTMLElement => {
-        const grid = h('div', { class: 'pick-grid' });
-        for (const def of all) {
-          const selected = this.sandbox[key] === def.id;
-          const rank = ranks.get(def.id);
-          grid.append(
+      // ---- V2 LIVE MATCHUP PREVIEW CARD (top of Sandbox) ----
+      const sideCol = (def: FighterDef, slot: 'a' | 'b'): HTMLElement => {
+        const rank = ranks.get(def.id);
+        const active = this.pickSlot === slot;
+        const scaleLabel = def.scaling.type === 'none' ? def.scaling.label : `${def.scaling.label} +${def.scaling.perHit}`;
+        const badge = (k: string, v: string, cls: string): HTMLElement =>
+          h('span', { class: `mu-badge ${cls}` }, h('b', null, k), h('span', null, v));
+        return h(
+          'div',
+          { class: `mu-side ${slot} ${slot === 'a' ? 'red' : 'cyan'} ${active ? 'active-slot' : ''}` },
+          h(
+            'div',
+            { class: 'mu-hero' },
+            h('div', { class: 'mu-portrait-wrap' }, this.portraitEl(def, 98)),
             h(
-              'button',
-              {
-                class: `pick-chip ${selected ? `selected ${side}` : ''}`,
-                type: 'button',
-                onClick: () => {
-                  this.unlockAudio();
-                  this.sandbox[key] = def.id;
-                  this.showSandbox(false);
-                },
-              },
-              h('span', { class: 'puck-dot sm', style: { background: def.color, borderColor: def.accent } }),
-              h('span', { class: 'pick-name' }, def.name),
-              h('span', { class: 'pick-rank' }, def.kind === 'custom' && !this.leaderboard.records[def.id]?.wins && !this.leaderboard.records[def.id]?.losses ? 'NEW' : rank ? `#${rank}` : '—'),
+              'div',
+              { class: 'mu-id' },
+              h('span', { class: 'mu-rank' }, rank ? `#${rank}` : 'UNRANKED'),
+              h('span', { class: 'mu-name' }, def.name),
+              h('span', { class: 'mu-title' }, def.title),
             ),
-          );
-        }
-        return h('section', { class: 'pick-block' }, h('div', { class: 'section-label' }, label), grid);
+          ),
+          h(
+            'div',
+            { class: 'mu-badges' },
+            badge('HP', `${def.hp}`, 'hp'),
+            badge('SPEED', `${def.baseSpeed}`, 'spd'),
+            badge('SCALING', scaleLabel, 'scl'),
+          ),
+          h(
+            'div',
+            { class: 'mu-power' },
+            h('span', { class: 'mu-power-k' }, 'BASE POWER'),
+            h('span', { class: 'mu-power-v' }, `${def.weapon.damage} DMG`),
+            h('span', { class: 'mu-hook' }, def.hook),
+          ),
+          h('p', { class: 'mu-line' }, h('b', null, 'ESCALATION · '), def.escalationLine ?? def.powerLine),
+          h('p', { class: 'mu-line od' }, h('b', null, 'LOW-HP OVERDRIVE · '), def.overdriveLine ?? OVERDRIVE_FALLBACK),
+        );
       };
-
-      screen.append(
-        picker('FIGHTER A · LEFT CORNER', 'a', 'red'),
-        picker('FIGHTER B · RIGHT CORNER', 'b', 'cyan'),
+      const preview = h(
+        'section',
+        { class: 'matchup-card' },
+        h(
+          'div',
+          { class: 'mu-head' },
+          h('span', { class: 'eyebrow' }, 'LIVE MATCHUP PREVIEW'),
+          h('span', { class: 'mu-vs' }, this.emblemEl(defA, 26), h('b', null, 'VS'), this.emblemEl(defB, 26)),
+        ),
+        h('div', { class: 'mu-grid' }, sideCol(defA, 'a'), sideCol(defB, 'b')),
       );
+      screen.append(preview);
+
+      // ---- Slot tabs: choose which corner the 2-column grid edits ----
+      const tab = (slot: 'a' | 'b', label: string): HTMLElement => {
+        const def = slot === 'a' ? defA : defB;
+        return h(
+          'button',
+          {
+            class: `slot-tab ${slot} ${this.pickSlot === slot ? 'on' : ''}`,
+            type: 'button',
+            onClick: () => {
+              this.unlockAudio();
+              this.pickSlot = slot;
+              this.showSandbox(false);
+            },
+          },
+          this.portraitEl(def, 46),
+          h('span', { class: 'slot-tab-text' }, h('b', null, label), h('span', null, def.name)),
+        );
+      };
+      screen.append(h('div', { class: 'slot-tabs' }, tab('a', 'CORNER A · RED'), tab('b', 'CORNER B · CYAN')));
+
+      // ---- V2 2-column scrollable Fighter Card Grid (zero truncated names) ----
+      const grid = h('div', { class: 'pick-grid v2' });
+      for (const def of all) {
+        const key = this.pickSlot;
+        const selected = this.sandbox[key] === def.id;
+        const otherSelected = this.sandbox[key === 'a' ? 'b' : 'a'] === def.id;
+        const rank = ranks.get(def.id);
+        const side = key === 'a' ? 'red' : 'cyan';
+        grid.append(
+          h(
+            'button',
+            {
+              class: `pick-card ${selected ? `selected ${side}` : ''} ${otherSelected ? 'other-slot' : ''}`,
+              type: 'button',
+              style: { borderColor: selected ? def.color : undefined },
+              onClick: () => {
+                this.unlockAudio();
+                this.sandbox[key] = def.id;
+                this.showSandbox(false);
+              },
+            },
+            h(
+              'div',
+              { class: 'pc-top' },
+              this.portraitEl(def, 56),
+              h(
+                'div',
+                { class: 'pc-id' },
+                h('span', { class: 'pc-name' }, def.name),
+                h('span', { class: 'pc-title' }, def.title),
+                h('span', { class: 'pc-rank' }, def.kind === 'custom' && !this.leaderboard.records[def.id]?.wins && !this.leaderboard.records[def.id]?.losses ? 'NEW' : rank ? `#${rank}` : 'UNRANKED'),
+              ),
+            ),
+            h(
+              'div',
+              { class: 'pc-stats' },
+              h('span', { class: 'pc-stat hp' }, `HP ${def.hp}`),
+              h('span', { class: 'pc-stat spd' }, `SPD ${def.baseSpeed}`),
+              h('span', { class: 'pc-stat dmg' }, `${def.weapon.damage} DMG`),
+            ),
+            h('div', { class: 'pc-hook' }, this.emblemEl(def, 24), h('span', null, def.hook)),
+          ),
+        );
+      }
+      screen.append(h('section', { class: 'pick-block' }, h('div', { class: 'section-label' }, `FIGHTER CARD GRID · EDITING CORNER ${this.pickSlot.toUpperCase()}`), grid));
 
       // Chaos chips.
       const chaosGrid = h('div', { class: 'chaos-grid' });
@@ -553,7 +739,7 @@ export class App {
             'div',
             { class: `lb-row ${e.rank <= 3 ? `top top-${e.rank}` : ''}` },
             h('span', { class: 'lb-rank' }, String(e.rank)),
-            h('span', { class: 'puck-dot', style: { background: e.color, borderColor: e.accent } }),
+            this.emblemEl(getFighter(e.id) ?? { color: e.color ?? '#facc15', accent: e.accent ?? '#fff4b8', archetype: 'wildcard' } as FighterDef, 34),
             h(
               'span',
               { class: 'lb-main' },
@@ -631,7 +817,7 @@ export class App {
             h(
               'div',
               { class: 'saved-row' },
-              h('span', { class: 'puck-dot sm', style: { background: entry.color ?? '#facc15', borderColor: entry.accent ?? '#fff4b8' } }),
+              this.emblemEl({ color: entry.color ?? '#facc15', accent: entry.accent ?? '#fff4b8', archetype: 'wildcard' } as FighterDef, 26, entry.archetype ?? 'wildcard'),
               h('span', { class: 'saved-main' }, h('span', { class: 'saved-name' }, entry.name ?? 'FAN FIGHTER'), h('span', { class: 'tiny muted' }, `${entry.archetype ?? 'melee'} · ${entry.hook ?? ''}`)),
               h('button', { class: 'icon-btn danger', type: 'button', 'aria-label': `Delete ${entry.name}`, onClick: () => this.deleteCustom(i) }, svgIcon(ICONS.trash, '0 0 24 24', 20)),
             ),
@@ -806,6 +992,39 @@ export class App {
     });
     this.safeGuides = !!cfg.showSafe;
     this.director.debugShowSafe = this.safeGuides;
+    if (this.qaFastForward > 0) {
+      const qaOn = new URLSearchParams(window.location.search).get('qa') === '1';
+      const frames = Math.floor(this.qaFastForward / DT);
+      const prevLs = new Map<number, number>();
+      const lastStands: Array<{ t: number; defId: string; side: number }> = [];
+      let koAt: number | null = null;
+      for (let i = 0; i < frames && this.director.phase !== 'finished'; i++) {
+        this.director.stepFrame(DT);
+        if (qaOn) {
+          for (const b of this.director.engine.bodies) {
+            const prev = prevLs.get(b.uid) ?? 0;
+            if (b.lastStandTimer > prev && b.lastStandTimer > 2) lastStands.push({ t: this.director.timelineT, defId: b.defId, side: b.side });
+            prevLs.set(b.uid, b.lastStandTimer);
+          }
+          if (this.director.phase === 'outro' && koAt == null) koAt = this.director.timelineT;
+        }
+      }
+      if (qaOn) {
+        (window as unknown as { __QA__?: unknown }).__QA__ = {
+          timelineT: this.director.timelineT,
+          phase: this.director.phase,
+          lastStands,
+          koAt,
+          winnerSide: this.director.engine.winnerSide,
+          bodies: this.director.engine.bodies.map((b) => ({ defId: b.defId, side: b.side, hp: Math.round(b.hp), maxHp: b.maxHp, lastStandTimer: Number(b.lastStandTimer.toFixed(2)) })),
+        };
+      }
+      this.qaFastForward = 0;
+    }
+    if (this.qaPause) {
+      this.qaPause = false;
+      this.paused = true;
+    }
     if (!this.directorMode) this.showControls();
     else this.controls.classList.add('hidden');
     // First frame immediately so the stage never flashes blank.
@@ -857,9 +1076,8 @@ export class App {
     if (this.btnCrate) {
       const spawned = d.engine.crateSpawnedAt !== null;
       const canDrop = d.phase === 'fight' && !d.engine.crate && !spawned;
-      const label = d.engine.crate?.active ? 'CRATE ACTIVE' : spawned ? 'CRATE USED' : d.phase === 'fight' ? 'DROP CRATE' : d.phase === 'intro' ? 'INTRO…' : 'DROP CRATE';
-      const span = this.btnCrate.querySelector('span');
-      if (span && span.textContent !== label) span.textContent = label;
+      // V2: the label always stays DROP CRATE so the bottom row reads QUIT / PAUSE / DROP CRATE / SOUND.
+      this.btnCrate.title = d.engine.crate?.active ? 'Crate active' : spawned ? 'Crate already used' : d.phase === 'intro' ? 'Crate unlocks at the bell' : 'Drop a Mystery Power Crate';
       if (this.btnCrate.disabled === canDrop) this.btnCrate.disabled = !canDrop;
     }
     if (this.btnPause) {

@@ -10,12 +10,12 @@ import {
 } from './types';
 
 const NO_WEAPON: WeaponSpec = {
-  orbit: 34,
-  reach: 28,
+  orbit: 40,
+  reach: 32,
   hitRadius: 16,
   spin: 4,
-  damage: 4,
-  hitInterval: 0.32,
+  damage: 7,
+  hitInterval: 0.34,
   knockback: 200,
   fireInterval: 0,
   projectileSpeed: 0,
@@ -29,6 +29,8 @@ function makeDef(def: Omit<FighterDef, 'weapon' | 'tuning'> & { weapon: Partial<
   };
 }
 
+const OVERDRIVE_LINE = 'Below 50% HP: +20% → +75% attack speed, +15% → +60% damage, hit-heal +4 → +10 HP';
+
 /** The 11 hard-coded starters. Slot 12 is the data-driven WILDCARD fan slot. */
 const BASE_STARTERS: FighterDef[] = [
   makeDef({
@@ -40,15 +42,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#ef4444',
     accent: '#ffc4bd',
-    hook: '+2 DMG PER HIT',
-    powerLine: 'adds +2 damage to every hit, climbing from 3 to 5 to 7 to 9',
+    hook: '+2 DMG +8% BLADE / HIT',
+    powerLine: 'Gains +2 damage and +8% blade length on every hit, growing into a giant greatsword',
+    escalationLine: 'Every hit: +2 DMG and +8% blade length (grows into a greatsword)',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'SWORD +2 DMG',
-    hp: 100,
-    radius: 30,
+    hp: 285,
+    radius: 36,
     baseSpeed: 420,
-    weapon: { orbit: 40, reach: 50, hitRadius: 18, spin: 4.7, damage: 3, hitInterval: 0.36, knockback: 240 },
+    weapon: { orbit: 44, reach: 56, hitRadius: 20, spin: 3.6, damage: 8.5, hitInterval: 0.62, knockback: 230 },
     scaling: { type: 'damage', perHit: 2, label: 'DMG' },
-    tuning: { swordAdd: 2 },
+    tuning: { swordAdd: 2, bladeGrow: 0.08 },
   }),
   makeDef({
     id: 'dagger',
@@ -59,15 +63,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#a3e635',
     accent: '#f0ffc2',
-    hook: '+15% SPEED PER HIT',
-    powerLine: 'gets 15% faster movement and spin on every hit until it becomes a blur',
+    hook: 'HYPER-SPEED BLENDER',
+    powerLine: 'Gets faster movement, spin and strike speed on every hit until it becomes a blender',
+    escalationLine: 'Every hit: +10% speed, faster spins and strikes, longer blades and dash bursts',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'DAGGER SPEED MAIN',
-    hp: 100,
-    radius: 27,
-    baseSpeed: 495,
-    weapon: { orbit: 34, reach: 27, hitRadius: 16, spin: 8.0, damage: 6.2, hitInterval: 0.2, knockback: 200 },
-    scaling: { type: 'speed', perHit: 0.15, label: 'SPD' },
-    tuning: { speedGrow: 0.15 },
+    hp: 265,
+    radius: 34,
+    baseSpeed: 490,
+    weapon: { orbit: 36, reach: 28, hitRadius: 17, spin: 8.0, damage: 7.0, hitInterval: 0.2, knockback: 170 },
+    scaling: { type: 'speed', perHit: 0.11, label: 'SPD' },
+    tuning: { speedGrow: 0.11, bladeGrow: 0.05 },
   }),
   makeDef({
     id: 'hammer',
@@ -78,15 +84,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#f59e0b',
     accent: '#ffe3ad',
-    hook: '2.5x WALL SLAM',
-    powerLine: 'deals 2.5x bonus damage when it slams an enemy into a wall',
+    hook: 'WALL SLAM 1.8x → 3.2x',
+    powerLine: 'Builds charge on every bounce; wall slams explode in a shockwave and grow from 1.8x to 3.2x',
+    escalationLine: 'Every bounce charges the core; every 4 hits grows knockback and slam (1.8x → 2.4x → 3.2x)',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'HAMMER BONK',
-    hp: 100,
-    radius: 33,
-    baseSpeed: 385,
-    weapon: { orbit: 44, reach: 52, hitRadius: 29, spin: 2.6, damage: 4.4, hitInterval: 0.6, knockback: 720 },
+    hp: 300,
+    radius: 38,
+    baseSpeed: 380,
+    weapon: { orbit: 48, reach: 56, hitRadius: 31, spin: 2.0, damage: 9.5, hitInterval: 0.88, knockback: 680 },
     scaling: { type: 'none', perHit: 0, label: 'SLAM' },
-    tuning: { slamMult: 2.5, slamWindow: 1.0 },
+    tuning: { slamMult: 1.8, slamStep: 0.7, slamWindow: 1.2 },
   }),
   makeDef({
     id: 'bow',
@@ -97,15 +105,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#22c55e',
     accent: '#c3f9d6',
-    hook: '+1 ARROW / 3 HITS',
-    powerLine: 'adds one extra arrow to every volley for every three hits',
+    hook: 'VOLLEY 1 → 2 → 3 → 5',
+    powerLine: 'Draws faster and grows its volley from 1 arrow to 2, 3 and 5 fan arrows',
+    escalationLine: 'Hits upgrade the volley: 1 → 2 (3 hits) → 3 (7 hits) → 5 arrows (12 hits), faster draw',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'BOW ARROW SPAM',
-    hp: 100,
-    radius: 28,
-    baseSpeed: 430,
-    weapon: { orbit: 34, reach: 26, hitRadius: 14, spin: 3.2, damage: 4, hitInterval: 0.3, knockback: 150, fireInterval: 1.5, projectileSpeed: 780 },
+    hp: 265,
+    radius: 34,
+    baseSpeed: 350,
+    weapon: { orbit: 34, reach: 26, hitRadius: 14, spin: 2.6, damage: 6.5, hitInterval: 0.5, knockback: 150, fireInterval: 1.45, projectileSpeed: 780 },
     scaling: { type: 'none', perHit: 0, label: 'ARROWS' },
-    tuning: { arrowDamage: 3.0, arrowsEvery: 3, arrowCap: 4, arrowBounces: 1 },
+    tuning: { arrowDamage: 6.6, arrowsEvery: 3, arrowCap: 5, arrowBounces: 1 },
   }),
   makeDef({
     id: 'clone',
@@ -116,15 +126,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#38bdf8',
     accent: '#c8ecff',
-    hook: 'CLONE EVERY 4 HITS',
-    powerLine: 'spawns a 25 HP mini-clone every four hits, up to six at once',
+    hook: 'SPLITS FASTER AT LOW HP',
+    powerLine: 'Spawns mini-clones every few hits and splits twice as fast as its HP drops',
+    escalationLine: 'Every 4 hits spawns a mini-clone; below 50% HP every 3 hits; below 25% HP two clones every 2 hits',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'CLONE ARMY',
-    hp: 100,
-    radius: 30,
-    baseSpeed: 405,
-    weapon: { orbit: 38, reach: 34, hitRadius: 17, spin: 6.2, damage: 6.4, hitInterval: 0.24, knockback: 200 },
+    hp: 275,
+    radius: 35,
+    baseSpeed: 420,
+    weapon: { orbit: 40, reach: 36, hitRadius: 18, spin: 7.2, damage: 10.0, hitInterval: 0.27, knockback: 180 },
     scaling: { type: 'none', perHit: 0, label: 'CLONES' },
-    tuning: { cloneEvery: 4, cloneCap: 6, cloneHp: 25, cloneDamage: 6.0, cloneInterval: 0.4 },
+    tuning: { cloneEvery: 3, cloneCap: 8, cloneHp: 96, cloneDamage: 12.0, cloneInterval: 0.22 },
   }),
   makeDef({
     id: 'shield',
@@ -135,15 +147,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#818cf8',
     accent: '#e0e5ff',
-    hook: 'PARRY HEALS +4',
-    powerLine: 'parries melee, reflects projectiles, heals 4 HP and shocks the attacker',
+    hook: 'PARRY STORES A COUNTER',
+    powerLine: 'Parries melee, stores blocked damage into a rune charge and fires a huge counter shockwave; reflects shots at 2x speed',
+    escalationLine: 'Every parry charges the runes; full charge releases a counter shockwave, shots reflect at 2x speed',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'SHIELD PARRY',
-    hp: 100,
-    radius: 31,
+    hp: 295,
+    radius: 37,
     baseSpeed: 410,
-    weapon: { orbit: 46, reach: 34, hitRadius: 20, spin: 3.4, damage: 8.2, hitInterval: 0.35, knockback: 360 },
-    scaling: { type: 'none', perHit: 0, label: 'HEAL' },
-    tuning: { parryHeal: 4, parryShock: 8.2, parryCooldown: 0.35, shieldArc: 1.1 },
+    weapon: { orbit: 46, reach: 36, hitRadius: 21, spin: 2.8, damage: 8.0, hitInterval: 0.62, knockback: 320 },
+    scaling: { type: 'none', perHit: 0, label: 'CHARGE' },
+    tuning: { parryHeal: 3, parryShock: 6.0, parryCooldown: 1.0, shieldArc: 1.1, parryChargeMax: 26, counterMult: 0.75 },
   }),
   makeDef({
     id: 'boomerang',
@@ -154,15 +168,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#fb923c',
     accent: '#ffe3c7',
-    hook: '+12% SIZE PER CATCH',
-    powerLine: 'throws looping blades that grow 12% bigger on every catch',
+    hook: '+1 GLAIVE EVERY 4 HITS',
+    powerLine: 'Throws looping glaives: every 4 hits adds another spinning blade, up to 3 at once',
+    escalationLine: 'Every 4 hits adds +1 thrown and orbiting glaive (1 → 2 → 3) and every catch grows the blade',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'BOOMERANG',
-    hp: 100,
-    radius: 29,
-    baseSpeed: 430,
-    weapon: { orbit: 36, reach: 28, hitRadius: 17, spin: 4.0, damage: 5.2, hitInterval: 0.35, knockback: 220, fireInterval: 1.3, projectileSpeed: 660 },
-    scaling: { type: 'size', perHit: 0.12, label: 'SIZE' },
-    tuning: { boomGrow: 0.12, boomCap: 2.6, boomActiveCap: 2, boomHomingDelay: 0.42, boomReturnSpeed: 820 },
+    hp: 275,
+    radius: 35,
+    baseSpeed: 435,
+    weapon: { orbit: 38, reach: 30, hitRadius: 18, spin: 3.6, damage: 7.0, hitInterval: 0.55, knockback: 200, fireInterval: 1.5, projectileSpeed: 680 },
+    scaling: { type: 'size', perHit: 0.08, label: 'SIZE' },
+    tuning: { boomGrow: 0.07, boomCap: 1.8, boomActiveCap: 3, boomHomingDelay: 0.42, boomReturnSpeed: 850 },
   }),
   makeDef({
     id: 'laser',
@@ -173,15 +189,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#e879f9',
     accent: '#fbe0ff',
-    hook: 'CHARGE CUTS PER HIT',
-    powerLine: 'charges a piercing beam and cuts 0.15 seconds off the charge after every hit',
+    hook: '1.4s → 0.45s RAPID BEAMS',
+    powerLine: 'Starts with a 1.4s charge beam; every shot cuts the charge (down to 0.45s) and splits into double and triple beams',
+    escalationLine: 'Every shot: charge 1.4s → 1.1s → 0.8s → 0.45s, wider beam, then double and triple spread beams',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'LASER BEAM',
-    hp: 100,
-    radius: 30,
-    baseSpeed: 405,
-    weapon: { orbit: 34, reach: 26, hitRadius: 14, spin: 1.8, damage: 4.6, hitInterval: 0.3, knockback: 140 },
+    hp: 265,
+    radius: 34,
+    baseSpeed: 300,
+    weapon: { orbit: 34, reach: 26, hitRadius: 14, spin: 1.6, damage: 6.0, hitInterval: 0.6, knockback: 140 },
     scaling: { type: 'none', perHit: 0, label: 'CHARGE' },
-    tuning: { laserDamage: 4.6, chargeBase: 2.2, chargeDrop: 0.15, chargeMin: 1.15, beamLife: 0.3, beamWidth: 26, beamRange: 1400 },
+    tuning: { laserDamage: 12, chargeBase: 1.4, chargeDrop: 0.3, chargeMin: 0.45, beamLife: 0.26, beamWidth: 26, beamRange: 1400 },
   }),
   makeDef({
     id: 'magnet',
@@ -192,15 +210,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#2dd4bf',
     accent: '#c4fff5',
-    hook: 'PULL, REPEL, BURN',
-    powerLine: 'drags the enemy in, then blasts them away while the aura burns',
+    hook: 'PULL, STEAL SPEED, REPEL',
+    powerLine: 'Pulls enemies in, steals their speed into lightning, then blasts them away; pulses keep getting faster',
+    escalationLine: 'Pulses speed up every hit; repel steals enemy speed and turns it into lightning damage',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'MAGNET PULL',
-    hp: 100,
-    radius: 32,
-    baseSpeed: 420,
-    weapon: { orbit: 40, reach: 30, hitRadius: 22, spin: 2.2, damage: 3.4, hitInterval: 0.3, knockback: 200 },
+    hp: 285,
+    radius: 37,
+    baseSpeed: 415,
+    weapon: { orbit: 42, reach: 32, hitRadius: 23, spin: 2.0, damage: 6.0, hitInterval: 0.65, knockback: 220 },
     scaling: { type: 'none', perHit: 0, label: 'AURA' },
-    tuning: { magnetPull: 760, magnetRepel: 540, pullSeconds: 2.1, repelSeconds: 0.9, auraRadius: 195, auraDps: 8.0 },
+    tuning: { magnetPull: 600, magnetRepel: 440, pullSeconds: 1.6, repelSeconds: 0.5, auraRadius: 170, auraDps: 2.6 },
   }),
   makeDef({
     id: 'poison',
@@ -211,15 +231,17 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#84cc16',
     accent: '#e8ffbe',
-    hook: 'STACKING VENOM 1 HP/s',
-    powerLine: 'stacks venom that ticks 1 HP per second per stack',
+    hook: 'FASTER STACKS + SPREAD',
+    powerLine: 'Stacks venom that ticks faster over time; every third hit bursts poison onto nearby enemies',
+    escalationLine: 'Every hit adds venom stacks; ticks speed up as stacks grow and venom spreads on contact',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'POISON STACKS',
-    hp: 100,
-    radius: 29,
-    baseSpeed: 440,
-    weapon: { orbit: 35, reach: 34, hitRadius: 16, spin: 6.2, damage: 2.0, hitInterval: 0.31, knockback: 170 },
+    hp: 270,
+    radius: 35,
+    baseSpeed: 435,
+    weapon: { orbit: 36, reach: 34, hitRadius: 17, spin: 4.4, damage: 6.4, hitInterval: 0.5, knockback: 170 },
     scaling: { type: 'none', perHit: 0, label: 'VENOM' },
-    tuning: { poisonDps: 1.0, poisonCap: 8 },
+    tuning: { poisonDps: 0.74, poisonCap: 10 },
   }),
   makeDef({
     id: 'vampire',
@@ -230,31 +252,37 @@ const BASE_STARTERS: FighterDef[] = [
     kind: 'starter',
     color: '#b91c1c',
     accent: '#ffc9c9',
-    hook: 'HEALS 35% OF DAMAGE',
-    powerLine: 'heals 35% of all damage it deals with its sweeping scythe',
+    hook: 'LIFESTEAL 25% → 65%',
+    powerLine: 'Heals from every scythe hit; lifesteal climbs from 25% to 45% to 65% as hits land',
+    escalationLine: 'Lifesteal grows with hits: 25% → 45% (4 hits) → 65% (8 hits), draining HP orbs on every strike',
+    overdriveLine: OVERDRIVE_LINE,
     fanComment: 'VAMPIRE HEAL',
-    hp: 100,
-    radius: 31,
-    baseSpeed: 410,
-    weapon: { orbit: 46, reach: 56, hitRadius: 24, spin: 4.6, damage: 7.2, hitInterval: 0.34, knockback: 260 },
+    hp: 280,
+    radius: 36,
+    baseSpeed: 420,
+    weapon: { orbit: 46, reach: 58, hitRadius: 25, spin: 6.2, damage: 10.0, hitInterval: 0.26, knockback: 250 },
     scaling: { type: 'none', perHit: 0, label: 'HEAL' },
-    tuning: { lifesteal: 0.35 },
+    tuning: { lifesteal: 0.25 },
   }),
 ];
+
+const WILDCARD_LINE = 'Morphs into a boosted random weapon every 5 seconds; every swap adds +6% damage and +4% spin forever';
 
 const WILDCARD_FALLBACK: CustomFighterJson = {
   id: 'wildcard',
   name: 'WILDCARD',
-  title: 'Fan Slot',
-  archetype: 'melee',
-  scaling: 'damage',
-  scalingPerHit: 2,
-  weaponName: 'Rune Blade',
+  title: 'Chaos Wildcard',
+  archetype: 'wildcard',
+  scaling: 'none',
+  scalingPerHit: 0,
+  weaponName: 'Wild Form',
   color: '#facc15',
   accent: '#fff4b8',
-  hook: '+2 DMG PER HIT',
-  powerLine: 'gains +2 damage on every single hit',
-  fanComment: 'WILDCARD +2 DMG',
+  hook: 'NEW WEAPON EVERY 5s',
+  powerLine: WILDCARD_LINE,
+  escalationLine: WILDCARD_LINE,
+  overdriveLine: OVERDRIVE_LINE,
+  fanComment: 'WILDCARD MORPH',
 };
 
 function weaponFromScaling(type: ScalingSpec['type'], base: ScalingSpec): ScalingSpec {
@@ -272,55 +300,66 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
 
   let archetype: Archetype = 'wildcard';
   let behavior: BehaviorKind = 'melee';
-  let weapon: Partial<WeaponSpec> = { orbit: 38, reach: 46, hitRadius: 18, spin: 5.4, damage: 2.6, hitInterval: 0.4, knockback: 240 };
+  let weapon: Partial<WeaponSpec> = { orbit: 40, reach: 46, hitRadius: 19, spin: 5.4, damage: 7.2, hitInterval: 0.38, knockback: 240 };
   let tuning: FighterDef['tuning'] = {};
-  let hp = 100;
-  let radius = 30;
+  let hp = 275;
+  let radius = 34;
   let baseSpeed = 420;
   let scalingLabel = 'DMG';
   let powerLine = json.powerLine;
+  let wildcardSlot = false;
 
   const scalingType: ScalingSpec['type'] = json.scaling ?? 'damage';
-  const perHit = json.scalingPerHit ?? (scalingType === 'damage' ? 2 : scalingType === 'speed' ? 0.15 : 0.12);
+  const perHit = json.scalingPerHit ?? (scalingType === 'damage' ? 2 : scalingType === 'speed' ? 0.1 : 0.08);
 
-  if (raw === 'melee') {
+  if (isWildcardSlot && (raw === 'wildcard' || raw === 'melee' || !json.archetype)) {
+    wildcardSlot = true;
     archetype = 'wildcard';
-    behavior = 'melee';
-    scalingLabel = 'DMG';
+    behavior = 'wildcard';
+    tuning = { wildEvery: 5, wildBonus: 0.03 };
+    hp = 280;
+    radius = 36;
+    baseSpeed = 420;
+    scalingLabel = 'FORM';
+    powerLine ??= WILDCARD_LINE;
   } else if (raw === 'ranged') {
     archetype = 'wildcard';
     behavior = 'bow';
-    weapon = { orbit: 34, reach: 26, hitRadius: 14, spin: 3.2, damage: 4, hitInterval: 0.3, knockback: 150, fireInterval: 1.4, projectileSpeed: 780 };
-    tuning = { arrowDamage: 4.2, arrowsEvery: 3, arrowCap: 4, arrowBounces: 1 };
+    weapon = { orbit: 34, reach: 26, hitRadius: 14, spin: 3.2, damage: 6.5, hitInterval: 0.3, knockback: 150, fireInterval: 1.0, projectileSpeed: 800 };
+    tuning = { arrowDamage: 6.5, arrowsEvery: 3, arrowCap: 5, arrowBounces: 1 };
     scalingLabel = 'ARROWS';
     powerLine ??= 'fires scaling arrows across the arena';
   } else if (raw === 'scythe') {
     archetype = 'wildcard';
     behavior = 'scythe';
-    weapon = { orbit: 46, reach: 52, hitRadius: 24, spin: 3.8, damage: 5.0, hitInterval: 0.4, knockback: 260 };
+    weapon = { orbit: 46, reach: 54, hitRadius: 24, spin: 4.0, damage: 7.6, hitInterval: 0.38, knockback: 260 };
     tuning = { lifesteal: 0.25 };
     scalingLabel = 'HEAL';
   } else if (raw === 'aura') {
     archetype = 'wildcard';
     behavior = 'magnet';
-    weapon = { orbit: 40, reach: 30, hitRadius: 22, spin: 2.2, damage: 3.4, hitInterval: 0.3, knockback: 200 };
-    tuning = { magnetPull: 500, magnetRepel: 420, pullSeconds: 2.0, repelSeconds: 0.9, auraRadius: 170, auraDps: 3.0 };
+    weapon = { orbit: 42, reach: 32, hitRadius: 22, spin: 2.2, damage: 6.6, hitInterval: 0.34, knockback: 200 };
+    tuning = { magnetPull: 560, magnetRepel: 440, pullSeconds: 1.8, repelSeconds: 0.8, auraRadius: 175, auraDps: 6.0 };
     scalingLabel = 'AURA';
     powerLine ??= 'drags the enemy close and burns them in its aura';
   } else if (raw === 'shield') {
     archetype = 'wildcard';
     behavior = 'shield';
-    weapon = { orbit: 46, reach: 34, hitRadius: 20, spin: 2.6, damage: 4.2, hitInterval: 0.6, knockback: 360 };
-    tuning = { parryHeal: 4, parryShock: 4.2, parryCooldown: 0.6, shieldArc: 0.95 };
-    scalingLabel = 'HEAL';
+    weapon = { orbit: 46, reach: 34, hitRadius: 20, spin: 2.8, damage: 6.8, hitInterval: 0.46, knockback: 360 };
+    tuning = { parryHeal: 4, parryShock: 6.5, parryCooldown: 0.5, shieldArc: 0.95, parryChargeMax: 26, counterMult: 0.85 };
+    scalingLabel = 'CHARGE';
     powerLine ??= 'parries melee, reflects shots and heals on every parry';
   } else if (raw === 'poison') {
     archetype = 'wildcard';
     behavior = 'poison';
-    weapon = { orbit: 35, reach: 34, hitRadius: 16, spin: 6.2, damage: 3.3, hitInterval: 0.27, knockback: 170 };
-    tuning = { poisonDps: 1.0, poisonCap: 8 };
+    weapon = { orbit: 36, reach: 34, hitRadius: 16, spin: 6.2, damage: 6.6, hitInterval: 0.3, knockback: 170 };
+    tuning = { poisonDps: 1.1, poisonCap: 12 };
     scalingLabel = 'VENOM';
     powerLine ??= 'stacks venom that ticks every second';
+  } else if (raw === 'melee') {
+    archetype = 'wildcard';
+    behavior = 'melee';
+    scalingLabel = 'DMG';
   } else {
     // Existing starter archetype: clone stats, then apply the requested identity.
     const base = STARTER_BASE_BY_ID[raw];
@@ -348,30 +387,31 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
             : 'fights with a custom fan-made weapon';
   }
 
-  const scaling: ScalingSpec = {
-    type: scalingType,
-    perHit,
-    label: scalingType === 'damage' && raw !== 'melee' && raw !== 'wildcard' && behavior === 'bow' ? 'ARROWS' : scalingLabel,
-  };
-  // Ranged fan fighters keep arrow scaling; other fan fighters use the chosen scaling stat.
-  if (behavior === 'bow') {
-    scaling.type = 'none';
-    scaling.label = 'ARROWS';
-  } else {
-    scaling.label = weaponFromScaling(scalingType, scaling).label;
+  const scaling: ScalingSpec = wildcardSlot
+    ? { type: 'none', perHit: 0, label: 'FORM' }
+    : { type: scalingType, perHit, label: scalingLabel };
+  if (!wildcardSlot) {
+    if (behavior === 'bow') {
+      scaling.type = 'none';
+      scaling.label = 'ARROWS';
+    } else {
+      scaling.label = weaponFromScaling(scalingType, scaling).label;
+    }
   }
 
   return makeDef({
     id,
     name,
-    title: json.title || (isWildcardSlot ? 'Fan Slot' : 'Fan Fighter'),
-    archetype,
+    title: json.title || (isWildcardSlot ? 'Chaos Wildcard' : 'Fan Fighter'),
+    archetype: wildcardSlot ? 'wildcard' : archetype,
     behavior,
     kind: isWildcardSlot ? 'starter' : 'custom',
     color,
     accent,
-    hook: (json.hook || '+2 DMG PER HIT').toUpperCase(),
+    hook: (json.hook || (wildcardSlot ? 'NEW WEAPON EVERY 5s' : '+2 DMG PER HIT')).toUpperCase(),
     powerLine,
+    escalationLine: json.escalationLine ?? (wildcardSlot ? WILDCARD_LINE : `Scales every hit: ${json.hook || `+${perHit} ${scaling.label}`}`),
+    overdriveLine: json.overdriveLine ?? OVERDRIVE_LINE,
     fanComment: json.fanComment || `${name} ${json.hook || '+3 DMG'}`.toUpperCase(),
     hp,
     radius,

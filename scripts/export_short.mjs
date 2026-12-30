@@ -68,7 +68,7 @@ const startIndex = Math.max(0, Number.parseInt(args['start-index'] ?? '0', 10) |
 const wantKeyframes = !!args.keyframes || !batch;
 // Batch runs default to JPEG frames (q=0.95) — visually transparent after H.264 and ~3x faster
 // than PNG encoding. Single runs stay lossless PNG; `--frames=png|jpeg` overrides either.
-const useJpeg = String(args.frames ?? (batch ? 'jpeg' : 'png')) === 'jpeg' && !wantKeyframes;
+const useJpeg = String(args.frames ?? (batch ? 'jpeg' : 'png')) === 'jpeg';
 
 /* ------------------------------ ffmpeg ------------------------------- */
 
@@ -253,15 +253,15 @@ async function exportJob(browser, baseUrl, ffmpegPath, job) {
     if (wantKeyframes) {
       if (!keyframes.intro && step.timelineT >= 3.12) {
         keyframes.intro = true;
-        await writeFile(join(keyDir, 'intro_card.png'), buf);
+        await writeFile(join(keyDir, useJpeg ? 'intro_card.jpg' : 'intro_card.png'), buf);
       }
       if (!keyframes.drop && step.bannerKind === 'overtime' && (step.bannerAge ?? 0) >= 0.2) {
         keyframes.drop = true;
-        await writeFile(join(keyDir, 'fight_30s_drop.png'), buf);
+        await writeFile(join(keyDir, useJpeg ? 'fight_30s_drop.jpg' : 'fight_30s_drop.png'), buf);
       }
       if (!keyframes.outro && step.phase === 'outro' && koAt !== null && step.timelineT >= koAt + 1.2 + 3.2) {
         keyframes.outro = true;
-        await writeFile(join(keyDir, 'outro_leaderboard.png'), buf);
+        await writeFile(join(keyDir, useJpeg ? 'outro_leaderboard.jpg' : 'outro_leaderboard.png'), buf);
       }
     }
 
@@ -305,6 +305,9 @@ async function exportJob(browser, baseUrl, ffmpegPath, job) {
     '48000',
     '-ac',
     '2',
+    // V2: normalise the offline SFX soundtrack to the Shorts target of about -16 LUFS.
+    '-af',
+    'loudnorm=I=-16:TP=-1.5:LRA=11',
     '-movflags',
     '+faststart',
     '-shortest',

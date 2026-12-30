@@ -3,6 +3,7 @@ import type { Archetype } from '../fighters/types';
 import type { Beam, FighterBody, Pillar, Projectile } from '../physics/engine';
 import type { CrateState } from '../physics/escalation';
 import { fontString, roundRectPath, drawText } from './text';
+import { drawWeaponArt } from './weaponArt';
 
 const INK = PALETTE.ink;
 const LAYER_STEP = 2.5;
@@ -627,6 +628,14 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, tim
 
   ctx.save();
   ctx.translate(body.x, body.y);
+  // V2: detailed layered 2.5D weapon art (depth pass -> face -> glow -> ink outline).
+  if (!drawWeaponArt(ctx, body, time)) drawWeaponInLocal(ctx, body, time);
+  ctx.restore();
+  void orbit;
+  void tipR;
+}
+
+/* LEGACY_V1_WEAPON_SWITCH_START
   switch (kit.behavior) {
     case 'bow': {
       ctx.save();
@@ -819,6 +828,7 @@ export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, tim
   ctx.restore();
   void tipR;
 }
+LEGACY_V1_WEAPON_SWITCH_END */
 
 function drawShieldWeapon(ctx: CanvasRenderingContext2D, body: FighterBody): void {
   const kit = body.kit;

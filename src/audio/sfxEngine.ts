@@ -1,5 +1,5 @@
 import { Rng } from '../physics/rng';
-import { bytesToBase64, DEFAULT_GAINS, renderSfxToWav, type SfxEvent, type SfxType } from './sfxSynth';
+import { bytesToBase64, decodeSample, DEFAULT_GAINS, renderSfxToWav, SAMPLE_LAYERS, type SfxEvent, type SfxType } from './sfxSynth';
 
 export type { SfxEvent, SfxType } from './sfxSynth';
 
@@ -26,6 +26,8 @@ export class SfxEngine {
   private noiseBuf: AudioBuffer | null = null;
   private pitchRng: Rng;
   private liveClock = 0;
+  private sampleBufs = new Map<string, AudioBuffer>();
+  private samplesLoading = false;
 
   constructor(seed = 9001) {
     this.pitchRng = new Rng(seed);
@@ -58,6 +60,36 @@ export class SfxEngine {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+    this.prepareSamples();
+  }
+
+  /** Decode the embedded Kenney CC0 impact samples into AudioBuffers once. */
+  private prepareSamples(): void {
+    if (this.samplesLoading || !this.ctx) return;
+    this.samplesLoading = true;
+    const names = new Set<string>();
+    for (const layers of Object.values(SAMPLE_LAYERS)) for (const [n] of layers ?? []) names.add(n);
+    for (const name of names) {
+      const dec = decodeSample(name);
+      if (!dec) continue;
+      const buf = this.ctx.createBuffer(1, dec.data.length, dec.rate);
+      buf.getChannelData(0).set(dec.data);
+      this.sampleBufs.set(name, buf);
+    }
+  }
+
+  private sampleLayer(dest: AudioNode, when: number, name: string, gain: number, pitch: number): void {
+    const ctx = this.ctx;
+    const buf = this.sampleBufs.get(name);
+    if (!ctx || !buf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.max(0.4, Math.min(2.5, pitch));
+    const g = ctx.createGain();
+    g.gain.value = Math.max(0.0005, gain * 0.85);
+    src.connect(g);
+    g.connect(dest);
+    src.start(when);
   }
 
   setMuted(muted: boolean): void {
@@ -205,6 +237,8 @@ export class SfxEngine {
     const when = ctx.currentTime + 0.004;
     const p = ev.pitch;
     const g = ev.gain;
+    const layers = SAMPLE_LAYERS[ev.type];
+    if (layers) for (const [name, lvl] of layers) this.sampleLayer(dest, when, name, lvl * g, p);
     switch (ev.type) {
       case 'card_drop_thud':
         this.tone(dest, when, 0.22, 150 * p, 52 * p, 0.8 * g, 'sine', { decay: 0.1 });
@@ -283,6 +317,31 @@ export class SfxEngine {
       case 'switch_whoosh':
         this.noise(dest, when, 0.2, 0.4 * g, { lp: 1800, hp: 260 });
         this.tone(dest, when + 0.08, 0.13, 420 * p, 840 * p, 0.3 * g, 'triangle');
+        break;
+      case 'hammer_slam':
+        this.tone(dest, when, 0.52, 98 * p, 34 * p, 0.95 * g, 'sine');
+        this.tone(dest, when, 0.28, 190 * p, 80 * p, 0.36 * g, 'triangle');
+        this.noise(dest, when, 0.46, 0.46 * g, { lp: 520 });
+        break;
+      case 'vampire_orb':
+        [880, 1174.66, 1567.98].forEach((f, i) => this.tone(dest, when + i * 0.035, 0.32, f * p, f * p, (0.34 - i * 0.06) * g, 'sine'));
+        this.noise(dest, when, 0.22, 0.2 * g, { lp: 6000, type: 'highpass' });
+        break;
+      case 'combo_hit':
+        this.tone(dest, when, 0.09, 780 * p, 1240 * p, 0.36 * g, 'triangle');
+        this.tone(dest, when, 0.09, 220 * p, 90 * p, 0.42 * g, 'sine');
+        break;
+      case 'last_stand':
+        this.noise(dest, when, 0.4, 0.32 * g, { lp: 2400, type: 'highpass' });
+        this.tone(dest, when, 1.0, 150 * p, 30 * p, 1.0 * g, 'sine');
+        [523.25, 783.99, 1046.5, 1568].forEach((f, i) => this.tone(dest, when + 0.14 + i * 0.045, 0.66, f * p, f * p, 0.18 * g, 'triangle'));
+        break;
+      case 'tension_pulse':
+        this.tone(dest, when, 0.16, 84 * p, 58 * p, 0.62 * g, 'sine');
+        break;
+      case 'heartbeat':
+        this.tone(dest, when, 0.14, 68 * p, 44 * p, 0.74 * g, 'sine');
+        this.tone(dest, when + 0.17, 0.16, 58 * p, 38 * p, 0.56 * g, 'sine');
         break;
     }
   }

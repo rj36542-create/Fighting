@@ -2,16 +2,21 @@ import { VIEW } from '../config/layout';
 import { clamp, damp } from '../physics/rng';
 
 /**
- * Director camera: tight 1.45x intro push, elastic midpoint tracking during
- * the fight, micro-zoom on clutch / power-drop moments and shake offsets.
+ * V2 director camera: always centered on the arena (x=540, y=895) with a
+ * clamped 1.00 → 1.08 micro-zoom, so the arena, walls and HUD stay centered
+ * on every phone aspect ratio. Shake is added around the centered frame.
  */
+export const CAMERA_CENTER = { x: 540, y: 895 } as const;
+export const CAMERA_ZOOM_MIN = 1.0;
+export const CAMERA_ZOOM_MAX = 1.08;
+
 export class Camera {
-  x = VIEW.W / 2;
-  y = 900;
-  zoom = 1.45;
-  targetX = VIEW.W / 2;
-  targetY = 900;
-  targetZoom = 1.45;
+  x: number = CAMERA_CENTER.x;
+  y: number = CAMERA_CENTER.y;
+  zoom = 1.0;
+  targetX: number = CAMERA_CENTER.x;
+  targetY: number = CAMERA_CENTER.y;
+  targetZoom = 1.0;
   /** Smoothing rate per second (higher = snappier). */
   posLambda = 6.5;
   zoomLambda = 8.0;
@@ -20,11 +25,11 @@ export class Camera {
   shakeY = 0;
   private shakeSeed = 1;
 
-  setTarget(x: number, y: number, zoom: number): void {
-    // Keep the view inside the drawn tabletop background margin.
-    this.targetX = clamp(x, 220, VIEW.W - 220);
-    this.targetY = clamp(y, 760, 1170);
-    this.targetZoom = clamp(zoom, 1.0, 1.6);
+  setTarget(_x: number, _y: number, zoom: number): void {
+    // V2: the camera never pans off-center; only a clamped micro-zoom animates.
+    this.targetX = CAMERA_CENTER.x;
+    this.targetY = CAMERA_CENTER.y;
+    this.targetZoom = clamp(zoom, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX);
   }
 
   snap(x: number, y: number, zoom: number): void {

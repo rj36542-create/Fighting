@@ -1,6 +1,7 @@
 import './style.css';
 import { App } from './app/App';
 import { startExportSession } from './app/exportSession';
+import { renderAssetSheet } from './app/assetSheet';
 import { ensureFontsLoaded } from './config/typography';
 
 async function initNativeShell(app: App): Promise<void> {
@@ -43,6 +44,23 @@ async function main(): Promise<void> {
     root.append(canvas);
     await ensureFontsLoaded(12000);
     await startExportSession(canvas, params);
+    return;
+  }
+
+  // V2 asset quality-gate sheet: ?mode=assetsheet -> exports/asset_sheet_preview.png
+  if (params.get('mode') === 'assetsheet') {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'stage';
+    canvas.style.width = '1920px';
+    canvas.style.height = '1080px';
+    canvas.style.boxShadow = 'none';
+    root.append(canvas);
+    document.body.style.overflow = 'hidden';
+    document.body.style.background = '#0a0706';
+    await ensureFontsLoaded(12000);
+    const tParam = Number.parseFloat(params.get('t') ?? '2.4');
+    renderAssetSheet(canvas, (Number.isFinite(tParam) ? tParam : 2.4) * 1000);
+    (window as unknown as { __ASSET_SHEET_READY__?: boolean }).__ASSET_SHEET_READY__ = true;
     return;
   }
 

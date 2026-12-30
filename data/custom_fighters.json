@@ -4,16 +4,18 @@
     {
       "id": "wildcard",
       "name": "WILDCARD",
-      "title": "Fan Slot",
-      "archetype": "melee",
-      "scaling": "damage",
-      "scalingPerHit": 2,
-      "weaponName": "Rune Blade",
+      "title": "Chaos Wildcard",
+      "archetype": "wildcard",
+      "scaling": "none",
+      "scalingPerHit": 0,
+      "weaponName": "Wild Form",
       "color": "#facc15",
       "accent": "#fff4b8",
-      "hook": "+2 DMG PER HIT",
-      "powerLine": "gains +2 damage on every single hit",
-      "fanComment": "WILDCARD +2 DMG"
+      "hook": "NEW WEAPON EVERY 5s",
+      "powerLine": "Morphs into a boosted random weapon every 5 seconds; every swap adds +6% damage and +4% spin forever",
+      "escalationLine": "New random weapon form every 5s; every swap adds +6% damage and +4% spin forever",
+      "overdriveLine": "Below 50% HP: +20% → +75% attack speed, +15% → +60% damage, hit-heal +4 → +10 HP",
+      "fanComment": "WILDCARD MORPH"
     }
   ]
 }

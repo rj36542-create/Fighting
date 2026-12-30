@@ -1,4 +1,5 @@
 import { ARENA, DT } from '../config/layout';
+import { getFighter } from '../fighters/registry';
 import { POWER_BUFFS, type Archetype, type BehaviorKind, type ChaosRuleId, type FighterDef, type FighterTuning, type PowerBuffId, type Rect, type ScalingSpec, type WeaponSpec } from '../fighters/types';
 import { Escalation, type CrateState, type EscalationHost } from './escalation';
 import { Rng, clamp, hashSeed } from './rng';
@@ -29,6 +30,13 @@ export const BERSERK_SPEED_MULT = 1.45;
 export const BERSERK_DAMAGE_MULT = 1.25;
 export const VAMPIRE_BUFF_LIFESTEAL = 0.4;
 export const BEAM_TICK_SECONDS = 0.25;
+
+/* ------------------------- V2 combat constants -------------------- */
+export const LAST_STAND_SECONDS = 4.0;
+export const LAST_STAND_EXEMPT_KINDS: ReadonlySet<string> = new Set(['venom', 'aura', 'lava']);
+export const CLEAN_HIT_KINDS: ReadonlySet<string> = new Set(['melee', 'scythe', 'projectile', 'beam', 'slam']);
+export const WILD_FORMS: Archetype[] = ['sword', 'dagger', 'hammer', 'bow', 'boomerang', 'laser', 'magnet', 'poison', 'vampire', 'clone', 'shield'];
+export const PARRY_HITSTOP_FRAMES = 3;
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -66,6 +74,18 @@ export interface FighterKit {
   parryTimer: number;
   auraAccum: number;
   auraSfxT: number;
+  /** V2 escalation state. */
+  bladeGrow: number;
+  charge: number;
+  laserShots: number;
+  parryCharge: number;
+  boomGlaives: number;
+  boomHits: number;
+  pulseCount: number;
+  wildIs: boolean;
+  wildForm: Archetype | null;
+  wildTimer: number;
+  wildSwaps: number;
   /** Cooldowns keyed by target uid (arm 0) or arm * 1_000_000 + target uid. */
   cooldowns: Map<number, number>;
 }
@@ -113,6 +133,10 @@ export interface FighterBody {
   lastHitTime: number;
   alive: boolean;
   isMini: boolean;
+  /** V2: once-per-match 1-HP Last Stand + temporary peak Overdrive. */
+  lastStandUsed: boolean;
+  lastStandTimer: number;
+  lastStandFlash: number;
 }
 
 export interface Projectile {
@@ -180,6 +204,8 @@ export type EngineEventType =
   | 'repel'
   | 'heal'
   | 'dot'
+  | 'last_stand'
+  | 'shockwave'
   | 'ko';
 
 export interface EngineEvent {
@@ -200,6 +226,9 @@ export interface EngineEvent {
   auto?: boolean;
   both?: boolean;
   heavy?: boolean;
+  /** V2: optional world-space destination (lifesteal orbs fly from x,y to toX,toY). */
+  toX?: number;
+  toY?: number;
 }
 
 export interface MatchOptions {
@@ -240,6 +269,13 @@ export interface MatchSummary {
   clutchSide: number | null;
   clutchHp: number | null;
   clutchTime: number | null;
+  /** V2 Last Stand + natural low-HP comeback stats. */
+  lastStandSide: 0 | 1 | null;
+  lastStandTime: number | null;
+  lowHpSeen: [boolean, boolean];
+  lowHpRecovered: [boolean, boolean];
+  sub15ComebackSides: [boolean, boolean];
+  clutchWinner: boolean;
   wallSlams: [number, number];
   parries: number;
   clonesSpawned: number;
@@ -303,12 +339,76 @@ function makeKit(def: FighterDef, overrides: Partial<FighterKit> = {}): FighterK
     parryTimer: 0,
     auraAccum: 0,
     auraSfxT: 0,
+    bladeGrow: 1,
+    charge: 0,
+    laserShots: 0,
+    parryCharge: 0,
+    boomGlaives: 1,
+    boomHits: 0,
+    pulseCount: 0,
+    wildIs: def.behavior === 'wildcard',
+    wildForm: null,
+    wildTimer: 0,
+    wildSwaps: 0,
     cooldowns: new Map(),
     ...overrides,
   };
 }
 
-const MELEE_BEHAVIORS: ReadonlySet<BehaviorKind> = new Set(['melee', 'scythe', 'clone', 'poison']);
+const MELEE_BEHAVIORS: ReadonlySet<BehaviorKind> = new Set(['melee', 'scythe', 'clone', 'poison', 'shield', 'magnet']);
+
+/* ------------------------- V2 combat helpers ---------------------- */
+
+export interface OverdriveState {
+  tier: 0 | 1 | 2 | 3;
+  /** Attack / cooldown speed multiplier (1.0 → 1.75, peak during Last Stand). */
+  speed: number;
+  /** Outgoing power multiplier (1.0 → 1.60, peak during Last Stand). */
+  power: number;
+  /** Below 25% HP (or peak Last Stand): clean hits heal the attacker. */
+  crit: boolean;
+  frac: number;
+  lastStand: boolean;
+}
+
+/** Universal low-HP Overdrive: smoothly ramps as HP drops 50% → 10%. */
+export function overdriveFor(body: FighterBody): OverdriveState {
+  const frac = body.maxHp > 0 ? clamp(body.hp / body.maxHp, 0, 1) : 0;
+  if (body.role !== 'primary' && body.role !== 'boss') {
+    return { tier: 0, speed: 1, power: 1, crit: false, frac, lastStand: false };
+  }
+  if (body.lastStandTimer > 0) {
+    return { tier: 3, speed: 1.75, power: 1.6, crit: true, frac, lastStand: true };
+  }
+  const f = clamp((0.5 - frac) / 0.4, 0, 1);
+  if (f <= 0) return { tier: 0, speed: 1, power: 1, crit: false, frac, lastStand: false };
+  return {
+    tier: frac < 0.1 ? 3 : frac < 0.25 ? 2 : 1,
+    speed: 1.2 + 0.55 * f,
+    power: 1.15 + 0.45 * f,
+    crit: frac < 0.25,
+    frac,
+    lastStand: false,
+  };
+}
+
+export function slamMultFor(kit: FighterKit): number {
+  return (kit.tuning.slamMult ?? 1.8) + (kit.tuning.slamStep ?? 0.7) * Math.min(2, Math.floor(kit.hitCount / 4));
+}
+
+export function arrowCountFor(bowHits: number): number {
+  return bowHits >= 13 ? 5 : bowHits >= 8 ? 3 : bowHits >= 4 ? 2 : 1;
+}
+
+export function vampireLifestealFor(hitCount: number): number {
+  return hitCount >= 8 ? 0.65 : hitCount >= 4 ? 0.45 : 0.25;
+}
+
+/** V2: global melee cadence scale so 260–300 HP fights last ~40s without lowering 6–10 hit dice. */
+export const MELEE_CADENCE = 1.3;
+/** Global V2 damage pacing: weapon dice stay 6–10 on the cards while 260–300 HP fights last ~40s. */
+export const DAMAGE_PACE = 0.72;
+
 
 /* ------------------------------------------------------------------ */
 /* MatchEngine                                                         */
@@ -363,9 +463,15 @@ export class MatchEngine implements EscalationHost {
   private clutchHp: number | null = null;
   private clutchTime: number | null = null;
   private clutchFired: [boolean, boolean] = [false, false];
+  private lastStandSide: 0 | 1 | null = null;
+  private lastStandTime: number | null = null;
+  private lowHpSeen: [boolean, boolean] = [false, false];
+  private lowHpRecovered: [boolean, boolean] = [false, false];
   private wallSlams: [number, number] = [0, 0];
   private parries = 0;
   private clonesSpawned = 0;
+  /** V2: gate on-hit Critical heal so multi-beam / AoE hits cannot stack it per target. */
+  private critHealLock = new Map<number, number>();
   private crateWinnerSide: number | null = null;
   private crateWinAuto = false;
   private crateWinBoth = false;
@@ -406,12 +512,73 @@ export class MatchEngine implements EscalationHost {
 
     // Lowest HP tracking starts from actual team HP (boss mode starts at 400 / 300).
     this.lowestHp = [this.teamHp(0), this.teamHp(1)];
+
+    // V2: Wildcard starts in a deterministic random weapon form.
+    for (const b of this.bodies) {
+      if (b.kit.wildIs && !b.kit.wildForm) {
+        const form = this.rng.pick(WILD_FORMS);
+        this.setWildForm(b, form, false);
+      }
+    }
+  }
+
+  /* ----------------------- V2 wildcard forms ----------------------- */
+
+  private setWildForm(body: FighterBody, form: Archetype, announce: boolean): void {
+    const src = getFighter(form);
+    if (!src) return;
+    const old = body.kit;
+    const fresh = makeKit(src, {
+      wildIs: true,
+      wildForm: form,
+      wildTimer: 0,
+      wildSwaps: old.wildSwaps,
+      hitCount: 0,
+      cooldowns: old.cooldowns,
+      tuning: { ...src.tuning, wildBonus: old.tuning.wildBonus ?? 0.04, wildEvery: old.tuning.wildEvery ?? 5 },
+    });
+    fresh.fireTimer = fresh.weapon.fireInterval * 0.6;
+    fresh.chargeTimer = 0;
+    fresh.magnetMode = 'pull';
+    body.kit = fresh;
+    if (announce) {
+      const scale = 1 + (fresh.tuning.wildBonus ?? 0.03);
+      body.damageMult = Math.min(2.0, body.damageMult * scale);
+      body.spinMult = Math.min(1.8, body.spinMult * 1.02);
+      body.maxHp += 3;
+      body.hp = Math.min(body.maxHp, body.hp + 3);
+      this.emit('weapon_swap', { side: body.side, uid: body.uid, x: body.x, y: body.y, value: src.name });
+      this.emitScale(body);
+    }
+  }
+
+  private updateWildcard(body: FighterBody): void {
+    const kit = body.kit;
+    if (!kit.wildIs) return;
+    const every = kit.tuning.wildEvery ?? 5;
+    kit.wildTimer += DT;
+    if (kit.wildTimer < every) return;
+    kit.wildTimer = 0;
+    let next = this.rng.pick(WILD_FORMS);
+    for (let i = 0; i < 6 && next === kit.wildForm; i++) next = this.rng.pick(WILD_FORMS);
+    kit.wildSwaps++;
+    this.setWildForm(body, next, true);
+  }
+
+  /** Laser beam count mirror of updateLaser: 1 → double at 12 shots; Critical Overdrive splits into 2 (3 with 12+ shots). */
+  laserBeamCount(body: FighterBody): number {
+    const kit = body.kit;
+    const crit = overdriveFor(body).crit;
+    let n = crit ? 2 + (kit.laserShots >= 12 ? 1 : 0) : kit.laserShots >= 12 ? 2 : 1;
+    n = Math.min(3, n);
+    if (body.buffs.includes('triple')) n += 1;
+    return n;
   }
 
   /* ---------------------------- setup ---------------------------- */
 
   private createBody(def: FighterDef, side: 0 | 1, role: BodyRole, kit: FighterKit, init: Partial<FighterBody>): FighterBody {
-    const hp = role === 'boss' ? 400 : role === 'swarm' ? 25 : kit.defId === 'clone_mini' ? 25 : def.hp;
+    const hp = role === 'boss' ? 380 : role === 'swarm' ? 26 : role === 'clone' ? 96 : kit.defId === 'clone_mini' ? 96 : def.hp;
     const body: FighterBody = {
       uid: this.nextUid++,
       side,
@@ -455,6 +622,9 @@ export class MatchEngine implements EscalationHost {
       lastHitTime: -10,
       alive: true,
       isMini: role === 'clone' || role === 'swarm',
+      lastStandUsed: false,
+      lastStandTimer: 0,
+      lastStandFlash: 0,
       ...init,
     };
     return body;
@@ -816,6 +986,8 @@ export class MatchEngine implements EscalationHost {
         else b.kit.cooldowns.set(key, next);
       }
       if (b.kit.parryTimer > 0) b.kit.parryTimer = Math.max(0, b.kit.parryTimer - DT);
+      if (b.lastStandTimer > 0) b.lastStandTimer = Math.max(0, b.lastStandTimer - DT);
+      if (b.lastStandFlash > 0) b.lastStandFlash--;
       if (b.alive && b.buffs.includes('shield_recharge') && b.shield < SHIELD_RECHARGE_HP) {
         if (this.time - b.lastHitTime >= SHIELD_RECHARGE_DELAY) {
           b.shield = Math.min(SHIELD_RECHARGE_HP, b.shield + SHIELD_RECHARGE_RATE * DT);
@@ -883,6 +1055,15 @@ export class MatchEngine implements EscalationHost {
       this.hitstopFrames = Math.min(5, this.hitstopPending);
     }
 
+    // 10b. V2 low-HP tracking for natural comeback statistics.
+    for (const side of [0, 1] as const) {
+      const p = this.getPrimary(side);
+      if (!p || !p.alive) continue;
+      const frac = p.hp / Math.max(1, p.maxHp);
+      if (frac <= 0.15) this.lowHpSeen[side] = true;
+      if (this.lowHpSeen[side] && frac >= 0.4) this.lowHpRecovered[side] = true;
+    }
+
     // 11. Win / timeout checks.
     this.checkMatchEnd();
   }
@@ -928,17 +1109,19 @@ export class MatchEngine implements EscalationHost {
   /* ------------------------- continuous forces --------------------- */
 
   private applyContinuousForces(): void {
-    // Magnet pull / repel cycle + pulse.
+    // Magnet pull / repel cycle + speed-stealing lightning pulses (V2).
     for (const m of this.bodies) {
       if (!m.alive || m.kit.behavior !== 'magnet' || m.stunTimer > 0) continue;
       const kit = m.kit;
       const t = kit.tuning;
-      const pullS = t.pullSeconds ?? 2.0;
-      const repelS = t.repelSeconds ?? 0.9;
-      kit.magnetTimer += DT;
+      const od = overdriveFor(m);
+      kit.magnetTimer += DT * od.speed * (1 + 0.04 * Math.min(10, kit.hitCount));
+      const pullS = Math.max(1.0, (t.pullSeconds ?? 1.5) - 0.04 * Math.min(12, kit.hitCount + kit.pulseCount * 2));
+      const repelS = Math.max(0.42, (t.repelSeconds ?? 0.75) - 0.03 * Math.min(10, kit.pulseCount));
       if (kit.magnetMode === 'pull' && kit.magnetTimer >= pullS) {
         kit.magnetMode = 'repel';
         kit.magnetTimer = 0;
+        kit.pulseCount++;
         for (const e of this.bodies) {
           if (!e.alive || e.side === m.side) continue;
           let dx = e.x - m.x;
@@ -949,11 +1132,25 @@ export class MatchEngine implements EscalationHost {
             dy = 0;
             d = 1;
           }
-          const imp = (t.magnetRepel ?? 430) * (m.buffs.includes('triple') ? 1.25 : 1);
+          const stolenSpeed = Math.hypot(e.vx, e.vy);
+          const imp = (t.magnetRepel ?? 520) * (m.buffs.includes('triple') ? 1.25 : 1);
           e.vx += (dx / d) * imp;
-          e.vy += (dy / d) * imp;
+          e.vy += dy / d * imp;
+          // Steal part of the enemy's speed into orbital lightning damage.
+          e.vx *= 0.86;
+          e.vy *= 0.86;
           this.clampSpeed(e);
           this.setSquash(e, dx / d, dy / d);
+          const bolt = clamp(stolenSpeed * 0.011, 1.5, 8) * m.damageMult * this.escalation.damageScale;
+          if (stolenSpeed > 1) {
+            const hpBefore = e.hp;
+            this.dealDamage(m, e, bolt, { kind: 'shock', counted: true, attacker: m, hitstop: 2, sourceSide: m.side });
+            if (hpBefore > 0 && e.hp <= 0) {
+              e.alive = false;
+              this.handleLethal(e);
+            }
+            this.emit('hit', { side: m.side, otherSide: e.side, uid: m.uid, targetUid: e.uid, x: e.x, y: e.y, damage: bolt, kind: 'shock', heavy: false });
+          }
         }
         this.emit('repel', { side: m.side, x: m.x, y: m.y });
       } else if (kit.magnetMode === 'repel' && kit.magnetTimer >= repelS) {
@@ -961,7 +1158,7 @@ export class MatchEngine implements EscalationHost {
         kit.magnetTimer = 0;
       }
       if (kit.magnetMode === 'pull') {
-        const accel = (t.magnetPull ?? 520) * (m.buffs.includes('triple') ? 1.25 : 1);
+        const accel = (t.magnetPull ?? 720) * (m.buffs.includes('triple') ? 1.25 : 1);
         for (const e of this.bodies) {
           if (!e.alive || e.side === m.side) continue;
           let dx = m.x - e.x;
@@ -1039,9 +1236,9 @@ export class MatchEngine implements EscalationHost {
       const w = kit.weapon;
       const reach = (w.orbit + w.reach + w.hitRadius) * b.sizeMult + target.radius;
       let orbit: number;
-      if (kit.behavior === 'bow') orbit = 300;
-      else if (kit.behavior === 'laser') orbit = 280;
-      else if (kit.behavior === 'boomerang') orbit = 205;
+      if (kit.behavior === 'bow') orbit = 150;
+      else if (kit.behavior === 'laser') orbit = 135;
+      else if (kit.behavior === 'boomerang') orbit = 165;
       else if (kit.behavior === 'shield' || kit.behavior === 'magnet') orbit = 90;
       else if (b.role === 'swarm' && target.role === 'boss') orbit = 150;
       else if (b.role === 'boss') orbit = 138;
@@ -1147,6 +1344,9 @@ export class MatchEngine implements EscalationHost {
       this.setSquash(body, nx, ny);
       this.emit('wall_bounce', { side: body.side, uid: body.uid, x: body.x, y: body.y, damage: power, kind: body.isMini ? 'mini' : 'wall' });
 
+      // V2 Hammer: bouncing builds kinetic charge in the warhammer core.
+      if (body.kit.archetype === 'hammer' && body.kit.charge < 4) body.kit.charge++;
+
       // Hammer wall-slam bonus.
       if (body.hammerMark && body.hammerMark.bySide !== body.side && this.time <= body.hammerMark.expires) {
         const mark = body.hammerMark;
@@ -1170,6 +1370,21 @@ export class MatchEngine implements EscalationHost {
             uid: hammer.uid,
             targetUid: body.uid,
           });
+          // V2 Hammer: every wall slam erupts into a shockwave that splashes nearby enemies.
+          const shockDmg = dmg * 0.3;
+          let splashed = false;
+          for (const e of this.bodies) {
+            if (!e.alive || e.side === hammer.side || e === body) continue;
+            if (Math.hypot(e.x - body.x, e.y - body.y) > 175 + e.radius) continue;
+            const hpB = e.hp;
+            this.dealDamage(hammer, e, shockDmg, { kind: 'shock', counted: false, attacker: hammer, sourceSide: hammer.side });
+            if (hpB > 0 && e.hp <= 0) {
+              e.alive = false;
+              this.handleLethal(e);
+            }
+            splashed = true;
+          }
+          this.emit('shockwave', { side: mark.bySide, otherSide: body.side, x: body.x, y: body.y, damage: shockDmg, kind: 'hammer', value: splashed ? 'splash' : '' });
           this.clampSpeed(body);
         }
       }
@@ -1329,6 +1544,7 @@ export class MatchEngine implements EscalationHost {
   /* ---------------------------- specials --------------------------- */
 
   private updateSpecial(body: FighterBody): void {
+    if (body.kit.wildIs) this.updateWildcard(body);
     const kit = body.kit;
     switch (kit.behavior) {
       case 'shield':
@@ -1342,9 +1558,6 @@ export class MatchEngine implements EscalationHost {
         break;
       case 'laser':
         this.updateLaser(body);
-        break;
-      case 'magnet':
-        body.weaponAngle = normAngle(body.weaponAngle + kit.weapon.spin * body.spinMult * DT);
         break;
       default:
         break;
@@ -1370,8 +1583,9 @@ export class MatchEngine implements EscalationHost {
     const kit = body.kit;
     const w = kit.weapon;
     const t = kit.tuning;
+    const od = overdriveFor(body);
     const stunned = body.stunTimer > 0;
-    const spin = w.spin * body.spinMult * (stunned ? 0.2 : 1);
+    const spin = w.spin * body.spinMult * od.speed * (stunned ? 0.2 : 1);
     body.weaponAngle = normAngle(body.weaponAngle + spin * DT);
 
     const triple = body.buffs.includes('triple');
@@ -1389,7 +1603,7 @@ export class MatchEngine implements EscalationHost {
     for (const e of this.enemyBodies(body.side)) {
       if (!MELEE_BEHAVIORS.has(e.kit.behavior)) continue;
       const arms = e.buffs.includes('triple') ? 3 : 1;
-      const tipR = (e.kit.weapon.orbit + e.kit.weapon.reach) * e.sizeMult;
+      const tipR = (e.kit.weapon.orbit + e.kit.weapon.reach * (e.kit.bladeGrow || 1)) * e.sizeMult;
       for (let arm = 0; arm < arms; arm++) {
         const a = e.weaponAngle + (arm * TAU) / 3;
         const tx = e.x + Math.cos(a) * tipR;
@@ -1400,11 +1614,11 @@ export class MatchEngine implements EscalationHost {
         if (d < inner || d > outer + 12) continue;
         if (Math.abs(angleDiff(Math.atan2(dy, dx), arcCenter)) > halfArc * 0.9) continue;
 
-        // Parry!
-        kit.parryTimer = (t.parryCooldown ?? 0.6) * (triple ? 0.6 : 1);
+        // Parry! 45 ms hitstop, stored rune charge and a counter when full.
+        kit.parryTimer = ((t.parryCooldown ?? 0.4) / od.speed) * (triple ? 0.6 : 1);
         this.parries++;
         kit.hitCount++;
-        const shock = (t.parryShock ?? 4.4) * body.damageMult * this.escalation.damageScale * (triple ? 1.35 : 1);
+        const shock = (t.parryShock ?? 7.5) * body.damageMult * this.escalation.damageScale * (triple ? 1.35 : 1);
         let dxe = e.x - body.x;
         let dye = e.y - body.y;
         const de = Math.hypot(dxe, dye) || 1;
@@ -1417,7 +1631,7 @@ export class MatchEngine implements EscalationHost {
         e.hammerMark = null;
         this.setSquash(e, dxe, dye);
         const hpBefore = e.hp;
-        this.dealDamage(body, e, shock, { kind: 'shock', counted: true, attacker: body, hitstop: 3, sourceSide: body.side });
+        this.dealDamage(body, e, shock, { kind: 'shock', counted: true, attacker: body, hitstop: PARRY_HITSTOP_FRAMES, sourceSide: body.side });
         if (hpBefore > 0 && e.hp <= 0) {
           e.alive = false;
           this.handleLethal(e);
@@ -1428,7 +1642,17 @@ export class MatchEngine implements EscalationHost {
         body.hp = Math.min(body.maxHp, body.hp + healAmt);
         const healed = body.hp - before;
         if (healed > 0.05) this.emit('heal', { side: body.side, x: body.x, y: body.y, damage: healed, kind: 'parry' });
-        this.emit('parry', { side: body.side, otherSide: e.side, x: (body.x + e.x) / 2, y: (body.y + e.y) / 2 });
+        const maxCharge = t.parryChargeMax ?? 26;
+        kit.parryCharge = Math.min(maxCharge * 1.8, kit.parryCharge + maxCharge * 0.36 + shock * 0.22);
+        this.requestHitstop(PARRY_HITSTOP_FRAMES);
+        this.emit('parry', {
+          side: body.side,
+          otherSide: e.side,
+          x: (body.x + e.x) / 2,
+          y: (body.y + e.y) / 2,
+          damage: kit.parryCharge,
+          value: kit.parryCharge >= maxCharge ? 'COUNTER!' : undefined,
+        });
         this.emit('hit', {
           side: body.side,
           otherSide: e.side,
@@ -1442,6 +1666,7 @@ export class MatchEngine implements EscalationHost {
         });
         this.emitScale(body);
         this.reflectProjectilesForShield(body, halfArc, outer, inner, true);
+        if (body.alive && kit.parryCharge >= maxCharge) this.releaseShieldCounter(body);
         return;
       }
     }
@@ -1449,8 +1674,50 @@ export class MatchEngine implements EscalationHost {
     this.reflectProjectilesForShield(body, halfArc, outer, inner, true);
   }
 
+  /** Shield stored-charge payoff: a huge counter shockwave around the aegis. */
+  private releaseShieldCounter(body: FighterBody): void {
+    const kit = body.kit;
+    const charge = kit.parryCharge;
+    kit.parryCharge = 0;
+    const radius = 235 * (1 + 0.15 * Math.max(0, body.sizeMult - 1));
+    const dmg = charge * (kit.tuning.counterMult ?? 0.9) * body.damageMult * this.escalation.damageScale;
+    let hits = 0;
+    for (const e of this.enemyBodies(body.side)) {
+      let dx = e.x - body.x;
+      let dy = e.y - body.y;
+      const d = Math.hypot(dx, dy);
+      if (d > radius + e.radius) continue;
+      if (d < 1e-4) {
+        dx = 1;
+        dy = 0;
+      } else {
+        dx /= d;
+        dy /= d;
+      }
+      e.vx += dx * 460;
+      e.vy += dy * 460;
+      this.clampSpeed(e);
+      this.setSquash(e, dx, dy);
+      e.stunTimer = Math.max(e.stunTimer, 0.3);
+      const hpBefore = e.hp;
+      this.dealDamage(body, e, dmg, { kind: 'shock', counted: true, attacker: body, hitstop: 4, sourceSide: body.side });
+      if (hpBefore > 0 && e.hp <= 0) {
+        e.alive = false;
+        this.handleLethal(e);
+      }
+      this.emit('hit', { side: body.side, otherSide: e.side, uid: body.uid, targetUid: e.uid, x: e.x, y: e.y, damage: dmg, kind: 'shock', heavy: true });
+      hits++;
+    }
+    this.emit('shockwave', { side: body.side, uid: body.uid, x: body.x, y: body.y, damage: dmg, kind: 'counter', value: String(hits) });
+    this.requestHitstop(4);
+    this.emitScale(body);
+  }
+
   private reflectProjectilesForShield(body: FighterBody, halfArc: number, outer: number, inner: number, emitEvents: boolean): void {
     const arcCenter = body.weaponAngle;
+    const kit = body.kit;
+    const maxCharge = kit.tuning.parryChargeMax ?? 26;
+    let reflectedAny = false;
     for (const p of this.projectiles) {
       if (p.side === body.side || p.reflected) continue;
       const dx = p.x - body.x;
@@ -1466,49 +1733,58 @@ export class MatchEngine implements EscalationHost {
         p.vy -= 2 * vn * ny;
       }
       const sp = Math.hypot(p.vx, p.vy) || 1;
-      const boost = sp * 1.15;
+      // V2: reflected projectiles fly back at 2x speed.
+      const boost = Math.min(2400, sp * 2.0);
       p.vx = (p.vx / sp) * boost;
       p.vy = (p.vy / sp) * boost;
       p.side = body.side;
       p.reflected = true;
       p.hitUids.clear();
-      p.damage = 6.0 * body.damageMult * (body.buffs.includes('triple') ? 1.35 : 1);
+      p.damage = 8.0 * body.damageMult * (body.buffs.includes('triple') ? 1.35 : 1);
       p.color = body.color;
       p.accent = body.accent;
+      p.life = Math.max(p.life, 2.2);
+      reflectedAny = true;
       if (emitEvents) {
-        this.emit('reflect', { side: body.side, otherSide: p.side === body.side ? 1 - body.side : body.side, x: p.x, y: p.y });
+        this.emit('reflect', { side: body.side, otherSide: 1 - body.side, x: p.x, y: p.y });
+        kit.parryCharge = Math.min(maxCharge * 1.8, kit.parryCharge + 6);
       }
     }
+    if (reflectedAny && emitEvents && body.alive && kit.parryCharge >= maxCharge) this.releaseShieldCounter(body);
   }
 
-  /* ---- Bow: volleys of bouncing arrows ---- */
+  /* ---- Bow: volleys grow 1 -> 2 -> 3 -> 5 fan arrows with a faster draw ---- */
   private updateBow(body: FighterBody): void {
     this.rotateFreeWeapon(body);
     const kit = body.kit;
     if (body.stunTimer > 0) return;
     const w = kit.weapon;
     const t = kit.tuning;
-    kit.fireTimer -= DT;
+    const od = overdriveFor(body);
+    kit.fireTimer -= DT * od.speed;
     if (kit.fireTimer > 0) return;
     const target = this.getPrimary(1 - body.side);
     if (!target || !target.alive) return;
-    kit.fireTimer = w.fireInterval;
+    const arrowCount = arrowCountFor(kit.bowHits);
+    kit.bowBonusArrows = arrowCount - 1;
+    // Faster draw as the volley grows (0.95s → 0.51s for 5 arrows).
+    kit.fireTimer = Math.max(1.2, w.fireInterval - 0.13 * (arrowCount - 1));
 
     const volleys = body.buffs.includes('triple') ? 3 : 1;
-    const arrowCount = 1 + kit.bowBonusArrows;
     const distToTarget = Math.hypot(target.x - body.x, target.y - body.y);
     const leadT = (distToTarget / Math.max(1, w.projectileSpeed)) * 0.82;
     const baseAim =
       Math.atan2(target.y + target.vy * leadT - body.y, target.x + target.vx * leadT - body.x) + (this.rng.next() - 0.5) * 0.045;
     const arrowDamage = (t.arrowDamage ?? w.damage) * body.damageMult;
     const radius = 9 * body.sizeMult;
-    const bounces = t.arrowBounces ?? 1;
+    const bounces = arrowCount >= 5 ? 1 : 0;
+    const spreadStep = arrowCount >= 5 ? 0.14 : 0.15;
     let shotAny = false;
 
     for (let v = 0; v < volleys; v++) {
       const volleyOffset = (v - (volleys - 1) / 2) * 0.24;
       for (let i = 0; i < arrowCount; i++) {
-        const spread = (i - (arrowCount - 1) / 2) * 0.11;
+        const spread = (i - (arrowCount - 1) / 2) * spreadStep;
         const ang = baseAim + volleyOffset + spread + (this.rng.next() - 0.5) * 0.035;
         const startX = body.x + Math.cos(ang) * (body.radius + 6);
         const startY = body.y + Math.sin(ang) * (body.radius + 6);
@@ -1522,7 +1798,8 @@ export class MatchEngine implements EscalationHost {
           vx: Math.cos(ang) * w.projectileSpeed,
           vy: Math.sin(ang) * w.projectileSpeed,
           radius,
-          damage: arrowDamage,
+          // Center arrow deals full damage; fan arrows deal 55% so volleys stay balanced in 1v1.
+          damage: arrowDamage * (i === 0 ? 1 : 0.5),
           life: 3.2,
           maxLife: 3.2,
           age: 0,
@@ -1552,21 +1829,23 @@ export class MatchEngine implements EscalationHost {
     const t = kit.tuning;
     kit.fireTimer -= DT;
     if (kit.fireTimer > 0) return;
-    const activeCap = (t.boomActiveCap ?? 2) + (body.buffs.includes('triple') ? 2 : 0);
+    const od = overdriveFor(body);
+    kit.fireTimer -= DT * (od.speed - 1);
+    const throws = Math.max(1, kit.boomGlaives) + (body.buffs.includes('triple') ? 2 : 0);
+    const activeCap = Math.max(t.boomActiveCap ?? 3, throws);
     const active = this.projectiles.filter((p) => p.kind === 'boomerang' && p.ownerUid === body.uid && p.side === body.side).length;
     if (active >= activeCap) {
-      kit.fireTimer = 0.15;
+      kit.fireTimer = 0.12;
       return;
     }
     const target = this.getPrimary(1 - body.side);
     if (!target || !target.alive) return;
-    kit.fireTimer = w.fireInterval;
-    const throws = body.buffs.includes('triple') ? 3 : 1;
+    kit.fireTimer = w.fireInterval * (1 - 0.04 * (throws - 1));
     const aim = this.aimAngleAt(body, target);
     const speed = w.projectileSpeed;
-    const damage = w.damage * body.damageMult * (0.55 + 0.45 * Math.min(2.6, body.sizeMult));
+    const damage = w.damage * 0.95 * body.damageMult * (0.55 + 0.45 * Math.min(2.0, body.sizeMult)) * (1 + 0.06 * (throws - 1));
     for (let i = 0; i < throws; i++) {
-      const ang = aim + (i - (throws - 1) / 2) * 0.34;
+      const ang = aim + (i - (throws - 1) / 2) * 0.3;
       this.projectiles.push({
         uid: this.nextProjUid++,
         side: body.side,
@@ -1596,29 +1875,40 @@ export class MatchEngine implements EscalationHost {
     this.emit('shoot', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'boomerang' });
   }
 
-  /* ---- Laser: charges, fires an instant piercing beam, charge drops per hit ---- */
+  /* ---- Laser V2: 1.4s -> 1.1s -> 0.8s -> 0.45s charge, then double/triple spread beams ---- */
   private updateLaser(body: FighterBody): void {
     this.rotateFreeWeapon(body);
     const kit = body.kit;
     if (body.stunTimer > 0) return;
     const t = kit.tuning;
-    kit.chargeTimer += DT;
+    const od = overdriveFor(body);
+    // V2 tiers: 1.4s → 1.1s (5 shots) → 0.8s (12 shots); 0.45s rapid barrage unlocks in Critical Overdrive (<25% HP).
+    // Each shot also has a short prism recovery window so the laser never becomes a non-stop hose.
+    kit.laserChargeTime = od.crit ? (t.chargeMin ?? 0.45) : kit.laserShots >= 12 ? 0.8 : kit.laserShots >= 5 ? 1.1 : (t.chargeBase ?? 1.4);
+    kit.chargeTimer += DT * (1 + (od.speed - 1) * 0.5);
     if (kit.chargeTimer < kit.laserChargeTime) return;
     const target = this.getPrimary(1 - body.side);
     if (!target || !target.alive) {
       kit.chargeTimer = kit.laserChargeTime;
       return;
     }
-    kit.chargeTimer = 0;
+    const recover = od.crit ? 0.62 : kit.laserShots >= 12 ? 1.28 : kit.laserShots >= 5 ? 1.52 : 1.75;
+    kit.chargeTimer = -recover;
     const baseAim = Math.atan2(target.y - body.y, target.x - body.x);
-    const beams = body.buffs.includes('triple') ? 3 : 1;
-    const width = (t.beamWidth ?? 30) * body.sizeMult;
+    const crit = od.crit;
+    const beams = Math.min(3, crit ? 2 + (kit.laserShots >= 12 ? 1 : 0) : kit.laserShots >= 12 ? 2 : 1);
+    kit.laserShots++;
+    const shots = kit.laserShots;
+    const width = (t.beamWidth ?? 26) * body.sizeMult * (1 + 0.06 * Math.min(6, shots));
     const range = t.beamRange ?? 1400;
-    const dmg = (t.laserDamage ?? kit.weapon.damage) * body.damageMult * this.escalation.damageScale;
+    // Split beams divide the same total damage (spread coverage, fair single-target DPS).
+    const dmg = ((t.laserDamage ?? 12) + 0.4 * Math.min(4, shots)) / beams * body.damageMult * this.escalation.damageScale;
+    const life = (t.beamLife ?? 0.26) * (beams >= 3 ? 1.25 : 1);
+    const spread = beams <= 2 ? 0.17 : 0.15;
     let beamHit = false;
 
     for (let i = 0; i < beams; i++) {
-      const angle = baseAim + (i - (beams - 1) / 2) * 0.2;
+      const angle = baseAim + (i - (beams - 1) / 2) * spread;
       const dx = Math.cos(angle);
       const dy = Math.sin(angle);
       const beam: Beam = {
@@ -1630,8 +1920,8 @@ export class MatchEngine implements EscalationHost {
         angle,
         width,
         range,
-        life: (t.beamLife ?? 0.3) * (body.buffs.includes('triple') ? 1.15 : 1),
-        maxLife: (t.beamLife ?? 0.3) * (body.buffs.includes('triple') ? 1.15 : 1),
+        life,
+        maxLife: life,
         color: body.color,
         accent: body.accent,
       };
@@ -1645,12 +1935,13 @@ export class MatchEngine implements EscalationHost {
         if (along < -e.radius || along > range) continue;
         const perp = Math.abs(-rx * dy + ry * dx);
         if (perp > width / 2 + e.radius) continue;
-        e.vx += dx * 150;
-        e.vy += dy * 150;
+        e.vx += dx * 40;
+        e.vy += dy * 40;
         this.clampSpeed(e);
         this.setSquash(e, dx, dy);
+        const hpBefore = e.hp;
         this.dealDamage(body, e, dmg, { kind: 'beam', counted: true, attacker: body, hitstop: 4, sourceSide: body.side });
-        if (e.hp <= 0 && e.alive) {
+        if (hpBefore > 0 && e.hp <= 0) {
           e.alive = false;
           this.handleLethal(e);
         }
@@ -1666,14 +1957,16 @@ export class MatchEngine implements EscalationHost {
           heavy: true,
         });
         beamHit = true;
-        if (e.role === 'primary' || e.role === 'boss') {
-          kit.laserChargeTime = Math.max(t.chargeMin ?? 0.6, kit.laserChargeTime - (t.chargeDrop ?? 0.11));
-          this.emitScale(body);
-        }
       }
     }
     if (beamHit) this.requestHitstop(4);
-    this.emit('shoot', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'laser' });
+    // Recoil kickback.
+    body.vx -= Math.cos(baseAim) * 24;
+    body.vy -= Math.sin(baseAim) * 24;
+    this.clampSpeed(body);
+    this.setSquash(body, -Math.cos(baseAim), -Math.sin(baseAim));
+    this.emit('shoot', { side: body.side, uid: body.uid, x: body.x, y: body.y, kind: 'laser', value: String(beams) });
+    this.emitScale(body);
   }
 
   private updateBeams(): void {
@@ -1688,14 +1981,26 @@ export class MatchEngine implements EscalationHost {
   private updateMelee(attacker: FighterBody): void {
     const kit = attacker.kit;
     const w = kit.weapon;
-    const spin = w.spin * attacker.spinMult * (attacker.stunTimer > 0 ? 0.15 : 1);
-    const prevAngle = attacker.weaponAngle;
-    const nextAngle = normAngle(prevAngle + spin * DT);
-    attacker.weaponAngle = nextAngle;
+    const beh = kit.behavior;
+    const od = overdriveFor(attacker);
+    const stunScale = attacker.stunTimer > 0 ? (beh === 'shield' ? 0.2 : 0.15) : 1;
+    const spin = w.spin * attacker.spinMult * od.speed * stunScale;
+    let prevAngle = attacker.weaponAngle;
+    let nextAngle: number;
+    if (beh === 'shield') {
+      // updateShield already advanced the aegis angle this frame.
+      nextAngle = attacker.weaponAngle;
+      prevAngle = normAngle(nextAngle - spin * DT);
+    } else {
+      nextAngle = normAngle(prevAngle + spin * DT);
+      attacker.weaponAngle = nextAngle;
+    }
 
     const arms = attacker.buffs.includes('triple') ? 3 : 1;
-    const tipR = (w.orbit + w.reach) * attacker.sizeMult;
-    const bladeInner = Math.max(0, w.orbit - w.reach) * attacker.sizeMult;
+    const grow = kit.bladeGrow || 1;
+    const reachEff = w.reach * grow;
+    const tipR = (w.orbit + reachEff) * attacker.sizeMult;
+    const bladeInner = Math.max(0, w.orbit - reachEff) * attacker.sizeMult;
     const sweep = spin * DT;
     const targets = this.enemyBodies(attacker.side);
     if (targets.length === 0) return;
@@ -1703,7 +2008,7 @@ export class MatchEngine implements EscalationHost {
     for (let arm = 0; arm < arms; arm++) {
       const offset = (arm * TAU) / 3;
       const mid = prevAngle + offset + sweep * 0.5;
-      const hitR = w.hitRadius * attacker.sizeMult * (arm > 0 ? 0.8 : 1);
+      const hitR = w.hitRadius * attacker.sizeMult * (0.85 + 0.15 * grow) * (arm > 0 ? 0.8 : 1);
       for (const target of targets) {
         const key = arm === 0 ? target.uid : arm * 1_000_000 + target.uid;
         if (kit.cooldowns.has(key)) continue;
@@ -1715,7 +2020,8 @@ export class MatchEngine implements EscalationHost {
         // Swept annular sector: did the blade sweep across the target this frame?
         const halfWidth = sweep * 0.5 + Math.asin(Math.min(1, (hitR + target.radius) / Math.max(d, 1)));
         if (Math.abs(angleDiff(Math.atan2(dy, dx), mid)) > halfWidth) continue;
-        kit.cooldowns.set(key, w.hitInterval * (arm > 0 ? 1.2 : 1));
+        const haste = kit.archetype === 'dagger' ? 1 / Math.min(1.9, attacker.spinMult) : 1;
+        kit.cooldowns.set(key, ((w.hitInterval * MELEE_CADENCE) / od.speed) * haste * (arm > 0 ? 1.2 : 1));
         this.applyMeleeHit(attacker, target, arm);
       }
     }
@@ -1727,7 +2033,14 @@ export class MatchEngine implements EscalationHost {
     const t = kit.tuning;
     const beh = kit.behavior;
     const armMult = armIndex > 0 ? 0.6 : 1;
-    const base = (w.damage + kit.bonusDamage) * attacker.damageMult * armMult;
+    const slamMultNow = slamMultFor(kit);
+    let base = (w.damage + kit.bonusDamage) * attacker.damageMult * armMult;
+    let usedCharge = 0;
+    if (kit.archetype === 'hammer' && kit.charge > 0) {
+      usedCharge = kit.charge;
+      base += usedCharge * 1.1 * attacker.damageMult * armMult;
+      kit.charge = 0;
+    }
     const dmg = base * this.escalation.damageScale;
 
     // Knockback along attacker -> target.
@@ -1741,8 +2054,10 @@ export class MatchEngine implements EscalationHost {
     }
     dx /= d;
     dy /= d;
-    target.vx += dx * w.knockback;
-    target.vy += dy * w.knockback;
+    let kb = w.knockback * armMult;
+    if (kit.archetype === 'hammer') kb *= 1 + 0.08 * Math.min(8, kit.hitCount) + usedCharge * 0.1;
+    target.vx += dx * kb;
+    target.vy += dy * kb;
     this.clampSpeed(target);
     this.setSquash(target, dx, dy);
 
@@ -1757,29 +2072,65 @@ export class MatchEngine implements EscalationHost {
 
     kit.hitCount++;
 
-    // Hammer wall-slam mark.
+    // Sword / Dagger: visible blade growth (+8% / +5% per hit).
+    const growth = t.bladeGrow ?? (kit.archetype === 'dagger' ? 0.05 : 0);
+    if (growth > 0) {
+      const cap = kit.archetype === 'dagger' ? 1.45 : 1.8;
+      kit.bladeGrow = Math.min(cap, kit.bladeGrow * (1 + growth));
+    }
+
+    // Hammer wall-slam mark (grows 1.8x → 2.4x → 3.2x with hits).
     if (beh === 'melee' && t.slamMult !== undefined) {
       target.hammerMark = {
         byUid: attacker.uid,
         bySide: attacker.side,
-        expires: this.time + (t.slamWindow ?? 1.0),
-        bonus: dmg * t.slamMult,
+        expires: this.time + (t.slamWindow ?? 1.2),
+        // Slam replaces the hit's damage with base × slamMult (1.8x → 2.4x → 3.2x total).
+        bonus: dmg * (slamMultNow - 1),
       };
     }
 
-    // Clone: spawn a mini-clone every N primary hits.
-    if (beh === 'clone') {
-      kit.cloneHits++;
-      const every = t.cloneEvery ?? 4;
-      if (kit.cloneHits % every === 0) this.spawnClone(attacker);
+    // Dagger: dash burst every 2 hits.
+    if (kit.archetype === 'dagger' && kit.hitCount % 2 === 0) {
+      attacker.vx += dx * 260;
+      attacker.vy += dy * 260;
+      this.clampSpeed(attacker);
     }
 
-    // Poison: apply one venom stack per hit.
+    // Clone: splits faster as HP drops (4 -> 3 -> 2 hits, double spawn below 25%).
+    if (beh === 'clone') {
+      kit.cloneHits++;
+      const frac = attacker.hp / Math.max(1, attacker.maxHp);
+      const every = frac < 0.25 ? 2 : frac < 0.5 ? 3 : t.cloneEvery ?? 4;
+      const burst = frac < 0.25 ? 2 : 1;
+      if (kit.cloneHits % every === 0) {
+        this.spawnClone(attacker);
+        if (burst > 1) this.spawnClone(attacker);
+      }
+    }
+
+    // Poison: stacking venom + spread bursts on contact.
     if (beh === 'poison') {
-      const cap = t.poisonCap ?? 8;
-      target.venomStacks = Math.min(cap, target.venomStacks + 1);
+      const cap = t.poisonCap ?? 12;
+      const add = kit.hitCount % 3 === 0 ? 2 : 1;
+      target.venomStacks = Math.min(cap, target.venomStacks + add);
       target.venomSourceSide = attacker.side;
       kit.venomApplied = Math.max(kit.venomApplied, target.venomStacks);
+      if (kit.hitCount % 3 === 0) {
+        for (const e of this.bodies) {
+          if (!e.alive || e === target || e.side === attacker.side) continue;
+          if (Math.hypot(e.x - target.x, e.y - target.y) > 150 + e.radius) continue;
+          e.venomStacks = Math.min(cap, e.venomStacks + 1);
+          e.venomSourceSide = attacker.side;
+        }
+      }
+    }
+
+    // Shield: melee bash loads a little rune charge and can trigger the counter.
+    if (beh === 'shield') {
+      const maxCharge = t.parryChargeMax ?? 26;
+      kit.parryCharge = Math.min(maxCharge * 1.8, kit.parryCharge + 3);
+      if (kit.parryCharge >= maxCharge && attacker.alive) this.releaseShieldCounter(attacker);
     }
 
     // Generic scaling (hits on summoned minis only feed half a stack).
@@ -1798,7 +2149,15 @@ export class MatchEngine implements EscalationHost {
       heavy: hitstop >= 5,
     });
 
-    if (kit.scaling.type === 'damage' || kit.scaling.type === 'speed' || kit.scaling.type === 'size' || beh === 'poison' || beh === 'clone') {
+    if (
+      kit.scaling.type === 'damage' ||
+      kit.scaling.type === 'speed' ||
+      kit.scaling.type === 'size' ||
+      beh === 'poison' ||
+      beh === 'clone' ||
+      kit.archetype === 'laser' ||
+      kit.archetype === 'boomerang'
+    ) {
       this.emitScale(attacker);
     }
   }
@@ -1808,12 +2167,12 @@ export class MatchEngine implements EscalationHost {
     const sc = kit.scaling;
     const armMult = (armIndex > 0 ? 0.5 : 1) * (miniTarget ? 0.5 : 1);
     if (sc.type === 'damage') {
-      kit.bonusDamage += sc.perHit * armMult;
+      kit.bonusDamage = Math.min(10, kit.bonusDamage + sc.perHit * armMult);
     } else if (sc.type === 'speed') {
       const grow = 1 + sc.perHit * (miniTarget ? 0.5 : 1);
       kit.speedStacks++;
-      attacker.speedMult *= grow;
-      attacker.spinMult = Math.min(4, attacker.spinMult * grow);
+      attacker.speedMult = Math.min(1.85, attacker.speedMult * grow);
+      attacker.spinMult = Math.min(3.6, attacker.spinMult * grow);
       attacker.vx *= grow;
       attacker.vy *= grow;
       this.clampSpeed(attacker);
@@ -1833,12 +2192,12 @@ export class MatchEngine implements EscalationHost {
       behavior: 'melee',
       archetype: 'clone',
       weapon: {
-        orbit: 22,
-        reach: 20,
-        hitRadius: 13,
-        spin: 6.6,
-        damage: (t.cloneDamage ?? 2.0) / (owner.damageMult || 1),
-        hitInterval: t.cloneInterval ?? 0.65,
+        orbit: 24,
+        reach: 24,
+        hitRadius: 15,
+        spin: 8.0,
+        damage: (t.cloneDamage ?? 12.0) / (owner.damageMult || 1),
+        hitInterval: t.cloneInterval ?? 0.24,
         knockback: 120,
         fireInterval: 0,
         projectileSpeed: 0,
@@ -1854,15 +2213,15 @@ export class MatchEngine implements EscalationHost {
       y: owner.y + Math.sin(ang) * (owner.radius + 22),
       vx: Math.cos(ang) * 420 + owner.vx * 0.3,
       vy: Math.sin(ang) * 420 + owner.vy * 0.3,
-      radius: 15,
-      baseSpeed: 380,
-      sizeMult: 0.8,
+      radius: 17,
+      baseSpeed: 470,
+      sizeMult: 0.85,
       damageMult: owner.damageMult,
       emblem: 'clone',
     });
     mini.name = owner.name;
     // Never spawn a mini inside another body or outside the walls.
-    for (let pass = 0; pass < 8; pass++) {
+    for (let pass = 0; pass < 32; pass++) {
       const bb = this.bounds;
       mini.x = clamp(mini.x, bb.left + mini.radius, bb.right - mini.radius);
       mini.y = clamp(mini.y, bb.top + mini.radius, bb.bottom - mini.radius);
@@ -1872,7 +2231,7 @@ export class MatchEngine implements EscalationHost {
         let ox = mini.x - other.x;
         let oy = mini.y - other.y;
         let od = Math.hypot(ox, oy);
-        const minD = mini.radius + other.radius + 1;
+        const minD = mini.radius + other.radius + 1.2;
         if (od >= minD) continue;
         if (od < 1e-4) {
           ox = Math.cos(ang);
@@ -1884,6 +2243,30 @@ export class MatchEngine implements EscalationHost {
         moved = true;
       }
       if (!moved) break;
+    }
+    // Final deterministic fallback: scan rings around the owner for a free slot.
+    const bb2 = this.bounds;
+    const freeAt = (x: number, y: number): boolean => {
+      if (x < bb2.left + mini.radius || x > bb2.right - mini.radius || y < bb2.top + mini.radius || y > bb2.bottom - mini.radius) return false;
+      for (const other of this.bodies) {
+        if (!other.alive) continue;
+        if (Math.hypot(other.x - x, other.y - y) < mini.radius + other.radius + 1.5) return false;
+      }
+      return true;
+    };
+    let placed = freeAt(mini.x, mini.y);
+    for (let ring = 1; ring <= 10 && !placed; ring++) {
+      const rad = (owner.radius + mini.radius + 6) + ring * 16;
+      for (let k = 0; k < 12 && !placed; k++) {
+        const a2 = ang + (k / 12) * TAU * (k % 2 === 0 ? 1 : -1);
+        const nx = clamp(owner.x + Math.cos(a2) * rad, bb2.left + mini.radius + 1, bb2.right - mini.radius - 1);
+        const ny = clamp(owner.y + Math.sin(a2) * rad, bb2.top + mini.radius + 1, bb2.bottom - mini.radius - 1);
+        if (freeAt(nx, ny)) {
+          mini.x = nx;
+          mini.y = ny;
+          placed = true;
+        }
+      }
     }
     this.clampSpeed(mini);
     this.bodies.push(mini);
@@ -1930,8 +2313,8 @@ export class MatchEngine implements EscalationHost {
           if (!p.reflected && d <= owner.radius + p.radius + 4) {
             this.projectiles.splice(i, 1);
             const t = owner.kit.tuning;
-            const grow = t.boomGrow ?? 0.12;
-            const capSize = t.boomCap ?? 2.6;
+            const grow = t.boomGrow ?? 0.08;
+            const capSize = t.boomCap ?? 2.0;
             const before = owner.sizeMult;
             // Boomerang growth is relative to its own growth cap, not the giant buff.
             const giantMult = owner.buffs.includes('giant') ? 2 : 1;
@@ -2056,10 +2439,16 @@ export class MatchEngine implements EscalationHost {
         if (owner && owner.alive && owner.kit.behavior === 'bow' && p.kind === 'arrow' && !p.reflected && !e.isMini) {
           owner.kit.hitCount++;
           owner.kit.bowHits++;
-          const every = owner.kit.tuning.arrowsEvery ?? 3;
-          const capArrows = owner.kit.tuning.arrowCap ?? 4;
-          if (owner.kit.bowHits % every === 0 && owner.kit.bowBonusArrows < capArrows) {
-            owner.kit.bowBonusArrows++;
+          const prev = owner.kit.bowBonusArrows;
+          owner.kit.bowBonusArrows = arrowCountFor(owner.kit.bowHits) - 1;
+          if (owner.kit.bowBonusArrows > prev) this.emitScale(owner);
+        }
+        if (owner && owner.alive && p.kind === 'boomerang' && !p.reflected && !e.isMini) {
+          owner.kit.boomHits++;
+          owner.kit.hitCount++;
+          const nextGlaives = Math.min(3, 1 + Math.floor(owner.kit.boomHits / 4));
+          if (nextGlaives > owner.kit.boomGlaives) {
+            owner.kit.boomGlaives = nextGlaives;
             this.emitScale(owner);
           }
         }
@@ -2091,10 +2480,13 @@ export class MatchEngine implements EscalationHost {
     for (const b of this.bodies) {
       if (!b.alive) continue;
 
-      // Poison DoT: 1 HP/s per stack.
+      // Poison DoT: ticks faster as the poison fighter lands more hits (V2).
       if (b.venomStacks > 0) {
-        const dmg = b.venomStacks * VENOM_DPS_PER_STACK * DT * this.escalation.damageScale;
-        const attacker = b.venomSourceSide !== null ? this.getPrimary(b.venomSourceSide) : null;
+        const poisonSrc = b.venomSourceSide !== null ? this.getPrimary(b.venomSourceSide) : null;
+        const tickMult = 1 + Math.min(0.8, (poisonSrc?.kit.hitCount ?? 0) * 0.04);
+        const dpsBase = (poisonSrc?.kit.tuning.poisonDps ?? 0.8) * tickMult;
+        const dmg = b.venomStacks * VENOM_DPS_PER_STACK * dpsBase * DT * this.escalation.damageScale;
+        const attacker = poisonSrc;
         const actual = this.dealDamage(attacker && attacker.alive ? attacker : null, b, dmg, {
           kind: 'venom',
           counted: false,
@@ -2129,10 +2521,11 @@ export class MatchEngine implements EscalationHost {
       for (const m of this.bodies) {
         if (!m.alive || m.kit.behavior !== 'magnet' || m.side === b.side) continue;
         const t = m.kit.tuning;
-        const radius = (t.auraRadius ?? 175) * (1 + 0.5 * (m.sizeMult - 1));
+        const radius = (t.auraRadius ?? 190) * (1 + 0.5 * (m.sizeMult - 1));
         const d = Math.hypot(b.x - m.x, b.y - m.y);
         if (d > radius + b.radius) continue;
-        const dmg = (t.auraDps ?? 3.2) * m.damageMult * DT * this.escalation.damageScale * (m.buffs.includes('triple') ? 1.2 : 1);
+        const auraGrow = 1 + 0.03 * Math.min(10, m.kit.hitCount);
+        const dmg = (t.auraDps ?? 7.5) * m.damageMult * auraGrow * DT * this.escalation.damageScale * (m.buffs.includes('triple') ? 1.2 : 1);
         const actual = this.dealDamage(m, b, dmg, {
           kind: 'aura',
           counted: false,
@@ -2192,21 +2585,77 @@ export class MatchEngine implements EscalationHost {
 
   private dealDamage(attacker: FighterBody | null, target: FighterBody, amount: number, opts: DamageOptions): number {
     if (!target.alive || amount <= 0) return 0;
+    amount *= DAMAGE_PACE;
+    // V2: attacker's low-HP Overdrive power scaling applies to every outgoing hit.
+    if (attacker && attacker.alive && attacker !== target && attacker.side !== target.side) {
+      amount *= overdriveFor(attacker).power;
+    }
     let remaining = amount;
     const absorbed = this.absorbWithShield(target, remaining);
     remaining -= absorbed;
     const sourceSide = opts.sourceSide ?? attacker?.side ?? (target.side === 0 ? 1 : 0);
+    const direct = !LAST_STAND_EXEMPT_KINDS.has(opts.kind);
 
     if (absorbed > 0) target.lastHitTime = this.time;
 
     let hpDamage = 0;
     if (remaining > 0) {
-      hpDamage = Math.min(target.hp, remaining);
-      target.hp -= hpDamage;
-      target.lastHitTime = this.time;
-      if (opts.flash !== false) target.flashFrames = 2;
-      if (opts.kind !== 'venom' && opts.kind !== 'aura' && opts.kind !== 'lava') {
-        target.squashFrames = 6;
+      const isMain = target.role === 'primary' || target.role === 'boss';
+      // V2: once-per-match 1-HP LAST STAND when a fighter above 10 HP would take a direct hit that kills them
+      // or leaves them in the 1–3 HP danger zone (from >10 HP, so chip damage never triggers it).
+      if (isMain && direct && !target.lastStandUsed && target.hp > 10 && target.hp - remaining <= 6) {
+        hpDamage = target.hp - 1;
+        target.hp = 1;
+        target.lastHitTime = this.time;
+        target.lastStandUsed = true;
+        target.lastStandTimer = LAST_STAND_SECONDS;
+        target.lastStandFlash = 16;
+        target.flashFrames = 5;
+        if (this.lastStandSide === null) {
+          this.lastStandSide = target.side;
+          this.lastStandTime = this.time;
+        }
+        // Short knockback shockwave pushes every enemy away.
+        for (const e of this.bodies) {
+          if (!e.alive || e.side === target.side) continue;
+          let sdx = e.x - target.x;
+          let sdy = e.y - target.y;
+          const dist = Math.hypot(sdx, sdy);
+          if (dist > 420) continue;
+          if (dist < 1e-4) {
+            sdx = 1;
+            sdy = 0;
+          } else {
+            sdx /= dist;
+            sdy /= dist;
+          }
+          const imp = 1080 * (1 - dist / 560);
+          e.vx += sdx * imp;
+          e.vy += sdy * imp;
+          e.stunTimer = Math.max(e.stunTimer, 0.5);
+          this.clampSpeed(e);
+          this.setSquash(e, sdx, sdy);
+        }
+        this.lowHpSeen[target.side] = true;
+        this.requestHitstop(5);
+        this.emit('last_stand', {
+          side: target.side,
+          otherSide: sourceSide,
+          uid: target.uid,
+          x: target.x,
+          y: target.y,
+          value: '1 HP',
+          kind: opts.kind,
+        });
+        this.emit('shockwave', { side: target.side, otherSide: sourceSide, x: target.x, y: target.y, kind: 'last_stand' });
+      } else {
+        hpDamage = Math.min(target.hp, remaining);
+        target.hp -= hpDamage;
+        target.lastHitTime = this.time;
+        if (opts.flash !== false) target.flashFrames = 2;
+        if (opts.kind !== 'venom' && opts.kind !== 'aura' && opts.kind !== 'lava') {
+          target.squashFrames = 6;
+        }
       }
     }
 
@@ -2230,15 +2679,36 @@ export class MatchEngine implements EscalationHost {
     const team = this.teamHp(target.side);
     if (team < this.lowestHp[target.side]) this.lowestHp[target.side] = team;
 
-    // Lifesteal (archetype or Vampire buff, whichever is higher).
-    if (attacker && attacker.alive) {
-      const rate = Math.max(attacker.kit.tuning.lifesteal ?? 0, attacker.buffs.includes('vampire') ? VAMPIRE_BUFF_LIFESTEAL : 0);
+    // Lifesteal (Vampire steps 25% → 45% → 65%, or Vampire buff, whichever is higher).
+    if (attacker && attacker.alive && attacker !== target) {
+      const kitRate = attacker.kit.behavior === 'scythe' ? Math.max(vampireLifestealFor(attacker.kit.hitCount), attacker.kit.wildIs ? 0 : 0.25) : attacker.kit.tuning.lifesteal ?? 0;
+      const rate = Math.max(kitRate, attacker.buffs.includes('vampire') ? VAMPIRE_BUFF_LIFESTEAL : 0);
       if (rate > 0) {
         const before = attacker.hp;
         attacker.hp = Math.min(attacker.maxHp, attacker.hp + effective * rate);
         const healed = attacker.hp - before;
-        if (healed >= 1) {
-          this.emit('heal', { side: attacker.side, uid: attacker.uid, x: attacker.x, y: attacker.y, damage: healed, kind: 'lifesteal' });
+        if (healed >= 0.8) {
+          // Orbs fly from the victim back to the Vampire.
+          this.emit('heal', { side: attacker.side, uid: attacker.uid, x: target.x, y: target.y, toX: attacker.x, toY: attacker.y, damage: healed, kind: 'lifesteal' });
+        }
+      }
+    }
+
+    // V2 Critical hit-heal: +4 → +10 HP on clean weapon hits below 25% HP or during Last Stand.
+    if (attacker && attacker.alive && attacker !== target && CLEAN_HIT_KINDS.has(opts.kind) && opts.counted !== false) {
+      const odA = overdriveFor(attacker);
+      const lockedUntil = this.critHealLock.get(attacker.uid) ?? -1;
+      const inLastStand = attacker.lastStandTimer > 0;
+      // Last Stand: peak hit-heal +10 HP on EVERY clean hit for 4s. Normal Critical heal ticks every 2.4s.
+      if (odA.crit && (inLastStand || this.time >= lockedUntil)) {
+        if (!inLastStand) this.critHealLock.set(attacker.uid, this.time + 2.4);
+        const frac = attacker.hp / Math.max(1, attacker.maxHp);
+        const heal = inLastStand ? 10 : 4 + 6 * clamp((0.25 - frac) / 0.15, 0, 1);
+        const before = attacker.hp;
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+        const healed = attacker.hp - before;
+        if (healed >= 0.5) {
+          this.emit('heal', { side: attacker.side, uid: attacker.uid, x: target.x, y: target.y, toX: attacker.x, toY: attacker.y, damage: healed, kind: 'overdrive' });
         }
       }
     }
@@ -2388,30 +2858,33 @@ export class MatchEngine implements EscalationHost {
     const kit = body.kit;
     const w = kit.weapon;
     const t = kit.tuning;
+    if (kit.wildIs) return { label: 'FORM', value: (kit.wildForm ?? 'wild').toUpperCase() };
     switch (kit.behavior) {
       case 'scythe':
-        return { label: 'HEAL', value: `${Math.round((t.lifesteal ?? 0.35) * 100)}%` };
+        return { label: 'HEAL', value: `${Math.round(vampireLifestealFor(kit.hitCount) * 100)}%` };
       case 'bow':
-        return { label: 'ARROWS', value: `${1 + kit.bowBonusArrows}` };
+        return { label: 'ARROWS', value: `${arrowCountFor(kit.bowHits)}` };
       case 'clone': {
         const active = this.bodies.filter((b) => b.alive && b.side === body.side && b.role === 'clone').length;
         return { label: 'CLONES', value: `${active}` };
       }
-      case 'shield':
-        return { label: 'HEAL', value: `+${t.parryHeal ?? 4}` };
+      case 'shield': {
+        const maxC = t.parryChargeMax ?? 26;
+        return { label: 'CHARGE', value: `${Math.min(99, Math.round((kit.parryCharge / maxC) * 100))}%` };
+      }
       case 'boomerang':
-        return { label: 'SIZE', value: `${body.sizeMult.toFixed(2)}x` };
+        return { label: 'GLAIVES', value: `${kit.boomGlaives}` };
       case 'laser':
-        return { label: 'CHARGE', value: `${kit.laserChargeTime.toFixed(1)}s` };
+        return { label: 'CHARGE', value: `${kit.laserChargeTime.toFixed(2)}s x${this.laserBeamCount(body)}` };
       case 'magnet':
         return { label: 'AURA', value: kit.magnetMode === 'pull' ? 'PULL' : 'REPEL' };
       case 'poison':
         return { label: 'VENOM', value: `x${kit.venomApplied}` };
       default: {
         const sc = kit.scaling;
+        if (kit.archetype === 'hammer' || t.slamMult !== undefined) return { label: 'SLAM', value: `${slamMultFor(kit).toFixed(1)}x` };
         if (sc.type === 'speed') return { label: sc.label, value: `${body.speedMult.toFixed(1)}x` };
         if (sc.type === 'size') return { label: sc.label, value: `${body.sizeMult.toFixed(2)}x` };
-        if (t.slamMult !== undefined) return { label: 'SLAM', value: `${t.slamMult}x` };
         return { label: sc.label, value: `${Math.round((w.damage + kit.bonusDamage) * body.damageMult)}` };
       }
     }
@@ -2471,6 +2944,15 @@ export class MatchEngine implements EscalationHost {
       clutchSide: this.clutchSide,
       clutchHp: this.clutchHp,
       clutchTime: this.clutchTime,
+      lastStandSide: this.lastStandSide,
+      lastStandTime: this.lastStandTime,
+      lowHpSeen: [this.lowHpSeen[0], this.lowHpSeen[1]],
+      lowHpRecovered: [this.lowHpRecovered[0], this.lowHpRecovered[1]],
+      sub15ComebackSides: [
+        this.lowHpRecovered[0] || (winnerSide === 0 && this.lowHpSeen[0]),
+        this.lowHpRecovered[1] || (winnerSide === 1 && this.lowHpSeen[1]),
+      ],
+      clutchWinner: winnerSide !== null && (this.lastStandSide === winnerSide || this.lowHpSeen[winnerSide]),
       wallSlams: [this.wallSlams[0], this.wallSlams[1]],
       parries: this.parries,
       clonesSpawned: this.clonesSpawned,

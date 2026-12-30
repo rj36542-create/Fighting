@@ -4,6 +4,8 @@
  * stereo 16-bit WAV, which the exporter muxes into the final MP4.
  */
 
+import { SAMPLE_BANK_B64 } from './sampleBank';
+
 export type SfxType =
   | 'card_drop_thud'
   | 'bell_start'
@@ -21,7 +23,13 @@ export type SfxType =
   | 'parry_clang'
   | 'buff_power'
   | 'whoosh'
-  | 'switch_whoosh';
+  | 'switch_whoosh'
+  | 'hammer_slam'
+  | 'vampire_orb'
+  | 'combo_hit'
+  | 'last_stand'
+  | 'tension_pulse'
+  | 'heartbeat';
 
 export interface SfxEvent {
   /** Timeline time in seconds (director clock, including intro offset). */
@@ -53,6 +61,113 @@ export const DEFAULT_GAINS: Record<SfxType, number> = {
   buff_power: 0.68,
   whoosh: 0.34,
   switch_whoosh: 0.45,
+  hammer_slam: 0.82,
+  vampire_orb: 0.34,
+  combo_hit: 0.34,
+  last_stand: 0.92,
+  tension_pulse: 0.36,
+  heartbeat: 0.6,
+};
+
+/* ---------------- CC0 sample bank (Kenney Impact Sounds) ---------------- */
+
+interface DecodedSample {
+  data: Float32Array;
+  rate: number;
+}
+
+const sampleCache = new Map<string, DecodedSample | null>();
+
+function b64ToBytes(b64: string): Uint8Array {
+  if (typeof atob === 'function') {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  return new Uint8Array(Buffer.from(b64, 'base64'));
+}
+
+/** Decode a 16-bit PCM mono WAV sample from the embedded Kenney CC0 bank. */
+export function decodeSample(name: string): DecodedSample | null {
+  if (sampleCache.has(name)) return sampleCache.get(name) ?? null;
+  const b64 = SAMPLE_BANK_B64[name];
+  if (!b64) {
+    sampleCache.set(name, null);
+    return null;
+  }
+  try {
+    const bytes = b64ToBytes(b64);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const rate = view.getUint32(24, true);
+    const channels = view.getUint16(22, true);
+    let off = 12;
+    let dataOff = -1;
+    let dataLen = 0;
+    while (off + 8 <= bytes.length) {
+      const id = String.fromCharCode(bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]);
+      const size = view.getUint32(off + 4, true);
+      if (id === 'data') {
+        dataOff = off + 8;
+        dataLen = size;
+        break;
+      }
+      off += 8 + size + (size % 2);
+    }
+    if (dataOff < 0) {
+      sampleCache.set(name, null);
+      return null;
+    }
+    const frames = Math.floor(dataLen / (2 * channels));
+    const data = new Float32Array(frames);
+    for (let i = 0; i < frames; i++) data[i] = view.getInt16(dataOff + i * 2 * channels, true) / 32768;
+    const dec = { data, rate };
+    sampleCache.set(name, dec);
+    return dec;
+  } catch {
+    sampleCache.set(name, null);
+    return null;
+  }
+}
+
+/** Mix an embedded CC0 sample with pitch/pan/gain (linear resample). */
+export function addSample(
+  L: Float32Array,
+  R: Float32Array,
+  sr: number,
+  startSec: number,
+  name: string,
+  gain: number,
+  pan: number,
+  pitch = 1,
+): void {
+  const s = decodeSample(name);
+  if (!s) return;
+  const start = Math.floor(startSec * sr);
+  const step = (s.rate / sr) * pitch;
+  const total = Math.min(Math.floor(s.data.length / Math.max(0.2, step)), Math.max(0, L.length - start));
+  for (let i = 0; i < total; i++) {
+    const pos = i * step;
+    const i0 = Math.floor(pos);
+    const frac = pos - i0;
+    const a = s.data[i0] ?? 0;
+    const b = s.data[i0 + 1] ?? a;
+    const fadeOut = total - i < 240 ? (total - i) / 240 : 1;
+    mixSample(L, R, start + i, (a + (b - a) * frac) * gain * fadeOut, pan);
+  }
+}
+
+/** Sample layer map: CC0 Kenney impact recordings layered under the synth recipes. */
+export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = {
+  card_drop_thud: [['wood_heavy_0', 0.5]],
+  bell_start: [['bell_heavy_0', 0.55]],
+  weapon_clash: [['metal_heavy_0', 0.62], ['metal_medium_0', 0.32]],
+  parry_clang: [['metal_light_0', 0.72], ['metal_heavy_1', 0.4]],
+  flesh_hit_pop: [['punch_heavy_0', 0.42]],
+  ko_shatter: [['glass_heavy_0', 0.7], ['punch_heavy_1', 0.4]],
+  hammer_slam: [['plate_heavy_0', 0.78]],
+  combo_hit: [['metal_light_1', 0.42]],
+  last_stand: [['plate_heavy_1', 0.45]],
 };
 
 const TAU = Math.PI * 2;
@@ -197,6 +312,10 @@ function playEvent(L: Float32Array, R: Float32Array, sr: number, ev: SfxEvent, r
   const p = ev.pitch;
   const g = ev.gain;
   const pan = ev.pan;
+  const layers = SAMPLE_LAYERS[ev.type];
+  if (layers) {
+    for (const [name, lvl] of layers) addSample(L, R, sr, t, name, lvl * g, pan, p);
+  }
   switch (ev.type) {
     case 'card_drop_thud': {
       addTone(L, R, sr, t, 0.24, { f0: 150 * p, f1: 52 * p, wave: 'sine', gain: 0.75 * g, pan, decay: 12, glide: 0.8 });
@@ -315,6 +434,49 @@ function playEvent(L: Float32Array, R: Float32Array, sr: number, ev: SfxEvent, r
       addTone(L, R, sr, t + 0.08, 0.14, { f0: 420 * p, f1: 840 * p, wave: 'tri', gain: 0.24 * g, pan, decay: 18 });
       break;
     }
+    case 'hammer_slam': {
+      // Deep bass thud + debris rattle (plate_heavy sample layer already added).
+      addTone(L, R, sr, t, 0.55, { f0: 98 * p, f1: 34 * p, wave: 'sine', gain: 0.85 * g, pan, decay: 7, glide: 0.7 });
+      addTone(L, R, sr, t, 0.3, { f0: 190 * p, f1: 80 * p, wave: 'tri', gain: 0.28 * g, pan, decay: 12, glide: 0.8 });
+      addNoise(L, R, sr, t, 0.5, rand, { gain: 0.36 * g, pan, lp: 520, decay: 8 });
+      addNoise(L, R, sr, t + 0.04, 0.32, rand, { gain: 0.16 * g, pan, hp: 1500, decay: 12 });
+      break;
+    }
+    case 'vampire_orb': {
+      // Glassy drain chime.
+      [880 * p, 1174.66 * p, 1567.98 * p].forEach((f, i) => {
+        addTone(L, R, sr, t + i * 0.035, 0.34, { f0: f, wave: 'sine', gain: (0.26 - i * 0.05) * g, pan, decay: 8, attack: 0.002 });
+        addTone(L, R, sr, t + i * 0.035, 0.2, { f0: f * 2.01, wave: 'sine', gain: 0.07 * g, pan, decay: 12, attack: 0.002 });
+      });
+      addNoise(L, R, sr, t, 0.24, rand, { gain: 0.16 * g, pan, hp: 2200, swell: true });
+      break;
+    }
+    case 'combo_hit': {
+      // Crisp ascending combo tick (pitch is stepped up by the director ladder).
+      addTone(L, R, sr, t, 0.09, { f0: 780 * p, f1: 1240 * p, wave: 'tri', gain: 0.3 * g, pan, decay: 30, glide: 0.6 });
+      addTone(L, R, sr, t, 0.08, { f0: 1560 * p, wave: 'sine', gain: 0.14 * g, pan, decay: 34 });
+      addTone(L, R, sr, t, 0.1, { f0: 220 * p, f1: 90 * p, wave: 'sine', gain: 0.34 * g, pan, decay: 24 });
+      break;
+    }
+    case 'last_stand': {
+      // Cinematic bass drop + reversed-style riser + shimmering rescue chord.
+      addNoise(L, R, sr, t, 0.42, rand, { gain: 0.26 * g, pan, hp: 700, swell: true });
+      addTone(L, R, sr, t, 1.05, { f0: 150 * p, f1: 30 * p, wave: 'sine', gain: 0.9 * g, pan, decay: 2.6, glide: 0.75 });
+      addTone(L, R, sr, t, 0.6, { f0: 300 * p, f1: 60 * p, wave: 'saw', gain: 0.16 * g, pan, decay: 5, lp: 600, glide: 0.9 });
+      [523.25, 783.99, 1046.5, 1568].forEach((f, i) => addTone(L, R, sr, t + 0.14 + i * 0.045, 0.7, { f0: f * p, wave: 'tri', gain: 0.14 * g, pan, decay: 5, attack: 0.004 }));
+      addNoise(L, R, sr, t + 0.06, 0.5, rand, { gain: 0.2 * g, pan, hp: 3200, decay: 6 });
+      break;
+    }
+    case 'tension_pulse': {
+      addTone(L, R, sr, t, 0.16, { f0: 84 * p, f1: 58 * p, wave: 'sine', gain: 0.5 * g, pan, decay: 16 });
+      addTone(L, R, sr, t, 0.06, { f0: 168 * p, wave: 'tri', gain: 0.1 * g, pan, decay: 32 });
+      break;
+    }
+    case 'heartbeat': {
+      addTone(L, R, sr, t, 0.14, { f0: 68 * p, f1: 44 * p, wave: 'sine', gain: 0.62 * g, pan, decay: 18 });
+      addTone(L, R, sr, t + 0.17, 0.16, { f0: 58 * p, f1: 38 * p, wave: 'sine', gain: 0.48 * g, pan, decay: 18 });
+      break;
+    }
   }
   void seed;
 }
@@ -353,13 +515,20 @@ export function renderSfxToWav(events: SfxEvent[], durationSec: number, sampleRa
   writeStr(36, 'data');
   view.setUint32(40, dataBytes, true);
 
+  // Master loudness target: normalise program RMS toward ~-18 dBFS (≈ -16 LUFS stereo).
+  let sumSq = 0;
+  for (let i = 0; i < totalSamples; i++) sumSq += L[i] * L[i] + R[i] * R[i];
+  const rms = Math.sqrt(sumSq / Math.max(1, totalSamples * 2));
+  const targetRms = 0.125;
+  const norm = rms > 1e-5 ? Math.max(0.55, Math.min(2.4, targetRms / rms)) : 1;
+
   const out = new Int16Array(buffer, 44, totalSamples * 2);
   for (let i = 0; i < totalSamples; i++) {
     let edge = 1;
     if (i < fade) edge = i / fade;
     else if (i > totalSamples - fade) edge = (totalSamples - i) / fade;
-    const l = Math.tanh(L[i] * 0.85) * edge;
-    const r = Math.tanh(R[i] * 0.85) * edge;
+    const l = Math.tanh(L[i] * norm * 0.82) * edge;
+    const r = Math.tanh(R[i] * norm * 0.82) * edge;
     out[i * 2] = Math.round(Math.max(-1, Math.min(1, l)) * 32767);
     out[i * 2 + 1] = Math.round(Math.max(-1, Math.min(1, r)) * 32767);
   }

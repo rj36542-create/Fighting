@@ -58,6 +58,33 @@ export interface Fragment {
   spinPhase: number;
 }
 
+export interface Confetti {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  w: number;
+  h: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  shape: 'rect' | 'ribbon' | 'star';
+}
+
+export interface DrainOrb {
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
 const GRAVITY_SPARK = 520;
 const GRAVITY_FRAG = 1750;
 
@@ -83,6 +110,8 @@ export class JuiceSystem {
   sparks: Spark[] = [];
   floats: FloatText[] = [];
   fragments: Fragment[] = [];
+  confettiPieces: Confetti[] = [];
+  orbs: DrainOrb[] = [];
   private rng: Rng;
   private lastPopKey = '';
   private lastPopAt = -10;
@@ -98,6 +127,8 @@ export class JuiceSystem {
     this.sparks.length = 0;
     this.floats.length = 0;
     this.fragments.length = 0;
+    this.confettiPieces.length = 0;
+    this.orbs.length = 0;
     this.lastPopKey = '';
     this.lastPopAt = -10;
   }
@@ -156,6 +187,30 @@ export class JuiceSystem {
       },
       pop: 1,
     });
+  }
+
+  /** V2 KO celebration: burst of tumbling tabletop confetti + sparks. */
+  confetti(x: number, y: number, count = 56): void {
+    const cols = ['#ffcf3f', '#ff5a4e', '#32d6ff', '#4ade80', '#c084fc', '#fff7e6'];
+    for (let i = 0; i < count; i++) {
+      const a = this.rng.range(-Math.PI * 0.95, -Math.PI * 0.05);
+      const sp = this.rng.range(320, 980);
+      const maxLife = this.rng.range(1.2, 2.1);
+      this.confettiPieces.push({
+        x: x + this.rng.range(-30, 30),
+        y: y + this.rng.range(-20, 20),
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - this.rng.range(140, 420),
+        rot: this.rng.range(0, Math.PI * 2),
+        vr: this.rng.range(-14, 14),
+        w: this.rng.range(10, 22),
+        h: this.rng.range(6, 12),
+        color: cols[i % cols.length],
+        life: maxLife,
+        maxLife,
+        shape: i % 5 === 0 ? 'star' : i % 3 === 0 ? 'ribbon' : 'rect',
+      });
+    }
   }
 
   /** Shatter a defeated fighter's puck into 2.5D fragments. */
@@ -235,10 +290,15 @@ export class JuiceSystem {
         break;
       }
       case 'parry': {
-        this.addRing(x, y, 12, 86, 0.32, '#a5b4fc', 10);
-        this.addRing(x, y, 6, 52, 0.26, '#ffffff', 6);
-        this.sparkBurst(x, y, '#a5b4fc', '#ffffff', 8, 130, 380);
-        this.addShake(0.26);
+        // V2 PARRY! starburst: bright double ring, radial sparks and bold text.
+        this.addRing(x, y, 12, 108, 0.34, '#c7d2fe', 14);
+        this.addRing(x, y, 6, 64, 0.26, '#ffffff', 8);
+        this.addRing(x, y, 4, 34, 0.2, PALETTE.gold, 6);
+        this.sparkBurst(x, y, '#c7d2fe', '#ffffff', 18, 180, 560);
+        this.sparkBurst(x, y, PALETTE.gold, '#fff7e6', 8, 90, 300);
+        this.addFlash(0.14, '#e0e7ff');
+        this.addShake(0.36);
+        this.floatText(x, y - 58, ev.value === 'COUNTER!' ? 'PARRY! COUNTER!' : 'PARRY!', '#e0e7ff', 52, {}, 0.8);
         break;
       }
       case 'reflect': {
@@ -332,6 +392,43 @@ export class JuiceSystem {
       case 'heal': {
         const amount = ev.damage ?? 0;
         if (amount >= 1.5) this.floatText(x + this.rng.range(-12, 12), y - 14, `+${Math.round(amount)}`, '#4ade80', 30, {}, 0.7);
+        // V2 vampire drain orbs fly from the victim to the scythe wielder.
+        if (ev.kind === 'lifesteal' && ev.toX !== undefined && ev.toY !== undefined) {
+          for (let i = 0; i < 3; i++) {
+            this.orbs.push({
+              x,
+              y,
+              sx: x + this.rng.range(-16, 16),
+              sy: y + this.rng.range(-16, 16),
+              tx: ev.toX + this.rng.range(-14, 14),
+              ty: ev.toY + this.rng.range(-14, 14),
+              life: 0.42 + i * 0.05,
+              maxLife: 0.42 + i * 0.05,
+              color: i === 0 ? '#ff6b6b' : '#ffb3c1',
+            });
+          }
+        }
+        break;
+      }
+      case 'last_stand': {
+        // V2 1-HP LAST STAND: mega shockwave rings, gold flash and bold text.
+        this.addFlash(0.34, '#ffe9a8');
+        this.addShake(1.05);
+        this.addRing(x, y, 24, 460, 0.62, PALETTE.gold, 20);
+        this.addRing(x, y, 16, 320, 0.5, '#ffffff', 12);
+        this.addRing(x, y, 10, 190, 0.42, '#ff5a4e', 10);
+        this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 34, 260, 860);
+        this.floatText(x, y - 96, 'LAST STAND!', PALETTE.gold, 62, { strokeWidth: 12 }, 1.35);
+        break;
+      }
+      case 'shockwave': {
+        if (ev.kind === 'last_stand') break; // handled by last_stand
+        const isCounter = ev.kind === 'counter';
+        this.addRing(x, y, isCounter ? 24 : 16, isCounter ? 300 : 185, 0.42, isCounter ? '#a5b4fc' : PALETTE.gold, isCounter ? 14 : 11);
+        this.addRing(x, y, 8, isCounter ? 170 : 110, 0.32, '#ffffff', 6);
+        this.sparkBurst(x, y, isCounter ? '#a5b4fc' : PALETTE.gold, '#ffffff', isCounter ? 18 : 12, 180, 520);
+        this.addShake(isCounter ? 0.66 : 0.5);
+        if (isCounter) this.floatText(x, y - 54, 'COUNTER!', '#c7d2fe', 44, {}, 0.85);
         break;
       }
       case 'dot': {
@@ -382,6 +479,24 @@ export class JuiceSystem {
       f.y += f.vy * dt;
       f.pop = Math.max(0, f.pop - dt * 6);
     }
+    for (let i = this.orbs.length - 1; i >= 0; i--) {
+      const o = this.orbs[i];
+      o.life -= dt;
+      if (o.life <= 0) this.orbs.splice(i, 1);
+    }
+    for (let i = this.confettiPieces.length - 1; i >= 0; i--) {
+      const c = this.confettiPieces[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.confettiPieces.splice(i, 1);
+        continue;
+      }
+      c.vy += 1250 * dt;
+      c.vx *= Math.exp(-1.2 * dt);
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vr * dt;
+    }
     for (let i = this.fragments.length - 1; i >= 0; i--) {
       const f = this.fragments[i];
       f.life -= dt;
@@ -413,6 +528,55 @@ export class JuiceSystem {
   }
 
   drawWorld(ctx: CanvasRenderingContext2D): void {
+    // V2 drain orbs (lifesteal trails flying to the attacker).
+    for (const o of this.orbs) {
+      const u = 1 - o.life / o.maxLife;
+      const e = easeOutCubic(u);
+      const ox = o.sx + (o.tx - o.sx) * e;
+      const oy = o.sy + (o.ty - o.sy) * e - Math.sin(u * Math.PI) * 46;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1 - u) * 2.2);
+      ctx.fillStyle = o.color;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 7 - u * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,180,190,0.6)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ox + 6, oy + 4);
+      ctx.lineTo(ox + 20, oy + 12);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // V2 confetti (tumbling tabletop paper).
+    for (const c of this.confettiPieces) {
+      const fade = Math.min(1, c.life / 0.35);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.color;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2.5;
+      if (c.shape === 'star') {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const rad = k % 2 === 0 ? c.w : c.w * 0.45;
+          const a = (k / 8) * Math.PI * 2;
+          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const sq = Math.abs(Math.cos(c.rot * 1.7));
+        ctx.fillRect(-c.w / 2, (-c.h * (0.25 + 0.75 * sq)) / 2, c.w, c.h * (0.25 + 0.75 * sq));
+        ctx.strokeRect(-c.w / 2, (-c.h * (0.25 + 0.75 * sq)) / 2, c.w, c.h * (0.25 + 0.75 * sq));
+      }
+      ctx.restore();
+    }
+
     // Expanding shock rings.
     ctx.save();
     for (const r of this.rings) {

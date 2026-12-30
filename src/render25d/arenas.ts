@@ -486,7 +486,7 @@ export class ArenaArt {
     ctx.restore();
   }
 
-  /** Lava hazard zones occupying the outer band of the arena. */
+  /** Lava hazard zones occupying the outer band of the arena (V2 bubbling magma). */
   drawHazards(ctx: CanvasRenderingContext2D, bounds: { left: number; right: number; top: number; bottom: number }, hazardInset: number, time: number): void {
     if (hazardInset <= 0) return;
     const { left, right, top, bottom } = bounds;
@@ -510,36 +510,9 @@ export class ArenaArt {
     }
     ctx.clip('evenodd');
 
-    // Burning gradient.
+    // V2: bubbling, glowing magma cells instead of a flat gradient.
     const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
-    const g = ctx.createLinearGradient(left, top, left, bottom);
-    g.addColorStop(0, `rgba(255, ${Math.round(90 + pulse * 40)}, 24, 0.78)`);
-    g.addColorStop(0.5, 'rgba(214, 52, 16, 0.72)');
-    g.addColorStop(1, `rgba(255, ${Math.round(120 + pulse * 30)}, 30, 0.8)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(left - 20, top - 20, right - left + 40, bottom - top + 40);
-
-    // Dark crust blotches.
-    ctx.fillStyle = 'rgba(40, 12, 8, 0.45)';
-    for (let i = 0; i < 34; i++) {
-      const bx = left + ((i * 137.5) % (right - left));
-      const by = top + ((i * 83.3 + 40) % (bottom - top));
-      const rr = 10 + ((i * 7) % 16);
-      ctx.beginPath();
-      ctx.ellipse(bx, by, rr * 1.5, rr, i, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Rising embers/bubbles.
-    for (let i = 0; i < 26; i++) {
-      const phase = (time * (0.5 + (i % 5) * 0.11) + i * 0.37) % 1;
-      const bx = left + ((i * 197.3) % (right - left));
-      const by = bottom - ((i * 71.9) % (bottom - top)) - phase * 20;
-      const ra = 3 + (i % 4) * 1.6;
-      ctx.fillStyle = `rgba(255, 224, 130, ${0.7 * (1 - phase)})`;
-      ctx.beginPath();
-      ctx.arc(bx, by, ra, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    drawMagmaField(ctx, left - 24, top - 24, right - left + 48, bottom - top + 48, time);
     ctx.restore();
 
     // Glowing safe-zone edge.
@@ -596,6 +569,196 @@ export class ArenaArt {
     ctx.stroke();
     ctx.restore();
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* V2 bubbling magma surface (shared by arena hazards + asset sheet)   */
+/* ------------------------------------------------------------------ */
+
+function magmaHash(n: number): number {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * Draws an animated molten-magma field: dark basalt crust plates, glowing molten
+ * cells that breathe, viscous bubbles that swell and pop with bright rings, and
+ * rising embers. Deterministic for a given time so exports stay reproducible.
+ */
+export function drawMagmaField(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, time: number): void {
+  if (w <= 2 || h <= 2) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  // 1. Deep molten base with a slow heat shimmer.
+  const base = ctx.createLinearGradient(x, y, x + w * 0.3, y + h);
+  base.addColorStop(0, '#3a0c06');
+  base.addColorStop(0.5, '#5c1407');
+  base.addColorStop(1, '#2a0805');
+  ctx.fillStyle = base;
+  ctx.fillRect(x, y, w, h);
+
+  const cell = 86;
+  const cols = Math.ceil(w / cell) + 1;
+  const rows = Math.ceil(h / cell) + 1;
+
+  // 2. Glowing molten cells (radial hot spots) - the main lava body.
+  for (let gy = 0; gy < rows; gy++) {
+    for (let gx = 0; gx < cols; gx++) {
+      const id = gx * 73.13 + gy * 191.7;
+      const cx = x + gx * cell + (magmaHash(id) - 0.5) * cell * 0.55;
+      const cy = y + gy * cell + (magmaHash(id + 5.1) - 0.5) * cell * 0.55;
+      const breathe = 0.5 + 0.5 * Math.sin(time * (1.6 + magmaHash(id + 2.3) * 1.4) + magmaHash(id + 9.7) * 6.28);
+      const r = cell * (0.48 + magmaHash(id + 3.7) * 0.22) + breathe * cell * 0.08;
+      const heat = 0.72 + breathe * 0.28;
+      const g = ctx.createRadialGradient(cx - r * 0.18, cy - r * 0.22, r * 0.08, cx, cy, r);
+      g.addColorStop(0, `rgba(255, 236, 150, ${0.95 * heat})`);
+      g.addColorStop(0.28, `rgba(255, 168, 44, ${0.92 * heat})`);
+      g.addColorStop(0.62, `rgba(232, 78, 18, ${0.9 * heat})`);
+      g.addColorStop(1, 'rgba(110, 22, 8, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r * 1.12, r * 0.92, magmaHash(id + 1.9) * 3.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 3. Dark basalt crust plates floating on the melt with glowing cracked rims.
+  for (let gy = 0; gy < rows; gy++) {
+    for (let gx = 0; gx < cols; gx++) {
+      const id = gx * 41.3 + gy * 113.9 + 17.4;
+      if (magmaHash(id + 4.4) < 0.42) continue;
+      const cx = x + (gx + 0.5) * cell + (magmaHash(id) - 0.5) * cell * 0.7;
+      const cy = y + (gy + 0.5) * cell + (magmaHash(id + 1.3) - 0.5) * cell * 0.7;
+      const pr = cell * (0.17 + magmaHash(id + 2.6) * 0.13);
+      const drift = Math.sin(time * 0.7 + id) * 2.2;
+      ctx.save();
+      ctx.translate(cx + drift, cy);
+      ctx.rotate(magmaHash(id + 6.1) * 6.28 + Math.sin(time * 0.35 + id) * 0.1);
+      ctx.beginPath();
+      const sides = 6;
+      for (let s = 0; s < sides; s++) {
+        const a = (s / sides) * Math.PI * 2;
+        const rr = pr * (0.78 + magmaHash(id + s * 3.1) * 0.38);
+        const px = Math.cos(a) * rr * 1.25;
+        const py = Math.sin(a) * rr * 0.85;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      const cg = ctx.createLinearGradient(-pr, -pr, pr, pr);
+      cg.addColorStop(0, '#3b1a12');
+      cg.addColorStop(0.55, '#200d09');
+      cg.addColorStop(1, '#120705');
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = `rgba(255, 128, 38, ${0.5 + 0.3 * Math.sin(time * 2.6 + id)})`;
+      ctx.shadowColor = 'rgba(255, 110, 30, 0.9)';
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // Hot crack across the plate.
+      ctx.beginPath();
+      ctx.moveTo(-pr * 0.55, -pr * 0.1);
+      ctx.lineTo(-pr * 0.05, pr * 0.18);
+      ctx.lineTo(pr * 0.52, -pr * 0.22);
+      ctx.strokeStyle = `rgba(255, 190, 70, ${0.35 + 0.3 * Math.sin(time * 3.4 + id * 2)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Top-left rim highlight for a chunky 2.5D thickness.
+      ctx.beginPath();
+      ctx.arc(0, 0, pr * 0.88, Math.PI * 1.05, Math.PI * 1.62);
+      ctx.strokeStyle = 'rgba(255, 205, 160, 0.22)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 4. Bubbles that swell, dome-highlight, then pop with an expanding ring.
+  const bubbleStep = 74;
+  const bCols = Math.ceil(w / bubbleStep) + 1;
+  const bRows = Math.ceil(h / bubbleStep) + 1;
+  for (let gy = 0; gy < bRows; gy++) {
+    for (let gx = 0; gx < bCols; gx++) {
+      const id = gx * 57.7 + gy * 149.3 + 3.3;
+      const seed = magmaHash(id);
+      const speed = 0.55 + magmaHash(id + 1.1) * 0.75;
+      const phase = (time * speed + seed) % 1;
+      const bx = x + gx * bubbleStep + magmaHash(id + 2.2) * bubbleStep;
+      const by = y + gy * bubbleStep + magmaHash(id + 3.4) * bubbleStep;
+      const maxR = 9 + magmaHash(id + 4.8) * 13;
+      if (phase < 0.72) {
+        const k = phase / 0.72;
+        const r = maxR * (0.25 + 0.75 * k);
+        const wob = 1 + Math.sin(time * 9 + id) * 0.08 * k;
+        // Shadow under the dome.
+        ctx.beginPath();
+        ctx.ellipse(bx + r * 0.18, by + r * 0.26, r * wob, r * 0.72 * wob, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(60, 12, 4, 0.6)';
+        ctx.fill();
+        // Molten dome.
+        const bg = ctx.createRadialGradient(bx - r * 0.32, by - r * 0.38, r * 0.08, bx, by, r);
+        bg.addColorStop(0, '#fff4bd');
+        bg.addColorStop(0.3, '#ffc04a');
+        bg.addColorStop(0.72, '#f0601a');
+        bg.addColorStop(1, '#8f2008');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, r * wob, r * 0.86 * wob, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = 'rgba(52, 12, 6, 0.85)';
+        ctx.stroke();
+        // Specular highlight arc.
+        ctx.beginPath();
+        ctx.ellipse(bx - r * 0.28, by - r * 0.32, r * 0.34, r * 0.22, -0.6, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 235, 0.85)';
+        ctx.fill();
+      } else {
+        // Pop: expanding ring + ejected droplets.
+        const k = (phase - 0.72) / 0.28;
+        const r = maxR * (0.9 + k * 1.5);
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 224, 140, ${(1 - k) * 0.9})`;
+        ctx.lineWidth = 3.2 * (1 - k) + 0.6;
+        ctx.stroke();
+        for (let d = 0; d < 5; d++) {
+          const a = magmaHash(id + d * 7.3) * 6.28;
+          const dr = r * (0.9 + k * 0.5);
+          ctx.beginPath();
+          ctx.arc(bx + Math.cos(a) * dr, by + Math.sin(a) * dr * 0.8 - k * 12, 2.6 * (1 - k) + 0.8, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 196, 80, ${(1 - k) * 0.95})`;
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // 5. Heat glow overlay + rising embers.
+  const heat = ctx.createLinearGradient(x, y, x, y + h);
+  heat.addColorStop(0, 'rgba(255, 150, 50, 0.16)');
+  heat.addColorStop(0.5, 'rgba(255, 90, 20, 0.05)');
+  heat.addColorStop(1, 'rgba(255, 170, 60, 0.18)');
+  ctx.fillStyle = heat;
+  ctx.fillRect(x, y, w, h);
+  const embers = Math.max(10, Math.round((w * h) / 14000));
+  for (let i = 0; i < embers; i++) {
+    const phase = (time * (0.35 + (i % 5) * 0.08) + magmaHash(i * 3.71)) % 1;
+    const ex = x + magmaHash(i * 9.13 + 1.7) * w;
+    const ey = y + h - phase * 46 - magmaHash(i * 5.57) * h * 0.15;
+    const ra = 1.6 + (i % 4) * 0.9;
+    ctx.globalAlpha = 0.75 * (1 - phase);
+    ctx.fillStyle = i % 3 === 0 ? '#ffe9a0' : '#ffab3a';
+    ctx.beginPath();
+    ctx.arc(ex, ey, ra, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 export { PALETTE };

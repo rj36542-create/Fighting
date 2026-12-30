@@ -127,6 +127,13 @@ export class Director {
   private lastMiniSfxAt = -10;
   private lastSwapBannerAt = -10;
   private lastLavaBannerAt = -10;
+  private comboCount = 0;
+  private comboSide = -1;
+  private lastComboAt = -10;
+  private nextPulseAt = 30;
+  private lastHeartbeatAt = -10;
+  private lastOrbSfxAt = -10;
+  private lastShockSfxAt = -10;
 
   // Actual moment tracking for the generated script.
   private firstHitAt: number | null = null;
@@ -164,8 +171,8 @@ export class Director {
     this.rankA = this.rankBadge(opts.defA);
     this.rankB = this.rankBadge(opts.defB);
 
-    // Open on the tight 1.45x intro push, centred between both fighters.
-    this.renderer.camera.snap(this.engine.arena.x + this.engine.arena.w / 2, 895, 1.45);
+    // Open on the centered 1.03x intro push (clamped 1.00 → 1.08 micro-zoom camera).
+    this.renderer.camera.snap(540, 895, 1.03);
   }
 
   private rankBadge(def: FighterDef): number | null {
@@ -343,9 +350,21 @@ export class Director {
     const events = this.engine.drainEvents();
     if (events.length > 0) this.processEvents(events);
     if (this.microZoomT > 0) this.microZoomT = Math.max(0, this.microZoomT - dt);
-    const zoomBias = 0.12 * clamp(this.microZoomT / 0.28, 0, 1);
+    const zoomBias = 0.08 * clamp(this.microZoomT / 0.28, 0, 1);
     this.renderer.updateCamera(this.engine, dt, { zoomBias });
     this.renderer.juice.update(dt);
+
+    // V2 audio tension: accelerating low pulse through Overtime, heartbeat under Sudden Death.
+    const et = this.engine.time;
+    if (et >= 30 && et < 55 && et >= this.nextPulseAt) {
+      const prog = clamp((et - 30) / 25, 0, 1);
+      this.playSfx('tension_pulse', { gain: 0.26 + 0.3 * prog, pitch: 1 + 0.35 * prog });
+      this.nextPulseAt = et + (1.15 - 0.72 * prog);
+    }
+    if (et >= 55 && et - this.lastHeartbeatAt >= 0.6) {
+      this.lastHeartbeatAt = et;
+      this.playSfx('heartbeat', { gain: 0.62 });
+    }
     if (this.engine.finished) this.beginKo();
   }
 
@@ -381,27 +400,63 @@ export class Director {
       case 'hit': {
         const kind = ev.kind ?? 'melee';
         if (kind === 'venom' || kind === 'lava' || kind === 'aura') break;
+        if (kind === 'beam') {
+          if (t - this.lastHitSfxAt < 0.06) break;
+          this.lastHitSfxAt = t;
+          this.playSfx('laser_zap', { pan, gain: 0.4, pitch: 1.25 });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: 0.9 });
+          break;
+        }
         if (t - this.lastHitSfxAt < 0.055) break;
         this.lastHitSfxAt = t;
         const dmg = ev.damage ?? 0;
+        // Ascending combo pitch ladder: consecutive hits from the same side climb in pitch.
+        if (ev.side === this.comboSide && t - this.lastComboAt < 1.1) this.comboCount = Math.min(15, this.comboCount + 1);
+        else this.comboCount = 1;
+        this.comboSide = ev.side ?? -1;
+        this.lastComboAt = t;
+        const comboPitch = 1 + (this.comboCount - 1) * 0.045;
         const heavy = !!ev.heavy || dmg >= 7;
-        if (kind === 'slam' || heavy) {
-          this.playSfx('weapon_clash', { pan, gain: kind === 'slam' ? 0.64 : 0.52, pitch: 1 + clamp(dmg * 0.007, 0, 0.12) });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.6 });
-        } else if (kind === 'beam') {
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: 0.9 });
+        if (kind === 'slam') {
+          this.playSfx('hammer_slam', { pan, gain: 0.72, pitch: 1 + clamp(dmg * 0.006, 0, 0.1) });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.5, pitch: comboPitch });
+        } else if (heavy) {
+          this.playSfx('weapon_clash', { pan, gain: 0.5, pitch: comboPitch * (1 + clamp(dmg * 0.007, 0, 0.12)) });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.58, pitch: comboPitch });
+          this.playSfx('combo_hit', { pan, gain: 0.22, pitch: comboPitch });
         } else {
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.4 + Math.min(0.22, dmg * 0.014) });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.38 + Math.min(0.22, dmg * 0.014), pitch: comboPitch });
+          this.playSfx('combo_hit', { pan, gain: 0.16 + Math.min(0.22, this.comboCount * 0.02), pitch: comboPitch });
         }
         break;
       }
       case 'wall_slam':
-        this.playSfx('weapon_clash', { pan, gain: 0.78 });
-        this.playSfx('flesh_hit_pop', { pan, gain: 0.66 });
+        this.playSfx('hammer_slam', { pan, gain: 0.8 });
+        this.playSfx('flesh_hit_pop', { pan, gain: 0.6 });
         break;
       case 'parry':
+        this.playSfx('parry_clang', { pan, gain: 0.74 });
+        this.playSfx('weapon_clash', { pan, gain: 0.4, pitch: 1.12 });
+        break;
       case 'reflect':
-        this.playSfx('parry_clang', { pan, gain: 0.56 });
+        this.playSfx('parry_clang', { pan, gain: 0.62 });
+        break;
+      case 'last_stand':
+        this.playSfx('last_stand', { gain: 0.95 });
+        this.playSfx('crowd_roar', { gain: 0.3 });
+        break;
+      case 'shockwave':
+        if (t - this.lastShockSfxAt > 0.12) {
+          this.lastShockSfxAt = t;
+          const g = ev.kind === 'last_stand' ? 0.8 : ev.kind === 'counter' ? 0.64 : 0.5;
+          this.playSfx('hammer_slam', { pan, gain: g, pitch: ev.kind === 'last_stand' ? 1.15 : 1 });
+        }
+        break;
+      case 'heal':
+        if (ev.kind === 'lifesteal' && t - this.lastOrbSfxAt > 0.14) {
+          this.lastOrbSfxAt = t;
+          this.playSfx('vampire_orb', { pan, gain: 0.34, pitch: 0.9 + this.fxRng.next() * 0.25 });
+        }
         break;
       case 'clash':
         this.playSfx('weapon_clash', { pan, gain: 0.5 });
@@ -504,6 +559,12 @@ export class Director {
         this.setMicro(0.5);
         break;
       }
+      case 'last_stand': {
+        const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
+        this.addBanner('last_stand', 'LAST STAND!', `${who} SURVIVES ON 1 HP!`, '#ffcf3f', 1.75);
+        this.setMicro(0.42);
+        break;
+      }
       case 'sudden_death':
         this.addBanner('sudden_death', 'SUDDEN DEATH!', 'WALLS CLOSING · DAMAGE +50%', '#ff5a4e', 1.9);
         this.setMicro(0.55);
@@ -565,22 +626,22 @@ export class Director {
 
     const loser = this.engine.loserBody;
     const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
-    if (loser) this.renderer.juice.shatter(loser, 11);
-    this.renderer.juice.addFlash(0.35);
-    this.renderer.juice.addShake(1.1);
+    // V2 KO: full shard shatter + confetti/sparks burst under the 0.45s slow-mo final-blow zoom.
+    if (loser) this.renderer.juice.shatter(loser, 22);
+    this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 64);
+    this.renderer.juice.addFlash(0.4);
+    this.renderer.juice.addShake(1.2);
     this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 0.95 });
     this.playSfx('crowd_roar', { gain: 0.45 });
-
-    const fx = ((winner?.x ?? 540) + (loser?.x ?? 540)) / 2;
-    const fy = ((winner?.y ?? 895) + (loser?.y ?? 895)) / 2;
-    this.renderer.camera.posLambda = 7.5;
-    this.renderer.camera.zoomLambda = 9;
-    this.renderer.camera.setTarget(fx, fy, 1.12);
+    this.renderer.camera.posLambda = 8;
+    this.renderer.camera.zoomLambda = 10;
+    this.renderer.camera.setTarget(540, 895, 1.08);
   }
 
   private stepKo(dt: number): void {
     this.koT += dt;
-    this.renderer.juice.update(dt * 0.35);
+    // 0.45s slow-motion final-blow zoom (0.3x time dilation).
+    this.renderer.juice.update(dt * 0.3);
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
   }

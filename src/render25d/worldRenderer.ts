@@ -1,18 +1,18 @@
 import { VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
-import type { FighterBody, MatchEngine } from '../physics/engine';
+import type { MatchEngine } from '../physics/engine';
 import { clamp } from '../physics/rng';
 import { ArenaArt } from './arenas';
-import { Camera } from './camera';
+import { CAMERA_CENTER, Camera } from './camera';
 import { JuiceSystem } from './juice';
 import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './spriteStack';
 
 export interface CameraFocus {
-  /** Tight 1.45x intro push onto the two fighters. */
+  /** Centered intro push (1.03x → 1.05x) behind the intro cards. */
   intro?: boolean;
-  /** Seconds into the intro; drives the slow push-in from 1.45x to 1.54x. */
+  /** Seconds into the intro; drives the slow centered push-in. */
   introT?: number;
-  /** Extra zoom from clutch / power-drop micro zooms (up to +0.12). */
+  /** Extra zoom from clutch / power-drop / Last Stand micro zooms (clamped to +0.08). */
   zoomBias?: number;
   focusX?: number;
   focusY?: number;
@@ -39,45 +39,21 @@ export class WorldRenderer {
     this.arenaArt = new ArenaArt(theme, this.seed);
   }
 
-  updateCamera(engine: MatchEngine, dt: number, focus: CameraFocus = {}): void {
-    const a = engine.getPrimary(0);
-    const b = engine.getPrimary(1);
-    const zoomBias = focus.zoomBias ?? 0;
-    let fx = VIEW.W / 2;
-    let fy = 895;
+  updateCamera(engine: MatchEngine, _dt: number, focus: CameraFocus = {}): void {
+    // V2: camera is locked to the arena center (540, 895) and only micro-zooms 1.00 → 1.08.
+    const zoomBias = clamp(focus.zoomBias ?? 0, 0, 0.08);
     let zoom = 1.0 + zoomBias;
-
     if (focus.intro) {
-      const pair = [a, b].filter((x): x is FighterBody => !!x);
-      if (pair.length > 0) {
-        fx = pair.reduce((s, p) => s + p.x, 0) / pair.length;
-        fy = pair.reduce((s, p) => s + p.y, 0) / pair.length;
-      }
-      // Slow continuous push-in keeps the 4s intro alive while cards read.
-      zoom = 1.45 + 0.09 * clamp((focus.introT ?? 0) / 4, 0, 1);
-      fy += 14 * clamp((focus.introT ?? 0) / 4, 0, 1);
-    } else if (focus.focusX !== undefined && focus.focusY !== undefined) {
-      fx = focus.focusX;
-      fy = focus.focusY;
-    } else if (a && b && a.alive && b.alive) {
-      fx = (a.x + b.x) / 2;
-      fy = (a.y + b.y) / 2;
-      // Pull back slightly when the duel stretches wide (never below 1.0).
-      const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      zoom = clamp(1.0 + zoomBias - Math.max(0, dist - 640) / 2600, 1.0, 1.3);
-    } else {
-      const winnerSide = engine.winnerSide;
-      const w = winnerSide === null ? null : (winnerSide === 0 ? a : b);
-      if (w) {
-        fx = w.x;
-        fy = w.y;
-      }
+      zoom = 1.03 + 0.02 * clamp((focus.introT ?? 0) / 4, 0, 1);
+    } else if (!engine.finished && engine.escalation.suddenDeath) {
+      zoom = 1.0 + Math.max(zoomBias, 0.04);
     }
 
     this.camera.posLambda = focus.lambda ?? 6.2;
-    this.camera.zoomLambda = focus.intro ? 5.5 : focus.lambda ? 9 : 7.5;
-    this.camera.setTarget(fx, fy, zoom);
-    this.camera.update(dt, this.juice.shake, this.seed + Math.floor(engine.time * 60));
+    this.camera.zoomLambda = focus.intro ? 4.5 : focus.lambda ? 8 : 6.5;
+    this.camera.setTarget(CAMERA_CENTER.x, CAMERA_CENTER.y, zoom);
+    // Pass dt via the parameter name shadow (kept for API compatibility).
+    this.camera.update(_dt, this.juice.shake, this.seed + Math.floor(engine.time * 60));
   }
 
   render(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
