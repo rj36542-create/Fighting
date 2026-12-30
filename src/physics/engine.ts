@@ -845,8 +845,10 @@ export class MatchEngine implements EscalationHost {
       b.prevY = b.y;
       if (b.bounceCooldown > 0) b.bounceCooldown--;
       if (b.pillarCooldown > 0) b.pillarCooldown--;
-      if (b.stunTimer > 0) b.stunTimer = Math.max(0, b.stunTimer - DT);
-      if (b.seekLockTimer > 0) b.seekLockTimer = Math.max(0, b.seekLockTimer - DT);
+      // Snap countdown timers to 0 when they expire: float residue (e.g. 4.9e-17) would keep
+      // the timer "> 0" and skip the MIN_SPEED clamp for one frame after the lock ends.
+      if (b.stunTimer > 0) b.stunTimer = Math.max(0, b.stunTimer - DT) < 1e-6 ? 0 : b.stunTimer - DT;
+      if (b.seekLockTimer > 0) b.seekLockTimer = Math.max(0, b.seekLockTimer - DT) < 1e-6 ? 0 : b.seekLockTimer - DT;
       if (b.tierPulse > 0) b.tierPulse = Math.max(0, b.tierPulse - DT);
       if (b.overclockTimer > 0) b.overclockTimer = Math.max(0, b.overclockTimer - DT);
       if (b.flashFrames > 0) b.flashFrames--;

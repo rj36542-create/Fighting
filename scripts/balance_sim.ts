@@ -233,10 +233,12 @@ function auditLaws(fighters: FighterDef[], seedBase: number, matchesPerRule: num
         for (let i = 0; i < alive.length; i++) {
           const bd = alive[i];
           const sp = Math.hypot(bd.vx, bd.vy);
-          if ((!bd.aiLocked && sp < MIN_SPEED - 1e-6) || sp > MAX_SPEED + 1e-6) {
+          // clampSpeed exempts bodies that are stunned or in the 0.55 s seek-disabled separation.
+          const slowExempt = bd.stunTimer > 1e-9 || bd.seekLockTimer > 1e-9;
+          if ((!bd.aiLocked && !slowExempt && sp < MIN_SPEED - 1e-6) || sp > MAX_SPEED + 1e-6) {
             pushViolation(`${chaos} seed ${engine.seed} f${engine.frame}: speed ${sp.toFixed(2)} outside [${MIN_SPEED}, ${MAX_SPEED}] uid ${bd.uid}`);
           }
-          if (!bd.aiLocked && sp < result.minSpeed) result.minSpeed = sp;
+          if (!bd.aiLocked && !slowExempt && sp < result.minSpeed) result.minSpeed = sp;
           if (sp > result.maxSpeed) result.maxSpeed = sp;
           const out =
             Math.max(0, bounds.left - (bd.x - bd.radius), bd.x + bd.radius - bounds.right, bounds.top - (bd.y - bd.radius), bd.y + bd.radius - bounds.bottom);
