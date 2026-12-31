@@ -1,6 +1,5 @@
 import {paperGrainPattern} from './paper';
-import { slab } from './depthRenderer';
-import { VIEW } from '../config/layout';
+import { ARENA, VIEW } from '../config/layout';
 import { PALETTE } from '../config/palette';
 import type { ArenaTheme } from '../fighters/types';
 
@@ -27,10 +26,7 @@ export class ArenaArt {
     if (!ctx) return null;
     ctx.translate(-BG_OFFSET_X, -BG_OFFSET_Y);
 
-    ctx.fillStyle='#28211e';ctx.fillRect(BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);
-    const grain=paperGrainPattern(ctx);
-    if(grain){ctx.save();ctx.fillStyle=grain;ctx.globalAlpha=.05;ctx.fillRect(BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);ctx.restore();}
-    slab(ctx);
+    drawTabletop(ctx);
     this.bg=c;
     return c;
   }
@@ -124,6 +120,88 @@ export class ArenaArt {
     ctx.stroke();
     ctx.restore();
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Warm dark-wood tabletop + cutting-mat frame (Version 1 tabletop)    */
+/* ------------------------------------------------------------------ */
+
+function woodRandom(seed: number): () => number {
+  let s = seed | 0;
+  return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** Baked once onto the background cache: warm walnut planks, grain streaks, vignette and a
+ *  stitched cutting-mat border that seats the board inside tight mobile margins. */
+function drawTabletop(ctx: CanvasRenderingContext2D): void {
+  const x0 = BG_OFFSET_X, y0 = BG_OFFSET_Y;
+  ctx.fillStyle = '#2b1a12'; ctx.fillRect(x0, y0, BG_W, BG_H);
+  const rnd = woodRandom(0x71ab1e);
+  const planks = 6, ph = BG_H / planks;
+  const tones = ['#3a2418', '#33200f', '#402a1b', '#2e1c12', '#3c2517', '#342013'];
+  for (let p = 0; p < planks; p++) {
+    const py = y0 + p * ph;
+    ctx.fillStyle = tones[p % tones.length];
+    ctx.fillRect(x0, py, BG_W, ph + 1);
+    // Long wavy grain streaks.
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x0, py, BG_W, ph); ctx.clip();
+    for (let g = 0; g < 9; g++) {
+      const gy = py + rnd() * ph;
+      ctx.strokeStyle = g % 2 ? 'rgba(20,10,6,0.32)' : 'rgba(255,205,150,0.06)';
+      ctx.lineWidth = 1 + rnd() * 2.2;
+      ctx.beginPath();
+      for (let x = x0 - 20; x <= x0 + BG_W + 20; x += 46) {
+        const yy = gy + Math.sin(x * 0.011 + g * 1.7 + p) * 5 + (rnd() - 0.5) * 3;
+        if (x === x0 - 20) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    }
+    // Plank seam.
+    ctx.strokeStyle = 'rgba(12,6,4,0.75)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x0, py + 1); ctx.lineTo(x0 + BG_W, py + 1); ctx.stroke();
+    ctx.restore();
+  }
+  // Matte paper grain over the wood.
+  const grain = paperGrainPattern(ctx);
+  if (grain) { ctx.save(); ctx.fillStyle = grain; ctx.globalAlpha = .05; ctx.fillRect(x0, y0, BG_W, BG_H); ctx.restore(); }
+  // Soft vignette toward the table edges.
+  const vg = ctx.createRadialGradient(VIEW.W / 2, VIEW.H / 2, 430, VIEW.W / 2, VIEW.H / 2, 1120);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(8,4,3,0.62)');
+  ctx.fillStyle = vg; ctx.fillRect(x0, y0, BG_W, BG_H);
+
+  // Cutting-mat inset ring around the board (deep green mat, cream ruler ticks).
+  const pad = 14;
+  const mx = ARENA.x - pad, my = ARENA.y - pad, mw = ARENA.w + pad * 2, mh = ARENA.h + pad * 2;
+  ctx.save();
+  ctx.fillStyle = '#22382d';
+  ctx.beginPath(); ctx.roundRect(mx - 4, my - 4, mw + 8, mh + 8, 12); ctx.fill();
+  ctx.strokeStyle = '#16241d'; ctx.lineWidth = 3; ctx.stroke();
+  // Hard offset shadow under the mat (papercraft tabletop depth).
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.roundRect(mx + 3, my + 5, mw + 4, mh + 4, 12); ctx.fill();
+  ctx.fillStyle = '#22382d';
+  ctx.beginPath(); ctx.roundRect(mx - 4, my - 4, mw + 8, mh + 8, 12); ctx.fill();
+  ctx.strokeStyle = '#16241d'; ctx.lineWidth = 3; ctx.stroke();
+  // Ruler ticks along the mat border.
+  ctx.strokeStyle = 'rgba(246,241,231,0.45)'; ctx.lineWidth = 1.5;
+  for (let i = 0; i <= 30; i++) {
+    const ty = my + (mh * i) / 30;
+    const len = i % 5 === 0 ? 9 : 5;
+    ctx.beginPath(); ctx.moveTo(mx - 3, ty); ctx.lineTo(mx - 3 + len, ty); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mx + mw + 3, ty); ctx.lineTo(mx + mw + 3 - len, ty); ctx.stroke();
+  }
+  for (let i = 0; i <= 20; i++) {
+    const tx = mx + (mw * i) / 20;
+    const len = i % 5 === 0 ? 9 : 5;
+    ctx.beginPath(); ctx.moveTo(tx, my - 3); ctx.lineTo(tx, my - 3 + len); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx, my + mh + 3); ctx.lineTo(tx, my + mh + 3 - len); ctx.stroke();
+  }
+  // Cream stitched inner seam framing the tiles.
+  ctx.strokeStyle = 'rgba(246,241,231,0.35)'; ctx.lineWidth = 2;
+  ctx.setLineDash([10, 7]);
+  ctx.strokeRect(ARENA.x - 5, ARENA.y - 5, ARENA.w + 10, ARENA.h + 10);
+  ctx.restore();
 }
 
 /* ------------------------------------------------------------------ */

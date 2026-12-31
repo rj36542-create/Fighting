@@ -17,3 +17,6 @@ android/local.properties
 android/capacitor-cordova-android-plugins/build/
 android/.idea/
 android/app/src/main/assets/public/
+
+# Local agent skills (not part of the app)
+.agents/

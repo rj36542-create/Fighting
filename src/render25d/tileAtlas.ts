@@ -1,6 +1,5 @@
-import {SIGNATURE_COLORS} from '../fighters/colors';
 import {ARENA} from '../config/layout';
-import {CELL_W as S,GRID_COLS as W,CELLS} from '../physics/boardGeometry';
+import {CELL_W as S,GRID_COLS as W,GRID_ROWS as R,CELLS} from '../physics/boardGeometry';
 import type {MatchEngine} from '../physics/engine';
 import {paperGrainPattern} from './paper';
 import {FLIP_TIME} from '../physics/territory';
@@ -8,37 +7,86 @@ import {FLIP_TIME} from '../physics/territory';
 type C=CanvasRenderingContext2D;
 const enum Face { NORMAL, FLIP_FLASH, ARMORED, UNSTABLE_CUT, LOCKED_WALL }
 const cream='#F6F1E7', ink='#211820';
-const atlas=new Map<string,HTMLCanvasElement>();
-function sheet(color:string,dark:string){
-  const cached=atlas.get(color);if(cached)return cached;
-  const cv=document.createElement('canvas');cv.width=S*5;cv.height=S;
-  const c=cv.getContext('2d')!;
-  function box(x:number,y:number,w:number,h:number,r:number,fill:string){
-    c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();
+/** Hand-cut jitter: every logical vertex moves at most ±2.5px, seeded once per board. */
+const JITTER=2.5, JITTER_SEED=0x5eed1a7e;
+/** Chunky Version 1 bevel geometry. */
+const LIP=3, SEAM=1.5, RIM=1.5;
+interface CellShape { quad:Path2D; face:Path2D; cx:number; cy:number; x:number; y:number }
+let shapes:CellShape[]|null=null;
+let grainKey:C|null=null, grainPattern:CanvasPattern|null=null;
+
+function mulberry(state:number){return()=>{state|=0;state=state+0x6d2b79f5|0;let t=Math.imul(state^state>>>15,1|state);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+function ensureShapes():CellShape[]{
+  if(shapes)return shapes;
+  const rnd=mulberry(JITTER_SEED);
+  // One shared vertex lattice so neighbouring tiles always meet with no gaps.
+  const vx=new Float32Array((W+1)*(R+1)), vy=new Float32Array((W+1)*(R+1));
+  for(let r=0;r<=R;r++)for(let c=0;c<=W;c++){
+    const k=r*(W+1)+c;
+    const jx=(rnd()*2-1)*JITTER, jy=(rnd()*2-1)*JITTER;
+    // Boundary vertices only jitter inward so the board stays inside its frame.
+    vx[k]=ARENA.x+c*S+(c===0?Math.abs(jx):c===W?-Math.abs(jx):jx);
+    vy[k]=ARENA.y+r*S+(r===0?Math.abs(jy):r===R?-Math.abs(jy):jy);
   }
-  for(let k=0;k<5;k++){
-    c.save();c.translate(k*S,0);
-    c.fillStyle=ink;c.fillRect(0,0,S,S);
-    box(.75,.75,S-1.5,S-1.5,5,dark);
-    box(.75,.75,S-1.5,S-4,5,'#fff8da80');
-    box(1.75,1.75,S-2.5,S-5,4,k===Face.LOCKED_WALL?dark:color);
-    c.save();c.clip();c.globalAlpha=.05;c.fillStyle=paperGrainPattern(c)!;c.fillRect(0,0,S,S);c.restore();
-    if(k===Face.ARMORED){
-      c.strokeStyle='#b8ffff';c.lineWidth=2;c.strokeRect(5,5,S-10,S-12);
-      c.fillStyle='#dfffff';for(const x of [8,S-11])for(const y of [8,S-13])c.fillRect(x,y,3,3);
-    }else if(k===Face.LOCKED_WALL){
-      c.lineWidth=4;c.strokeStyle=ink;c.strokeRect(3,3,S-6,S-7);
-      c.beginPath();c.moveTo(7,7);c.lineTo(S-7,S-8);c.moveTo(S-7,7);c.lineTo(7,S-8);
-      c.strokeStyle=color;c.lineWidth=2;c.stroke();
-    }else if(k===Face.FLIP_FLASH||k===Face.UNSTABLE_CUT){
-      if(k===Face.UNSTABLE_CUT)c.setLineDash([7,5]);
-      c.strokeStyle=cream;c.lineWidth=3;c.beginPath();c.roundRect(3,3,S-6,S-8,4);c.stroke();
-    }
-    c.restore();
+  shapes=[];
+  for(let i=0;i<CELLS.length;i++){
+    const c=i%W,r=Math.floor(i/W);
+    const k00=r*(W+1)+c,k10=k00+1,k01=k00+W+1,k11=k01+1;
+    const x00=vx[k00],y00=vy[k00],x10=vx[k10],y10=vy[k10],x11=vx[k11],y11=vy[k11],x01=vx[k01],y01=vy[k01];
+    const quad=new Path2D();
+    quad.moveTo(x00,y00);quad.lineTo(x10,y10);quad.lineTo(x11,y11);quad.lineTo(x01,y01);quad.closePath();
+    // Face sits 3px higher than the dark extrusion lip along the top edge.
+    const face=new Path2D();
+    face.moveTo(x00,y00+LIP);face.lineTo(x10,y10+LIP);face.lineTo(x11,y11);face.lineTo(x01,y01);face.closePath();
+    shapes.push({quad,face,cx:CELLS[i].center.x,cy:CELLS[i].center.y,x:ARENA.x+c*S,y:ARENA.y+r*S});
   }
-  atlas.set(color,cv);return cv;
+  return shapes;
 }
-export function bakeTiles(){for(const [color,dark] of Object.values(SIGNATURE_COLORS))sheet(color,dark);}
+function grain(c:C):CanvasPattern|null{
+  if(grainKey!==c){grainKey=c;grainPattern=paperGrainPattern(c);}
+  return grainPattern;
+}
+
+/** Draw a single hand-cut tile onto any 2D context (boardCache or asset preview). */
+export function paintTile(c:C,i:number,face:number,color:string,dark:string):void{
+  const s=ensureShapes()[i];
+  // Chunky bottom lip (true extrusion band inside the cell bounds).
+  c.fillStyle=dark;c.fill(s.quad);
+  // Face slab.
+  c.fillStyle=face===Face.LOCKED_WALL?dark:color;c.fill(s.face);
+  // Matte paper grain at 0.05 inside the face only.
+  const g=grain(c);
+  if(g){c.save();c.clip(s.face);c.globalAlpha=.05;c.fillStyle=g;c.fillRect(s.x-4,s.y-4,S+8,S+8);c.restore();}
+  // 1.5px crisp top-left stepped rim highlight.
+  c.save();
+  c.strokeStyle='#fff8da';c.globalAlpha=.62;c.lineWidth=RIM;c.lineJoin='round';c.lineCap='round';
+  c.beginPath();
+  const e=CELLS[i].edges; // 0 top (a->b), 3 left (d->a)
+  c.moveTo(e[0].a.x+(e[0].a.x-s.x>0?1.2:-1.2),e[0].a.y+LIP+RIM*.5);
+  c.lineTo(e[0].b.x-1.2,e[0].b.y+LIP+RIM*.5);
+  c.moveTo(e[3].a.x+1.2,e[3].a.y+2);
+  c.lineTo(e[3].b.x+1.2,e[3].b.y-1.2);
+  c.stroke();c.restore();
+  // Clean dark-ink seam.
+  c.save();c.strokeStyle=ink;c.lineWidth=SEAM;c.lineJoin='round';c.stroke(s.quad);c.restore();
+  if(face===Face.ARMORED){
+    c.save();c.strokeStyle='#b8ffff';c.lineWidth=2;c.strokeRect(s.x+5,s.y+8,S-10,S-15);
+    c.fillStyle='#dfffff';for(const x of [s.x+8,s.x+S-11])for(const y of [s.y+11,s.y+S-16])c.fillRect(x,y,3,3);
+    c.restore();
+  }else if(face===Face.LOCKED_WALL){
+    c.save();c.lineWidth=4;c.strokeStyle=ink;c.strokeRect(s.x+3,s.y+6,S-6,S-10);
+    c.beginPath();c.moveTo(s.x+7,s.y+10);c.lineTo(s.x+S-7,s.y+S-11);c.moveTo(s.x+S-7,s.y+10);c.lineTo(s.x+7,s.y+S-11);
+    c.strokeStyle=color;c.lineWidth=2;c.stroke();c.restore();
+  }else if(face===Face.FLIP_FLASH||face===Face.UNSTABLE_CUT){
+    c.save();if(face===Face.UNSTABLE_CUT)c.setLineDash([7,5]);
+    c.strokeStyle=cream;c.lineWidth=3;c.beginPath();c.roundRect(s.x+3,s.y+6,S-6,S-11,4);c.stroke();c.restore();
+  }
+}
+
+/** Kept for boot compatibility: warms the seeded vertex lattice before first paint. */
+export function bakeTiles(){ensureShapes();}
+
 export class BoardCache {
   readonly boardCache=document.createElement('canvas');
   readonly dirtyCells=new Set<number>();
@@ -47,11 +95,14 @@ export class BoardCache {
   private flashes=new Uint16Array(28);
   private layer:C;
   private match?:MatchEngine;
-  private tiles:HTMLCanvasElement[]=[];
+  private colors:string[]=[];
+  private darks:string[]=[];
   blits=0; redraws=0; activePops=0;
   constructor(){
     this.boardCache.width=ARENA.w;this.boardCache.height=ARENA.h;
     this.layer=this.boardCache.getContext('2d',{alpha:false})!;
+    this.layer.fillStyle=ink;this.layer.fillRect(0,0,ARENA.w,ARENA.h);
+    ensureShapes();
   }
   frontline(c:C){
     c.save();c.lineWidth=3;c.strokeStyle=cream;c.stroke(this.outlines);c.restore();
@@ -60,7 +111,7 @@ export class BoardCache {
     const t=e.territory;
     if(this.match!==e){
       this.match=e;this.keys.fill(-1);
-      this.tiles=e.sideColors.map((color,i)=>sheet(color,e.sideTiles[i]));
+      this.colors=e.sideColors.slice();this.darks=e.sideTiles.slice();
     }
     let changed=false;
     this.activePops=0;
@@ -75,7 +126,7 @@ export class BoardCache {
     }
     this.redraws=this.dirtyCells.size;
     for(const i of this.dirtyCells){
-      this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,S,i%W*S,Math.floor(i/W)*S,S,S);
+      paintTile(this.layer,i,this.keys[i]%5,this.colors[t.owners[i]],this.darks[t.owners[i]]);
     }
     this.dirtyCells.clear();
     if(changed){
@@ -86,16 +137,23 @@ export class BoardCache {
         if(i+W<t.total&&t.owners[i]!==t.owners[i+W]){path.moveTo(x,y+S);path.lineTo(x+S,y+S);}
       }
     }
+    // Single board blit per frame; only dirty cells were repainted above.
     c.drawImage(this.boardCache,ARENA.x,ARENA.y);this.blits++;
     c.save();
+    // 110ms papercraft slap-pop: scale 1.12 -> 1.0 with a cream flash fading to 0.
+    const sh=ensureShapes();
     for(let k=0;k<this.activePops;k++){
-      const i=this.flashes[k],p=CELLS[i].center;
+      const i=this.flashes[k],s=sh[i];
       const f=Math.min(1,Math.max(t.flipTimers[i]/FLIP_TIME,(t.reconnectTimers[i]-.23)/.11));
-      const d=S*(1+.12*f*f),x=p.x-d/2,y=p.y-d/2;
-      c.fillStyle='#180e1255';c.fillRect(x,y+2,d,d);
-      c.drawImage(this.tiles[t.owners[i]],S,0,S,S,x,y,d,d);
+      const d=S*(1+.12*f*f);
+      c.save();
+      c.translate(ARENA.x+s.cx,ARENA.y+s.cy);c.scale(d/S,d/S);c.translate(-s.cx,-s.cy);
+      c.fillStyle=this.colors[t.owners[i]];c.fill(s.face);
+      c.globalAlpha=.9*f;c.fillStyle=cream;c.fill(s.face);
+      c.restore();
     }
     c.save();c.translate(4,6);c.lineWidth=4;c.strokeStyle='#23131865';c.stroke(this.outlines);c.restore();
     this.frontline(c);c.restore();
   }
 }
+export {Face as TileFace, LIP as TILE_LIP, SEAM as TILE_SEAM, RIM as TILE_RIM};

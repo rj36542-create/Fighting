@@ -1,17 +1,17 @@
 import type { Archetype } from './types';
 
-/** Short, readable viewer labels independent of the underlying power math. */
+/** Short, readable viewer labels independent of the underlying power math. Every tag is 3 words. */
 export const POWER_LABELS:Record<Archetype,string>={
   sword:'Slices wide trenches',
   hammer:'Smashes bigger craters',
-  vampire:'Sends bats over borders',
-  laser:'Ricochets beams off walls',
+  vampire:'Bats cross borders',
+  laser:'Wall-bounce laser rays',
   clone:'Splits into mini-clones',
-  shield:'Zips armor along borders',
+  shield:'Armors border tiles',
   poison:'Spreads contagious poison',
-  bow:'Fires growing arrow volleys',
+  bow:'Growing arrow volleys',
   boomerang:'Flings orbiting glaives',
-  dagger:'Splits into bouncing shards',
-  magnet:'Rips cells, hijacks summons',
-  wildcard:'Rolls random capture power',
+  dagger:'Bouncing split shards',
+  magnet:'Hijacks enemy summons',
+  wildcard:'Rolls random blasts',
 };

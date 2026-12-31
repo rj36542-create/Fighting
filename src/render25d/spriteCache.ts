@@ -76,6 +76,11 @@ export function precacheArtSprites(): Promise<void> {
   return started;
 }
 
+/** Replace a cached sprite (e.g. with its restyled papercraft cutout). */
+export function setCachedSprite(url: string, canvas: HTMLCanvasElement): void {
+  sprites.set(url, canvas);
+}
+
 /** Returns the pre-cached offscreen canvas for a sprite URL, or null if not ready yet. */
 export function getCachedSprite(url: string): HTMLCanvasElement | null {
   return sprites.get(url) ?? null;
