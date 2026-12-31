@@ -134,11 +134,7 @@ export class Chains {
         const ty=uy>0?(bottom-r.y)/uy:uy<0?(top-r.y)/uy:Infinity;
         let len=Math.min(move,tx,ty),nx=0,ny=0,block=false;
         const a={x:r.x,y:r.y};
-        // A segment whose endpoints lie inside one convex face cannot
-        // leave and re-enter it. Trace every crossing, including thin slivers.
-        const sameFace=r.last>=0&&!t.locked[r.last]&&CELLS[r.last].edges.every(edge=>
-          (r.x+ux*len-edge.a.x)*edge.nx+(r.y+uy*len-edge.a.y)*edge.ny < -1e-5);
-        if(!sameFace)traceCells(r.x,r.y,r.x+ux*len,r.y+uy*len,(id,edge,f)=>{
+        if(r.last<0||t.locked[r.last]||cellAt(r.x+ux*len,r.y+uy*len)!==r.last)traceCells(r.x,r.y,r.x+ux*len,r.y+uy*len,(id,edge,f)=>{
           if(id<0)return false;
           if(t.locked[id]||(r.kind==='shard'&&t.owners[id]!==r.side&&edge)){
             if(r.kind==='shard'&&!t.locked[id])this.queue.push(id,r.side,now,r.step++,colors[r.side],r.kind);

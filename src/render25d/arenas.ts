@@ -392,7 +392,7 @@ export class ArenaArt {
     ctx.lineWidth = 7;
     ctx.strokeStyle = `rgba(255, 180, 70, ${0.65 + pulse * 0.25})`;
     ctx.shadowColor = 'rgba(255, 110, 30, 0.9)';
-    ctx.shadowBlur = 22;
+    
     roundRectPath(ctx, innerX, innerY, innerW, innerH, 22);
     ctx.stroke();
     ctx.restore();
@@ -432,12 +432,12 @@ export class ArenaArt {
     ctx.lineWidth = 12;
     ctx.strokeStyle = `rgba(255, 70, 60, ${0.7 + pulse * 0.3})`;
     ctx.shadowColor = 'rgba(255, 60, 50, 0.9)';
-    ctx.shadowBlur = 26;
+    
     roundRectPath(ctx, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, 20);
     ctx.stroke();
     ctx.lineWidth = 4;
     ctx.strokeStyle = '#ffe28a';
-    ctx.shadowBlur = 10;
+    
     ctx.stroke();
     ctx.restore();
   }
@@ -529,9 +529,9 @@ export function drawMagmaField(ctx: CanvasRenderingContext2D, x: number, y: numb
       ctx.lineWidth = 2.6;
       ctx.strokeStyle = `rgba(255, 128, 38, ${0.5 + 0.3 * Math.sin(time * 2.6 + id)})`;
       ctx.shadowColor = 'rgba(255, 110, 30, 0.9)';
-      ctx.shadowBlur = 8;
+      
       ctx.stroke();
-      ctx.shadowBlur = 0;
+      
       // Hot crack across the plate.
       ctx.beginPath();
       ctx.moveTo(-pr * 0.55, -pr * 0.1);

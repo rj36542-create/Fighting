@@ -588,9 +588,9 @@ export class HudRenderer {
     const pop=clamp(springEase(clamp(t/.32,0,1)),0,1.1),color=o.winnerDef.color;
     const reason=s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
     ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
-    ctx.shadowColor=color;ctx.shadowBlur=24;
+    ctx.shadowColor=color;
     drawCard(ctx,-445,-177,890,340,30,{fill:'#292d30',stroke:'#0b0d10',strokeWidth:7,shadowColor:'#060709',shadowY:12});
-    ctx.shadowBlur=0;
+    
     ctx.fillStyle=color;ctx.fillRect(-416,-150,832,8);
     ctx.fillStyle='#f5e7c9';ctx.fillRect(-416,138,832,4);
     drawText(ctx,reason,0,-125,{size:28,role:'mono',weight:800,fill:'#dce7fa',strokeWidth:0,shadow:null,maxWidth:830});

@@ -191,7 +191,7 @@ export function drawPuck(
       ctx.save();
       ctx.translate(x, topY);
       ctx.rotate(opts.rotation ?? 0);
-      ctx.shadowBlur = 0;
+      
       drawEmblem(ctx, opts.emblem, 0, 0, radius * 0.44, '#ffffff', accent);
       ctx.restore();
     }
@@ -245,7 +245,7 @@ export function drawFighterBadge(
   ctx.save();
   ctx.translate(x, y);
   if (opts.phase) ctx.rotate(Math.sin(opts.phase) * 0.05);
-  ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=4;ctx.shadowOffsetY=3;
+  ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowOffsetY=3;
   ctx.drawImage(spr, -s / 2, -s / 2, s, s);
   ctx.restore();
   void color;

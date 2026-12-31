@@ -149,7 +149,7 @@ export class JuiceSystem {
   }
 
   sparkBurst(x: number, y: number, color: string, accent: string, count: number, speedMin: number, speedMax: number, baseAngle?: number): void {
-    const limit=Math.max(1,48-this.fragments.length);
+    const limit=40-this.fragments.length-this.confettiPieces.length;if(limit<=0)return;
     while(this.sparks.length>limit)this.sparkPool.push(this.sparks.shift()!);
     for (let i = 0; i < count; i++) {
       const a = baseAngle !== undefined ? baseAngle + this.rng.range(-0.9, 0.9) : this.rng.range(0, Math.PI * 2);
@@ -201,6 +201,7 @@ export class JuiceSystem {
       const a = this.rng.range(-Math.PI * 0.95, -Math.PI * 0.05);
       const sp = this.rng.range(320, 980);
       const maxLife = this.rng.range(1.2, 2.1);
+      if(this.confettiPieces.length+this.fragments.length+this.sparks.length>=40)break;
       this.confettiPieces.push({
         x: x + this.rng.range(-30, 30),
         y: y + this.rng.range(-20, 20),
@@ -225,7 +226,8 @@ export class JuiceSystem {
       const a = (i / count) * Math.PI * 2 + this.rng.range(-0.25, 0.25);
       const sp = this.rng.range(260, 760);
       const maxLife = this.rng.range(1.25, 1.75);
-      while(this.sparks.length+this.fragments.length>=50&&this.sparks.length)this.sparkPool.push(this.sparks.shift()!);
+      while(this.sparks.length+this.fragments.length+this.confettiPieces.length>=40&&this.sparks.length)this.sparkPool.push(this.sparks.shift()!);
+      if(this.fragments.length+this.confettiPieces.length>=40)this.confettiPieces.pop();
       if(this.fragments.length>=24)this.fragments.shift();
       this.fragments.push({
         x: body.x + Math.cos(a) * body.radius * 0.35,
@@ -518,27 +520,6 @@ export class JuiceSystem {
   }
 
   drawWorld(ctx: CanvasRenderingContext2D): void {
-    // V2 drain orbs (lifesteal trails flying to the attacker).
-    for (const o of this.orbs) {
-      const u = 1 - o.life / o.maxLife;
-      const e = easeOutCubic(u);
-      const ox = o.sx + (o.tx - o.sx) * e;
-      const oy = o.sy + (o.ty - o.sy) * e - Math.sin(u * Math.PI) * 46;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (1 - u) * 2.2);
-      ctx.fillStyle = o.color;
-      ctx.beginPath();
-      ctx.arc(ox, oy, 7 - u * 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,180,190,0.6)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(ox + 6, oy + 4);
-      ctx.lineTo(ox + 20, oy + 12);
-      ctx.stroke();
-      ctx.restore();
-    }
-
     // V2 confetti (tumbling tabletop paper).
     for (const c of this.confettiPieces) {
       const fade = Math.min(1, c.life / 0.35);
@@ -638,10 +619,7 @@ export class JuiceSystem {
       // Top face.
       ctx.globalAlpha = fade;
       trace(0);
-      const g = ctx.createLinearGradient(-s, -s, s, s);
-      g.addColorStop(0, f.accent);
-      g.addColorStop(1, f.color);
-      ctx.fillStyle = g;
+      ctx.fillStyle=f.color;
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = PALETTE.ink;

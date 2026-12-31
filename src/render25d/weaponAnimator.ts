@@ -1,8 +1,8 @@
-import { gsap } from 'gsap';
+
 import { evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 
-const back=gsap.parseEase('back.in(1.7)'),expo=gsap.parseEase('expo.out'),elastic=gsap.parseEase('back.out(1.7)');
+const back=(t:number)=>t*t*(2.7*t-1.7),expo=(t:number)=>t>=1?1:1-2**(-10*t),elastic=(t:number)=>1-back(1-t);
 const DEG=Math.PI/180;
 type Phase='idle'|'windup'|'strike'|'hitstop'|'recoil';
 export interface WeaponPose { z:number; phase:Phase; rotation:number; sx:number; sy:number; kick:number; intensity:number; pivot:number }
@@ -48,9 +48,7 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
   // bright crown outline. No solid puck or disc is introduced.
   if(b.surge>.01){
     ctx.save();const r=b.radius*3.9;
-    const glow=ctx.createRadialGradient(b.x,b.y,r*.15,b.x,b.y,r);
-    glow.addColorStop(0,'rgba(255,246,190,.32)');glow.addColorStop(.44,'rgba(255,170,42,.82)');glow.addColorStop(.73,b.color+'b0');glow.addColorStop(1,b.color+'00');
-    ctx.globalAlpha=b.surge*.95;ctx.fillStyle=glow;ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=b.surge*.32;ctx.fillStyle='#ffb424';ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);ctx.fill();
     if(!b.isMini){ctx.strokeStyle='#fff0ab';ctx.lineWidth=2.5;ctx.beginPath();for(let i=0;i<=24;i++){const a=i*Math.PI/12+time*2.2,rad=r*(.68+.12*Math.sin(i*5+time*23));const x=b.x+Math.cos(a)*rad,y=b.y+Math.sin(a)*rad;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.stroke();}
     ctx.restore();
   }
@@ -59,9 +57,9 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
     // Weighted mega-units still represent exact combined power; tiny visual
     // silhouettes stay legible rather than growing into another main core.
     ctx.save();ctx.translate(b.x,b.y);
-    ctx.shadowColor=b.color;ctx.shadowBlur=5;ctx.fillStyle=b.color;
+    ctx.shadowColor=b.color;ctx.fillStyle=b.color;
     ctx.beginPath();ctx.arc(0,0,b.radius*1.65,0,Math.PI*2);ctx.fill();
-    ctx.shadowBlur=0;ctx.strokeStyle='#f0ffff';ctx.lineWidth=1.6;ctx.stroke();
+    ctx.strokeStyle='#f0ffff';ctx.lineWidth=1.6;ctx.stroke();
     if(b.megaStacks>0){ctx.strokeStyle=b.color;ctx.beginPath();ctx.arc(0,0,b.radius*2.05,0,Math.PI*2);ctx.stroke();}
     ctx.restore();return;
   }
@@ -70,17 +68,9 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
   const ang=b.aimTimer>0?b.weaponAngle:b.heading;
   const draw=(x:number,y:number,alpha:number,rot:number,ghost=false)=>{
     ctx.save();ctx.translate(x,y-p.z);
-    if(!ghost){
-      // Draw only the projected alpha silhouette by offsetting its source off canvas.
-      ctx.save();ctx.shadowColor='#090505cb';ctx.shadowBlur=2+p.z*.42;
-      ctx.shadowOffsetX=4096;ctx.shadowOffsetY=6+p.z*.9;
-      const m=ctx.getTransform();m.e-=4096;ctx.setTransform(m);ctx.rotate(rot);
-      const k=1-.007*p.z;ctx.scale(p.sx*k,p.sy*k);
-      ctx.drawImage(sprite,-size/2,-size/2,size,size);ctx.restore();
-    }
     ctx.globalAlpha*=alpha;
-    ctx.shadowColor=ghost?b.color:'#fff4da99';
-    ctx.shadowBlur=ghost?9:1.5;ctx.shadowOffsetY=0;
+    ctx.shadowColor=ghost?'transparent':'#130e13b0';
+    ctx.shadowOffsetX=4;ctx.shadowOffsetY=6;
     ctx.rotate(rot);ctx.scale(p.sx,p.sy);
     const py=size*p.pivot;
     ctx.translate(0,py);ctx.rotate((p.rotation-rot)*.2);ctx.translate(0,-py);
@@ -95,21 +85,21 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
     for(let i=2;i>=1;i--)draw(b.x-Math.cos(ang)*i*10,b.y-Math.sin(ang)*i*10,.11*p.intensity,p.rotation-i*.20,true);
   }
   if(p.intensity>.1){
-    ctx.save();ctx.globalAlpha=p.intensity*.35;ctx.shadowColor=b.color;ctx.shadowBlur=13;
+    ctx.save();ctx.globalAlpha=p.intensity*.35;ctx.shadowColor=b.color;
     ctx.translate(b.x,b.y);ctx.rotate(p.rotation);ctx.drawImage(sprite,-size*.52,-size*.52,size*1.04,size*1.04);ctx.restore();
   }
   if(stage>0){
     ctx.save();ctx.translate(b.x,b.y);ctx.rotate(p.rotation);
-    ctx.shadowColor=b.color;ctx.shadowBlur=stage===4?25:5+stage*4;
+    ctx.shadowColor=b.color;
     ctx.globalAlpha=.35+stage*.10+Math.sin(time*5)*.07;
     ctx.drawImage(sprite,-size*.53,-size*.53,size*1.06,size*1.06);
-    if(stage>=3){ctx.shadowColor='#fff';ctx.shadowBlur=12;ctx.globalAlpha=.62;ctx.drawImage(sprite,-size*.51,-size*.51,size*1.02,size*1.02);}
+    if(stage>=3){ctx.shadowColor='#fff';ctx.globalAlpha=.62;ctx.drawImage(sprite,-size*.51,-size*.51,size*1.02,size*1.02);}
     ctx.restore();
     if(stage===4){ctx.save();ctx.strokeStyle=b.color;ctx.globalAlpha=.34+.12*Math.sin(time*5);ctx.lineWidth=3;ctx.beginPath();ctx.arc(b.x,b.y,size*.48+7*Math.sin(time*3),0,Math.PI*2);ctx.stroke();ctx.restore();}
   }
   draw(b.x+Math.cos(ang)*p.kick,b.y+Math.sin(ang)*p.kick,b.alive?1:.4,p.rotation);
   if(arch==='clone'&&!b.isMini){
-    ctx.save();ctx.translate(b.x,b.y);ctx.strokeStyle='#e6ffff';ctx.shadowColor='#06d6e8';ctx.shadowBlur=12;ctx.lineWidth=3;
+    ctx.save();ctx.translate(b.x,b.y);ctx.strokeStyle='#e6ffff';ctx.shadowColor='#06d6e8';ctx.lineWidth=3;
     ctx.beginPath();ctx.arc(0,0,size*.37,0,Math.PI*2);ctx.stroke();
     ctx.beginPath();ctx.moveTo(-13,-size*.48);ctx.lineTo(-7,-size*.40);ctx.lineTo(0,-size*.51);ctx.lineTo(7,-size*.40);ctx.lineTo(13,-size*.48);ctx.stroke();ctx.restore();
   }
