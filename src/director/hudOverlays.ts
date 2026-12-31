@@ -506,7 +506,7 @@ export class HudRenderer {
     ctx.lineWidth = 3;
     ctx.strokeStyle = PALETTE.ink;
     ctx.stroke();
-    drawText(ctx, `${(def.directionStyle ?? 'DIRECTIONAL').toUpperCase()} · SPD ${def.baseSpeed}`, 54, h - 24, { size: 17, role: 'mono', weight: 800, fill: ink(0.66), align: 'left', strokeWidth: 0, shadow: null, maxWidth: w - 72, minSize: 12 });
+    drawText(ctx, `${def.title.toUpperCase()} · ${def.archetype.toUpperCase()}`, 54, h - 24, { size: 17, role: 'mono', weight: 800, fill: ink(0.66), align: 'left', strokeWidth: 0, shadow: null, maxWidth: w - 72, minSize: 12 });
     ctx.restore();
   }
 
@@ -636,36 +636,21 @@ export class HudRenderer {
       align: 'right',
     });
 
-    // 3b. Live Multiplier Badges + 5-Second Doubling Countdown chip (y: 224..256).
-    const mult = e.powerMult;
-    const multStr = `${mult}x POWER`;
-    drawCard(ctx, bx, 224, 152, 32, 16, { fill: mult >= 2 ? '#291e0b' : 'rgba(20,24,36,0.92)', stroke: colA, strokeWidth: 3, shadowY: 3 });
-    drawText(ctx, multStr, bx + 76, 241, { size: 17, role: 'mono', weight: 800, fill: mult >= 2 ? '#ffcf3f' : PALETTE.paper, strokeWidth: 0, shadow: null });
-
-    drawCard(ctx, bx + bw - 152, 224, 152, 32, 16, { fill: mult >= 2 ? '#291e0b' : 'rgba(20,24,36,0.92)', stroke: colB, strokeWidth: 3, shadowY: 3 });
-    drawText(ctx, multStr, bx + bw - 76, 241, { size: 17, role: 'mono', weight: 800, fill: mult >= 2 ? '#ffcf3f' : PALETTE.paper, strokeWidth: 0, shadow: null });
-
-    const nextIn = Math.max(0, e.nextDoubleAt - e.time);
-    const nextMult = Math.min(128, mult * 2);
-    const nextTxt = mult >= 128 ? 'MAX POWER 128x OVERDRIVE!' : `NEXT DOUBLE: ${nextIn.toFixed(1)}s → ${nextMult}x`;
-    const nw = Math.min(460, measureText(ctx, nextTxt, { size: 18, role: 'mono', weight: 800 }) + 40);
-    const urgentDouble = nextIn <= 1.0 && mult < 128;
-    drawCard(ctx, OUTRO_GEOM.cx - nw / 2, 222, nw, 36, 18, {
-      fill: urgentDouble ? '#3b2409' : 'rgba(20,24,36,0.94)',
-      stroke: urgentDouble ? '#ffcf3f' : withAlpha(PALETTE.gold, 0.72),
-      strokeWidth: 3,
-      shadowY: 4,
-    });
-    drawText(ctx, nextTxt, OUTRO_GEOM.cx, 241, {
-      size: 18,
-      role: 'mono',
-      weight: 800,
-      fill: urgentDouble ? '#ffcf3f' : '#ffe9a8',
-      strokeWidth: 0,
-      shadow: null,
-      maxWidth: nw - 20,
-      minSize: 13,
-    });
+    // 3b. Live stat chips: each fighter's true scaling counter + live tile count.
+    const pa = e.getPrimary(0);
+    const pb = e.getPrimary(1);
+    const statA = pa ? e.liveStat(pa) : '';
+    const statB = pb ? e.liveStat(pb) : '';
+    const cellsA = e.territory.counts[0] ?? 0;
+    const cellsB = e.territory.counts[1] ?? 0;
+    const chipA = `${statA} · ${cellsA} CELLS`;
+    const chipB = `${cellsB} CELLS · ${statB}`;
+    const wA = Math.min(bw / 2 - 8, measureText(ctx, chipA, { size: 17, role: 'mono', weight: 800 }) + 32);
+    const wB = Math.min(bw / 2 - 8, measureText(ctx, chipB, { size: 17, role: 'mono', weight: 800 }) + 32);
+    drawCard(ctx, bx, 224, wA, 32, 16, { fill: 'rgba(20,24,36,0.92)', stroke: colA, strokeWidth: 3, shadowY: 3 });
+    drawText(ctx, chipA, bx + wA / 2, 241, { size: 17, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null, maxWidth: wA - 14, minSize: 11 });
+    drawCard(ctx, bx + bw - wB, 224, wB, 32, 16, { fill: 'rgba(20,24,36,0.92)', stroke: colB, strokeWidth: 3, shadowY: 3 });
+    drawText(ctx, chipB, bx + bw - wB / 2, 241, { size: 17, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null, maxWidth: wB - 14, minSize: 11 });
 
     // 5. Event banners.
     this.drawBanners(ctx, s);
@@ -854,7 +839,7 @@ export class HudRenderer {
         maxWidth: nw - 190,
         minSize: 32,
       });
-      drawText(ctx, `${o.winnerDef.title.toUpperCase()} · ${s.engine.powerMult}X MAX POWER`, 34, 36, {
+      drawText(ctx, `${o.winnerDef.title.toUpperCase()} · ${(s.engine.winnerBody ? s.engine.liveStat(s.engine.winnerBody) : 'CONQUEST')}`, 34, 36, {
         size: 20,
         role: 'mono',
         weight: 800,

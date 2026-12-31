@@ -7,7 +7,7 @@ import { rankedEntries } from '../state/leaderboard';
 /**
  * Per-match Shorts voiceover script generator.
  * Every line is built from what actually happened in the seeded physics
- * match: territory conquest flips, 5-second power doubling, and leaderboard movement.
+ * match: territory conquest flips, unique fighter powers, and leaderboard movement.
  */
 
 export interface ScriptFacts {
@@ -136,7 +136,7 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
   const lowPct = Math.round(summary.lowestTerritoryPct[winnerSide]);
   const comebackLead = summary.comebackWinner ? `Wait—${summary.winnerName} dipped down to ${lowPct}% territory, NO WAY—` : '';
   const suddenLead = summary.suddenDeath ? 'Sudden Death walls squeeze the board—' : '';
-  const climaxText = `${suddenLead}${comebackLead}${summary.winnerName} explodes across the board at ${summary.maxMultiplier}x power and sweeps to ONE HUNDRED PERCENT territory conquest!`;
+  const climaxText = `${suddenLead}${comebackLead}${summary.winnerName} sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!`;
   const climaxStart = Math.max(facts.fightStart, doubleEnd ?? nextAfterEarly);
   sections.push({
     key: 'climax',
@@ -177,7 +177,7 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
     'ARENA CHAOS — SHORTS VOICEOVER SCRIPT',
     `Match: ${title} · Chaos: ${chaos} · Seed ${seed}`,
     `Video: ${formatScriptClock(totalDuration)} (${totalDuration.toFixed(1)}s = intro ${facts.fightStart.toFixed(1)}s + fight ${Math.max(0, facts.koT - facts.fightStart).toFixed(1)}s + victory 2.2s + outro 7.3s)`,
-    `Result: ${summary.winnerName} 100% Territory Conquest in ${facts.koEngineTime.toFixed(1)}s · max ${summary.maxMultiplier}x · hits ${summary.hits[0]}–${summary.hits[1]} · rank #${result.winnerRankBefore} → #${result.winnerRankAfter} (${result.rankUp ? 'RANK UP' : `+${result.winnerDelta} RP`})`,
+    `Result: ${summary.winnerName} 100% Territory Conquest in ${facts.koEngineTime.toFixed(1)}s · hits ${summary.hits[0]}–${summary.hits[1]} · rank #${result.winnerRankBefore} → #${result.winnerRankAfter} (${result.rankUp ? 'RANK UP' : `+${result.winnerDelta} RP`})`,
   ].join('\n');
 
   const body = sections

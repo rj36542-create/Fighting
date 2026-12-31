@@ -343,6 +343,50 @@ export class SfxEngine {
         this.tone(dest, when, 0.14, 68 * p, 44 * p, 0.74 * g, 'sine');
         this.tone(dest, when + 0.17, 0.16, 58 * p, 38 * p, 0.56 * g, 'sine');
         break;
+      case 'sword_slash':
+        this.noise(dest, when, 0.16, 0.55 * g, { lp: 7800, hp: 1400 });
+        this.tone(dest, when, 0.18, 2300 * p, 1500 * p, 0.2 * g, 'sawtooth', { lp: 5200 });
+        break;
+      case 'dagger_flurry':
+        for (let i = 0; i < 3; i++) {
+          this.noise(dest, when + i * 0.05, 0.06, 0.4 * g, { lp: 9000, hp: 2000 });
+          this.tone(dest, when + i * 0.05, 0.07, (2600 + i * 260) * p, (2600 + i * 260) * p, 0.16 * g, 'triangle');
+        }
+        break;
+      case 'shield_clang':
+        [420, 735, 1120, 1680, 2310].forEach((f, i) => this.tone(dest, when, 0.46 - i * 0.06, f * p, f * p, (0.3 - i * 0.05) * g, 'triangle'));
+        this.noise(dest, when, 0.16, 0.3 * g, { lp: 2600, hp: 600 });
+        break;
+      case 'poison_tick':
+        for (let i = 0; i < 3; i++) {
+          const f = (260 + i * 90) * p;
+          this.tone(dest, when + i * 0.07, 0.11, f, f * 1.7, 0.4 * g, 'sine');
+        }
+        break;
+      case 'bat_screech':
+        this.tone(dest, when, 0.14, 1900 * p, 2800 * p, 0.2 * g, 'sawtooth', { lp: 6000 });
+        this.tone(dest, when + 0.06, 0.12, 2400 * p, 1500 * p, 0.15 * g, 'triangle');
+        break;
+      case 'clone_split':
+        this.tone(dest, when, 0.14, 340 * p, 880 * p, 0.45 * g, 'sine');
+        this.tone(dest, when + 0.05, 0.12, 520 * p, 1180 * p, 0.3 * g, 'sine');
+        this.noise(dest, when, 0.07, 0.24 * g, { lp: 6000, type: 'highpass' });
+        break;
+      case 'glaive_throw':
+        this.noise(dest, when, 0.26, 0.4 * g, { lp: 2400, hp: 300 });
+        this.tone(dest, when + 0.03, 0.22, 1650 * p, 1150 * p, 0.16 * g, 'triangle');
+        break;
+      case 'magnet_pull':
+        this.tone(dest, when, 0.3, 92 * p, 148 * p, 0.4 * g, 'sawtooth', { lp: 900 });
+        for (let i = 0; i < 4; i++) this.noise(dest, when + i * 0.045, 0.04, 0.3 * g, { lp: 9000, type: 'highpass' });
+        break;
+      case 'morph_roll':
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(dest, when + i * 0.04, 0.24, f * p, f * p, 0.24 * g, 'triangle'));
+        break;
+      case 'boomerang_catch':
+        this.tone(dest, when, 0.08, 1250 * p, 1900 * p, 0.34 * g, 'triangle');
+        this.noise(dest, when, 0.05, 0.28 * g, { lp: 7000, type: 'highpass' });
+        break;
     }
   }
 }

@@ -3,6 +3,7 @@ import { App } from './app/App';
 import { startExportSession } from './app/exportSession';
 import { renderAssetSheet } from './app/assetSheet';
 import { ensureFontsLoaded } from './config/typography';
+import { precacheArtSprites } from './render25d/spriteCache';
 
 async function initNativeShell(app: App): Promise<void> {
   try {
@@ -30,6 +31,8 @@ async function initNativeShell(app: App): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  // Decode every 2.5D token / weapon / projectile sprite into offscreen canvases before first paint.
+  void precacheArtSprites();
   const root = document.getElementById('app');
   if (!root) throw new Error('#app container is missing');
   const params = new URLSearchParams(window.location.search);

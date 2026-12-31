@@ -190,8 +190,7 @@ export function drawPuck(
       ctx.save();
       ctx.translate(x, topY);
       ctx.rotate(opts.rotation ?? 0);
-      ctx.shadowColor = accent;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 0;
       drawEmblem(ctx, opts.emblem, 0, 0, radius * 0.44, '#ffffff', accent);
       ctx.restore();
     }
@@ -660,24 +659,70 @@ function drawWeaponInLocal(ctx: CanvasRenderingContext2D, body: FighterBody, tim
   void time;
 }
 
-/** Draw a fighter's orbiting weapons (all 12 V3 layered 2.5D weapons).
- *  `body.weaponCount` copies are real, visible, evenly spaced instances. */
+/** Draw a fighter's single 2.5D weapon with action-driven motion (no spinning flower blobs). */
 export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, time: number): void {
   const layers = body.isMini ? 5 : PUCK_LAYERS;
   const liftY = (layers - 1) * LAYER_STEP * 0.55;
-  const n = Math.max(1, Math.min(16, body.weaponCount || 1));
-  ctx.save();
-  ctx.translate(body.x, body.y - liftY);
-  for (let k = 0; k < n; k++) {
-    ctx.save();
-    if (k > 0) {
-      ctx.rotate((k * Math.PI * 2) / n);
-      const shrink = 1 - 0.1 - (k % 2) * 0.06;
-      ctx.scale(shrink, shrink);
+  let ox = 0;
+  let oy = 0;
+  let rot = 0;
+  let sx = 1;
+  let sy = 1;
+  const act = body.actionKind;
+  if (act && body.actionDur > 0) {
+    const p = Math.min(1, body.actionT / body.actionDur);
+    const k = Math.sin(p * Math.PI);
+    const dx = Math.cos(body.angle);
+    const dy = Math.sin(body.angle);
+    const wx = Math.cos(body.weaponAngle);
+    const wy = Math.sin(body.weaponAngle);
+    if (act === 'lunge') {
+      ox = dx * 30 * k;
+      oy = dy * 30 * k;
+      sx = 1 + 0.14 * k;
+      sy = 1 - 0.08 * k;
+      rot = -dx * 0.35 * k;
+    } else if (act === 'bash') {
+      ox = wx * 14 * k;
+      oy = wy * 14 * k;
+      sx = 1 + 0.22 * k;
+      sy = 1 - 0.12 * k;
+    } else if (act === 'slam') {
+      oy = -12 * k;
+      rot = (wx >= 0 ? -1 : 1) * 0.5 * k;
+      sx = 1 + 0.1 * k;
+    } else if (act === 'slash') {
+      ox = dx * 16 * k;
+      oy = dy * 16 * k;
+      rot = 0.45 * Math.sin(p * Math.PI * 2);
+      sx = 1 + 0.12 * k;
+    } else if (act === 'flurry' || act === 'stab') {
+      ox = wx * 16 * k;
+      oy = wy * 16 * k;
+      rot = 0.3 * Math.sin(p * Math.PI * 4);
+    } else if (act === 'draw') {
+      ox = -wx * 10 * k;
+      oy = -wy * 10 * k;
+      sx = 1 - 0.08 * k;
+    } else if (act === 'fling') {
+      rot = 0.85 * Math.sin(p * Math.PI);
+      ox = wx * 10 * k;
+      oy = wy * 10 * k;
+    } else if (act === 'recoil') {
+      ox = -wx * 16 * k;
+      oy = -wy * 16 * k;
+      sy = 1 - 0.08 * k;
+    } else if (act === 'bite' || act === 'pulse') {
+      const sc = 1 + 0.14 * k;
+      sx = sc;
+      sy = sc;
     }
-    if (!drawWeaponArt(ctx, body, time)) drawWeaponInLocal(ctx, body, time);
-    ctx.restore();
   }
+  ctx.save();
+  ctx.translate(body.x + ox, body.y - liftY + oy);
+  ctx.rotate(rot);
+  ctx.scale(sx, sy);
+  if (!drawWeaponArt(ctx, body, time)) drawWeaponInLocal(ctx, body, time);
   ctx.restore();
 }
 

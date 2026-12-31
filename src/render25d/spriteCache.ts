@@ -1,0 +1,77 @@
+// Boot-time offscreen sprite pre-cache for the 2.5D fighter tokens, weapon sprites and projectiles.
+// Every SVG in public/assets/{fighters,weapons,projectiles} is decoded once into an ImageBitmap /
+// offscreen canvas so the 60 FPS render loop and the 1080x1920 Shorts export never wait on IO.
+
+export const FIGHTER_IDS = [
+  'sword',
+  'dagger',
+  'hammer',
+  'bow',
+  'clone',
+  'shield',
+  'boomerang',
+  'laser',
+  'magnet',
+  'poison',
+  'vampire',
+  'wildcard',
+] as const;
+
+export const PROJECTILE_KINDS = ['bat', 'arrow', 'glaive', 'orb'] as const;
+
+const sprites = new Map<string, HTMLCanvasElement>();
+let started: Promise<void> | null = null;
+
+export function spriteUrl(kind: 'fighters' | 'weapons' | 'projectiles', name: string): string {
+  return `assets/${kind}/${name}.svg`;
+}
+
+/** Pre-cache one sprite into an offscreen canvas at its native size. */
+function cacheSprite(url: string, size = 256): Promise<void> {
+  return new Promise((resolve) => {
+    if (sprites.has(url) || typeof Image === 'undefined') {
+      resolve();
+      return;
+    }
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      try {
+        const cv = document.createElement('canvas');
+        cv.width = size;
+        cv.height = size;
+        const ctx = cv.getContext('2d');
+        if (ctx) ctx.drawImage(img, 0, 0, size, size);
+        sprites.set(url, cv);
+      } catch {
+        // Canvas taint or memory limits: the URL still renders directly.
+      }
+      resolve();
+    };
+    img.onerror = () => resolve();
+    img.src = url;
+  });
+}
+
+/** Start the boot pre-cache (idempotent, never throws). Call once at startup. */
+export function precacheArtSprites(): Promise<void> {
+  if (started) return started;
+  if (typeof window === 'undefined') return Promise.resolve();
+  const jobs: Array<Promise<void>> = [];
+  for (const id of FIGHTER_IDS) {
+    jobs.push(cacheSprite(spriteUrl('fighters', id), 256));
+    jobs.push(cacheSprite(spriteUrl('weapons', id), 256));
+  }
+  for (const kind of PROJECTILE_KINDS) jobs.push(cacheSprite(spriteUrl('projectiles', kind), 128));
+  started = Promise.all(jobs).then(() => undefined);
+  return started;
+}
+
+/** Returns the pre-cached offscreen canvas for a sprite URL, or null if not ready yet. */
+export function getCachedSprite(url: string): HTMLCanvasElement | null {
+  return sprites.get(url) ?? null;
+}
+
+export function cachedSpriteCount(): number {
+  return sprites.size;
+}

@@ -274,7 +274,17 @@ export class Director {
     }
   }
 
+  private sfxWindowStart = -1;
+  private sfxWindowCount = 0;
+
   private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number } = {}): void {
+    // Audio throttle: max 3 SFX triggers per 50 ms so huge slams/swarms never overload WebAudio.
+    if (this.timelineT - this.sfxWindowStart > 0.05) {
+      this.sfxWindowStart = this.timelineT;
+      this.sfxWindowCount = 0;
+    }
+    if (this.sfxWindowCount >= 3) return;
+    this.sfxWindowCount++;
     this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch });
   }
 
@@ -400,37 +410,84 @@ export class Director {
     switch (ev.type) {
       case 'hit': {
         const kind = ev.kind ?? 'melee';
-        if (kind === 'venom' || kind === 'lava' || kind === 'aura') break;
+        const arch = ev.side === 0 || ev.side === 1 ? this.engine.liveArchetype(ev.side) : 'sword';
+        const pv = 1 + (this.fxRng.next() - 0.5) * 0.12;
         if (kind === 'beam') {
           if (t - this.lastHitSfxAt < 0.06) break;
           this.lastHitSfxAt = t;
-          this.playSfx('laser_zap', { pan, gain: 0.4, pitch: 1.25 });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: 0.9 });
+          this.playSfx('laser_zap', { pan, gain: 0.4, pitch: 1.2 * pv });
           break;
         }
         if (t - this.lastHitSfxAt < 0.055) break;
         this.lastHitSfxAt = t;
-        const dmg = ev.damage ?? 0;
         // Ascending combo pitch ladder: consecutive hits from the same side climb in pitch.
         if (ev.side === this.comboSide && t - this.lastComboAt < 1.1) this.comboCount = Math.min(15, this.comboCount + 1);
         else this.comboCount = 1;
         this.comboSide = ev.side ?? -1;
         this.lastComboAt = t;
-        const comboPitch = 1 + (this.comboCount - 1) * 0.045;
-        const heavy = !!ev.heavy || dmg >= 7;
+        const comboPitch = (1 + (this.comboCount - 1) * 0.035) * pv;
+        const heavy = !!ev.heavy;
         if (kind === 'slam') {
-          this.playSfx('hammer_slam', { pan, gain: 0.72, pitch: 1 + clamp(dmg * 0.006, 0, 0.1) });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.5, pitch: comboPitch });
-        } else if (heavy) {
-          this.playSfx('weapon_clash', { pan, gain: 0.5, pitch: comboPitch * (1 + clamp(dmg * 0.007, 0, 0.12)) });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.58, pitch: comboPitch });
-          this.playSfx('combo_hit', { pan, gain: 0.22, pitch: comboPitch });
-        } else {
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.38 + Math.min(0.22, dmg * 0.014), pitch: comboPitch });
-          this.playSfx('combo_hit', { pan, gain: 0.16 + Math.min(0.22, this.comboCount * 0.02), pitch: comboPitch });
+          this.playSfx('hammer_slam', { pan, gain: 0.78, pitch: (heavy ? 0.94 : 1) * pv });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.42, pitch: comboPitch });
+          break;
         }
+        if (kind === 'scythe' || arch === 'vampire') {
+          this.playSfx('sword_slash', { pan, gain: 0.5, pitch: 0.82 * pv });
+          this.playSfx('bat_screech', { pan, gain: 0.34, pitch: 0.9 * pv });
+          break;
+        }
+        if (kind === 'venom' || arch === 'poison') {
+          this.playSfx('poison_tick', { pan, gain: 0.36, pitch: pv });
+          break;
+        }
+        if (kind === 'shock' || arch === 'magnet') {
+          this.playSfx('magnet_pull', { pan, gain: 0.48, pitch: pv });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.34, pitch: comboPitch });
+          break;
+        }
+        if (arch === 'sword') {
+          this.playSfx('sword_slash', { pan, gain: 0.58, pitch: (heavy ? 0.9 : 1) * pv });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.38, pitch: comboPitch });
+          break;
+        }
+        if (arch === 'dagger') {
+          this.playSfx('dagger_flurry', { pan, gain: 0.46, pitch: pv });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.26, pitch: comboPitch });
+          break;
+        }
+        if (arch === 'shield') {
+          this.playSfx('shield_clang', { pan, gain: 0.62, pitch: (heavy ? 0.86 : 1) * pv });
+          break;
+        }
+        if (arch === 'clone') {
+          this.playSfx('clone_split', { pan, gain: 0.3, pitch: 0.9 * pv });
+          break;
+        }
+        if (arch === 'boomerang') {
+          this.playSfx('glaive_throw', { pan, gain: 0.44, pitch: pv });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: comboPitch });
+          break;
+        }
+        if (arch === 'laser') {
+          this.playSfx('laser_zap', { pan, gain: 0.44, pitch: 1.15 * pv });
+          break;
+        }
+        if (arch === 'bow') {
+          this.playSfx('arrow_shot', { pan, gain: 0.34, pitch: pv });
+          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: comboPitch });
+          break;
+        }
+        this.playSfx('flesh_hit_pop', { pan, gain: 0.38 + Math.min(0.22, this.comboCount * 0.02), pitch: comboPitch });
+        this.playSfx('combo_hit', { pan, gain: 0.16 + Math.min(0.22, this.comboCount * 0.02), pitch: comboPitch });
         break;
       }
+      case 'wall_bounce':
+        if (t - this.lastShockSfxAt > 0.08) {
+          this.lastShockSfxAt = t;
+          this.playSfx('whoosh', { pan, gain: 0.24, pitch: 1 + (this.fxRng.next() - 0.5) * 0.2 });
+        }
+        break;
       case 'wall_slam':
         this.playSfx('hammer_slam', { pan, gain: 0.78 });
         this.playSfx('flesh_hit_pop', { pan, gain: 0.56 });
@@ -476,14 +533,15 @@ export class Director {
         this.playSfx('weapon_clash', { pan, gain: 0.44 });
         break;
       case 'shoot':
-        if (ev.kind === 'arrow') this.playSfx('arrow_shot', { pan, gain: 0.3 });
-        else if (ev.kind === 'boomerang') this.playSfx('whoosh', { pan, gain: 0.3 });
-        else if (ev.kind === 'laser') this.playSfx('laser_zap', { pan, gain: 0.42 });
+        if (ev.kind === 'arrow') this.playSfx('arrow_shot', { pan, gain: 0.32, pitch: 1 + (this.fxRng.next() - 0.5) * 0.14 });
+        else if (ev.kind === 'boomerang') this.playSfx('glaive_throw', { pan, gain: 0.4, pitch: 1 + (this.fxRng.next() - 0.5) * 0.12 });
+        else if (ev.kind === 'laser') this.playSfx('laser_zap', { pan, gain: 0.42, pitch: 1.1 });
+        else if (ev.kind === 'bat') this.playSfx('bat_screech', { pan, gain: 0.26, pitch: 0.9 + this.fxRng.next() * 0.25 });
         break;
       case 'clone_spawn':
         if (t - this.lastCloneSfxAt > 0.2) {
           this.lastCloneSfxAt = t;
-          this.playSfx('scale_up_chime', { pan, gain: 0.22 });
+          this.playSfx('clone_split', { pan, gain: 0.42, pitch: 1 + (this.fxRng.next() - 0.5) * 0.14 });
         }
         break;
       case 'mini_ko':
@@ -513,7 +571,8 @@ export class Director {
       case 'weapon_swap':
         if (t - this.lastSwapSfxAt > 0.3) {
           this.lastSwapSfxAt = t;
-          this.playSfx('switch_whoosh', { pan, gain: 0.46 });
+          this.playSfx('morph_roll', { pan, gain: 0.5, pitch: 1 + (this.fxRng.next() - 0.5) * 0.1 });
+          this.playSfx('switch_whoosh', { pan, gain: 0.36 });
         }
         break;
       case 'scale':
@@ -568,7 +627,7 @@ export class Director {
     this.microZoomT = 0;
 
     const winnerSide = (this.engine.winnerSide ?? 0) as 0 | 1;
-    const loserSide = (1 - winnerSide) as 0 | 1;
+    const loserSide = ((this.engine.loserBody?.side ?? (1 - winnerSide)) as 0 | 1);
     const winnerId = this.engine.defs[winnerSide].id;
     const loserId = this.engine.defs[loserSide].id;
 

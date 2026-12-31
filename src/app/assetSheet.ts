@@ -79,7 +79,6 @@ function makeShowcaseBody(def: FighterDef): FighterBody {
   body.flashFrames = 0;
   body.squashFrames = 0;
   body.stunTimer = 0;
-  body.lastStandTimer = 0;
   body.vx = Math.cos(-0.45) * 420;
   body.vy = Math.sin(-0.45) * 420;
   body.kit.hitCount = 0;
@@ -260,7 +259,7 @@ export function renderAssetSheet(canvas: HTMLCanvasElement, timeMs: number): voi
   const ptKinds: Array<{ kind: 'surge_bomb' | 'nova_cross' | 'overclock'; name: string; sub: string }> = [
     { kind: 'surge_bomb', name: 'SURGE BOMB', sub: '5x5 TILE BLAST' },
     { kind: 'nova_cross', name: 'NOVA CROSS', sub: 'ROW + COL SWEEP' },
-    { kind: 'overclock', name: 'OVERCLOCK', sub: '2x RADIUS + SPD' },
+    { kind: 'overclock', name: 'OVERCLOCK', sub: '2x PULL RADIUS' },
   ];
   for (let k = 0; k < ptKinds.length; k++) {
     const px = bX + 28 + k * 150;

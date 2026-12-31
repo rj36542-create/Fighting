@@ -29,7 +29,17 @@ export type SfxType =
   | 'combo_hit'
   | 'last_stand'
   | 'tension_pulse'
-  | 'heartbeat';
+  | 'heartbeat'
+  | 'sword_slash'
+  | 'dagger_flurry'
+  | 'shield_clang'
+  | 'poison_tick'
+  | 'bat_screech'
+  | 'clone_split'
+  | 'glaive_throw'
+  | 'magnet_pull'
+  | 'morph_roll'
+  | 'boomerang_catch';
 
 export interface SfxEvent {
   /** Timeline time in seconds (director clock, including intro offset). */
@@ -67,6 +77,16 @@ export const DEFAULT_GAINS: Record<SfxType, number> = {
   last_stand: 0.92,
   tension_pulse: 0.36,
   heartbeat: 0.6,
+  sword_slash: 0.56,
+  dagger_flurry: 0.42,
+  shield_clang: 0.62,
+  poison_tick: 0.34,
+  bat_screech: 0.32,
+  clone_split: 0.4,
+  glaive_throw: 0.42,
+  magnet_pull: 0.46,
+  morph_roll: 0.44,
+  boomerang_catch: 0.38,
 };
 
 /* ---------------- CC0 sample bank (Kenney Impact Sounds) ---------------- */
@@ -168,6 +188,9 @@ export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = 
   hammer_slam: [['plate_heavy_0', 0.78]],
   combo_hit: [['metal_light_1', 0.42]],
   last_stand: [['plate_heavy_1', 0.45]],
+  sword_slash: [['metal_medium_0', 0.3]],
+  shield_clang: [['metal_heavy_1', 0.55]],
+  boomerang_catch: [['metal_light_0', 0.35]],
 };
 
 const TAU = Math.PI * 2;
@@ -475,6 +498,80 @@ function playEvent(L: Float32Array, R: Float32Array, sr: number, ev: SfxEvent, r
     case 'heartbeat': {
       addTone(L, R, sr, t, 0.14, { f0: 68 * p, f1: 44 * p, wave: 'sine', gain: 0.62 * g, pan, decay: 18 });
       addTone(L, R, sr, t + 0.17, 0.16, { f0: 58 * p, f1: 38 * p, wave: 'sine', gain: 0.48 * g, pan, decay: 18 });
+      break;
+    }
+    case 'sword_slash': {
+      // Crisp blade whip: bright high-passed sweep + thin steel ring.
+      addNoise(L, R, sr, t, 0.16, rand, { gain: 0.5 * g, pan, hp: 1400, lp: 7800, decay: 26 });
+      addTone(L, R, sr, t, 0.18, { f0: 2300 * p, f1: 1500 * p, wave: 'saw', gain: 0.16 * g, pan, decay: 24, lp: 5200, glide: 0.8 });
+      addTone(L, R, sr, t + 0.02, 0.12, { f0: 3200 * p, wave: 'sine', gain: 0.1 * g, pan, decay: 30 });
+      break;
+    }
+    case 'dagger_flurry': {
+      // Rapid twin-blade ticks.
+      for (let i = 0; i < 3; i++) {
+        const dt = i * 0.05;
+        addNoise(L, R, sr, t + dt, 0.06, rand, { gain: 0.36 * g, pan, hp: 2000, lp: 9000, decay: 44 });
+        addTone(L, R, sr, t + dt, 0.07, { f0: (2600 + i * 260) * p, wave: 'tri', gain: 0.14 * g, pan, decay: 40 });
+      }
+      break;
+    }
+    case 'shield_clang': {
+      // Metallic gong: inharmonic partials.
+      [420, 735, 1120, 1680, 2310].forEach((f, i) => {
+        addTone(L, R, sr, t, 0.5 - i * 0.06, { f0: f * p, wave: 'tri', gain: (0.26 - i * 0.04) * g, pan, decay: 11 + i * 3, attack: 0.002 });
+      });
+      addNoise(L, R, sr, t, 0.16, rand, { gain: 0.26 * g, pan, lp: 2600, hp: 600, decay: 28 });
+      break;
+    }
+    case 'poison_tick': {
+      // Bubbling acid blips.
+      for (let i = 0; i < 3; i++) {
+        const f = (260 + i * 90) * p;
+        addTone(L, R, sr, t + i * 0.07, 0.11, { f0: f, f1: f * 1.7, wave: 'sine', gain: 0.34 * g, pan, decay: 22, glide: 0.5 });
+      }
+      addNoise(L, R, sr, t, 0.26, rand, { gain: 0.14 * g, pan, lp: 700, decay: 12 });
+      break;
+    }
+    case 'bat_screech': {
+      // Chirping swoop.
+      addTone(L, R, sr, t, 0.14, { f0: 1900 * p, f1: 2800 * p, wave: 'saw', gain: 0.15 * g, pan, decay: 16, lp: 6000, glide: 0.4 });
+      addTone(L, R, sr, t + 0.06, 0.12, { f0: 2400 * p, f1: 1500 * p, wave: 'tri', gain: 0.12 * g, pan, decay: 20 });
+      addNoise(L, R, sr, t, 0.2, rand, { gain: 0.18 * g, pan, hp: 900, swell: true });
+      break;
+    }
+    case 'clone_split': {
+      // Jelly pop + rising split chirp.
+      addTone(L, R, sr, t, 0.14, { f0: 340 * p, f1: 880 * p, wave: 'sine', gain: 0.4 * g, pan, decay: 18, glide: 0.5 });
+      addTone(L, R, sr, t + 0.05, 0.12, { f0: 520 * p, f1: 1180 * p, wave: 'sine', gain: 0.26 * g, pan, decay: 20, glide: 0.5 });
+      addNoise(L, R, sr, t, 0.07, rand, { gain: 0.2 * g, pan, hp: 2200, decay: 36 });
+      break;
+    }
+    case 'glaive_throw': {
+      // Whirling whoosh with metal shimmer.
+      addNoise(L, R, sr, t, 0.26, rand, { gain: 0.34 * g, pan, lp: 2400, hp: 300, swell: true });
+      addTone(L, R, sr, t + 0.03, 0.22, { f0: 1650 * p, f1: 1150 * p, wave: 'tri', gain: 0.14 * g, pan, decay: 14, glide: 0.4 });
+      break;
+    }
+    case 'magnet_pull': {
+      // Electric hum with crackle.
+      addTone(L, R, sr, t, 0.3, { f0: 92 * p, f1: 148 * p, wave: 'saw', gain: 0.34 * g, pan, decay: 9, lp: 900, glide: 0.4 });
+      addTone(L, R, sr, t, 0.22, { f0: 184 * p, wave: 'square', gain: 0.1 * g, pan, decay: 14, lp: 1400 });
+      for (let i = 0; i < 4; i++) addNoise(L, R, sr, t + i * 0.045, 0.04, rand, { gain: 0.26 * g, pan, hp: 2600, decay: 48 });
+      break;
+    }
+    case 'morph_roll': {
+      // Shimmering prism arpeggio.
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        addTone(L, R, sr, t + i * 0.04, 0.26, { f0: f * p, wave: 'tri', gain: 0.18 * g, pan, decay: 12, attack: 0.003 });
+      });
+      addNoise(L, R, sr, t, 0.24, rand, { gain: 0.12 * g, pan, hp: 3000, swell: true });
+      break;
+    }
+    case 'boomerang_catch': {
+      // Snappy catch snap.
+      addTone(L, R, sr, t, 0.08, { f0: 1250 * p, f1: 1900 * p, wave: 'tri', gain: 0.3 * g, pan, decay: 30 });
+      addNoise(L, R, sr, t, 0.05, rand, { gain: 0.24 * g, pan, hp: 2600, decay: 46 });
       break;
     }
   }

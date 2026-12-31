@@ -1,10 +1,10 @@
-import { ARENA, DT } from '../config/layout';
-import { GRID_COLS, GRID_ROWS, type PowerTileKind, type PowerTileState } from '../render25d/territoryTiles';
+import { ARENA } from '../config/layout';
+import { GRID_COLS, GRID_ROWS, type PowerTileState } from '../render25d/territoryTiles';
 import { clamp, type Rng } from './rng';
 
 export interface ToxicPool {
   id: number;
-  side: 0 | 1;
+  side: number;
   x: number;
   y: number;
   radius: number;
@@ -13,21 +13,20 @@ export interface ToxicPool {
   bleedAccum: number;
 }
 
-export interface TerritoryCaptureEvent {
-  side: 0 | 1;
-  flipped: number;
-  x: number;
-  y: number;
+export interface ClaimOpts {
+  /** Armor points granted to tiles captured by this claim (Shield). */
+  armor?: number;
+  /** Break armor without flipping (armor absorbs the hit). */
+  ignoreArmor?: boolean;
 }
 
-const POWER_TILE_KINDS: readonly PowerTileKind[] = ['surge_bomb', 'nova_cross', 'overclock'];
-const POWER_TILE_INTERVAL = 6.0;
-const POWER_TILE_MAX = 2;
+export const FLIP_TIME = 0.13;
 
 /**
- * Deterministic 24x28 Territory Conquest grid for V3 (672 tiles).
- * Match start (00:00): Side 0 owns top 50% (rows 0..13), Side 1 owns bottom 50% (rows 14..27).
- * Every movement, slash, slam, beam, projectile, and power-up flips tiles at 60 Hz.
+ * Territory-Lock 24x28 conquest grid (672 tiles). Supports 1v1 (top/bottom split)
+ * and 1v1v1 (3 x 120-degree sectors). Tiles are owned by a side index 0..2.
+ *  - `armor`: 0..2 extra hits a tile absorbs before it can be flipped.
+ *  - `infected`: 1 when a tile carries active Poison contagion.
  */
 export class TerritoryGrid {
   readonly cols = GRID_COLS;
@@ -38,51 +37,73 @@ export class TerritoryGrid {
 
   readonly owners: Uint8Array;
   readonly flipTimers: Float32Array;
-  readonly counts: [number, number] = [0, 0];
+  readonly armor: Uint8Array;
+  readonly infected: Uint8Array;
+  counts: number[] = [0, 0, 0];
 
   powerTiles: PowerTileState[] = [];
   toxicPools: ToxicPool[] = [];
   readonly trackFlips: boolean;
-  private nextPowerId = 1;
+  sideCount = 2;
   private nextPoolId = 1;
-  private nextPowerSpawnAt = 4.5;
 
   constructor(trackFlips = true) {
     this.trackFlips = trackFlips;
     this.owners = new Uint8Array(this.total);
     this.flipTimers = new Float32Array(this.total);
-    this.reset();
+    this.armor = new Uint8Array(this.total);
+    this.infected = new Uint8Array(this.total);
+    this.reset(2);
   }
 
-  reset(): void {
-    const halfRows = this.rows >> 1;
-    let c0 = 0;
-    let c1 = 0;
+  reset(sideCount = this.sideCount): void {
+    this.sideCount = sideCount;
+    const c = [0, 0, 0];
+    const cx = this.cols / 2;
+    const cy = this.rows / 2;
     for (let r = 0; r < this.rows; r++) {
-      const owner: 0 | 1 = r < halfRows ? 0 : 1;
-      for (let c = 0; c < this.cols; c++) {
-        const idx = r * this.cols + c;
+      for (let col = 0; col < this.cols; col++) {
+        const idx = r * this.cols + col;
+        let owner = 0;
+        if (sideCount >= 3) {
+          // Three 120-degree sectors radiating from the arena center.
+          // Side 0 = top sector, side 1 = bottom-right, side 2 = bottom-left.
+          const ang = Math.atan2((r + 0.5 - cy) * 0.82, col + 0.5 - cx); // -PI..PI, top = -PI/2
+          const shifted = (ang + Math.PI * 2.5) % (Math.PI * 2); // top sector centered on PI*1.5
+          owner = Math.min(2, Math.floor((shifted / (Math.PI * 2)) * 3));
+        } else {
+          owner = r < this.rows / 2 ? 0 : 1;
+        }
         this.owners[idx] = owner;
         this.flipTimers[idx] = 0;
-        if (owner === 0) c0++;
-        else c1++;
+        this.armor[idx] = 0;
+        this.infected[idx] = 0;
+        c[owner]++;
       }
     }
-    this.counts[0] = c0;
-    this.counts[1] = c1;
+    this.counts = c;
     this.powerTiles = [];
     this.toxicPools = [];
-    this.nextPowerId = 1;
-    this.nextPoolId = 1;
-    this.nextPowerSpawnAt = 4.5;
   }
 
-  pct(side: 0 | 1): number {
-    return (this.counts[side] / this.total) * 100;
+  pct(side: number): number {
+    return ((this.counts[side] ?? 0) / this.total) * 100;
   }
 
-  frac(side: 0 | 1): number {
-    return this.counts[side] / this.total;
+  frac(side: number): number {
+    return (this.counts[side] ?? 0) / this.total;
+  }
+
+  /**
+   * Territory pressure: the more ground a side holds, the harder its attacks
+   * push (1.0 at a fair share, 0.7 when nearly wiped out, 1.3 when dominant).
+   * Applied to the reach of every claim so a cornered pocket collapses
+   * naturally instead of holding a perfect 50/50 grind forever.
+   */
+  momentum(side: number): number {
+    const share = (this.counts[side] ?? 0) / this.total;
+    const rel = share * this.sideCount; // 1 at fair share
+    return Math.min(1.45, Math.max(0.55, 0.55 + 0.5 * rel));
   }
 
   tileCenterX(col: number): number {
@@ -101,20 +122,68 @@ export class TerritoryGrid {
     return clamp(Math.floor((wy - ARENA.y) / this.tileH), 0, this.rows - 1);
   }
 
-  setOwner(col: number, row: number, side: 0 | 1): boolean {
-    if (col < 0 || col >= this.cols || row < 0 || row >= this.rows) return false;
-    const idx = row * this.cols + col;
+  inGrid(col: number, row: number): boolean {
+    return col >= 0 && col < this.cols && row >= 0 && row < this.rows;
+  }
+
+  /** Owner of the tile under a world point, or -1 when outside the arena. */
+  ownerAtPoint(wx: number, wy: number): number {
+    if (wx < ARENA.x || wy < ARENA.y || wx >= ARENA.x + ARENA.w || wy >= ARENA.y + ARENA.h) return -1;
+    return this.owners[this.rowAt(wy) * this.cols + this.colAt(wx)];
+  }
+
+  ownerAt(col: number, row: number): number {
+    if (!this.inGrid(col, row)) return -1;
+    return this.owners[row * this.cols + col];
+  }
+
+  /**
+   * Core tile claim with armor handling.
+   * Returns 'flip' when captured, 'armor' when absorbed by armor, 'none' otherwise.
+   */
+  tryClaim(idx: number, side: number, opts: ClaimOpts = {}): 'flip' | 'armor' | 'none' {
+    if (idx < 0 || idx >= this.total) return 'none';
     const prev = this.owners[idx];
-    if (prev === side) return false;
+    if (prev === side) return 'none';
+    if (this.armor[idx] > 0 && !opts.ignoreArmor) {
+      this.armor[idx]--;
+      return 'armor';
+    }
     this.owners[idx] = side;
-    if (this.trackFlips) this.flipTimers[idx] = 0.22;
-    this.counts[prev]--;
-    this.counts[side]++;
+    this.armor[idx] = opts.armor ?? 0;
+    this.infected[idx] = 0;
+    if (this.trackFlips) this.flipTimers[idx] = FLIP_TIME;
+    this.counts[prev] = Math.max(0, (this.counts[prev] ?? 0) - 1);
+    this.counts[side] = (this.counts[side] ?? 0) + 1;
+    return 'flip';
+  }
+
+  setOwner(col: number, row: number, side: number): boolean {
+    if (!this.inGrid(col, row)) return false;
+    const idx = row * this.cols + col;
+    if (this.owners[idx] === side) return false;
+    const prev = this.owners[idx];
+    this.owners[idx] = side;
+    this.armor[idx] = 0;
+    this.infected[idx] = 0;
+    if (this.trackFlips) this.flipTimers[idx] = FLIP_TIME;
+    this.counts[prev] = Math.max(0, (this.counts[prev] ?? 0) - 1);
+    this.counts[side] = (this.counts[side] ?? 0) + 1;
     return true;
   }
 
-  /** Flip enemy tiles inside a world-space circle. Returns number of newly captured tiles. */
-  claimCircle(wx: number, wy: number, radius: number, side: 0 | 1): number {
+  /** Mark an enemy tile as infected by poison. Returns true when newly infected. */
+  infect(idx: number, sourceSide: number): boolean {
+    if (idx < 0 || idx >= this.total) return false;
+    if (this.owners[idx] === sourceSide) return false;
+    if (this.infected[idx]) return false;
+    this.infected[idx] = 1;
+    return true;
+  }
+
+  /** Flip enemy tiles inside a world-space circle. `armor: 3` marks infected-source tiles. */
+  claimCircle(wx: number, wy: number, radius: number, side: number, opts: ClaimOpts & { hits?: { armor: number; x: number; y: number }[] } = {}): number {
+    radius *= this.momentum(side);
     const minC = Math.max(0, Math.floor((wx - radius - ARENA.x) / this.tileW));
     const maxC = Math.min(this.cols - 1, Math.floor((wx + radius - ARENA.x) / this.tileW));
     const minR = Math.max(0, Math.floor((wy - radius - ARENA.y) / this.tileH));
@@ -122,221 +191,147 @@ export class TerritoryGrid {
     const r2 = radius * radius;
     let flipped = 0;
     for (let r = minR; r <= maxR; r++) {
-      const cy = ARENA.y + (r + 0.5) * this.tileH;
-      const dy = cy - wy;
+      const dy = this.tileCenterY(r) - wy;
       const dy2 = dy * dy;
       for (let c = minC; c <= maxC; c++) {
-        const cx = ARENA.x + (c + 0.5) * this.tileW;
-        const dx = cx - wx;
-        if (dx * dx + dy2 <= r2) {
-          if (this.setOwner(c, r, side)) flipped++;
-        }
+        const dx = this.tileCenterX(c) - wx;
+        if (dx * dx + dy2 > r2) continue;
+        const res = this.tryClaim(r * this.cols + c, side, opts);
+        if (res === 'flip') flipped++;
+        else if (res === 'armor') opts.hits?.push({ armor: 1, x: this.tileCenterX(c), y: this.tileCenterY(r) });
       }
     }
     return flipped;
   }
 
-  /** Flip enemy tiles inside an axis-aligned rectangle (e.g. Hammer craters / Shield waves). */
-  claimRect(x: number, y: number, w: number, h: number, side: 0 | 1): number {
-    const minC = Math.max(0, Math.floor((x - ARENA.x) / this.tileW));
-    const maxC = Math.min(this.cols - 1, Math.floor((x + w - ARENA.x) / this.tileW));
-    const minR = Math.max(0, Math.floor((y - ARENA.y) / this.tileH));
-    const maxR = Math.min(this.rows - 1, Math.floor((y + h - ARENA.y) / this.tileH));
+  /** Flip tiles inside a grid-aligned square centered on (col,row): half = 0 -> 1x1, 1 -> 3x3 ... */
+  claimSquare(col: number, row: number, half: number, side: number, opts: ClaimOpts = {}): number {
+    const span = Math.floor(half * this.momentum(side) + 0.5);
     let flipped = 0;
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        if (this.setOwner(c, r, side)) flipped++;
+    for (let r = row - span; r <= row + span; r++) {
+      for (let c = col - span; c <= col + span; c++) {
+        if (!this.inGrid(c, r)) continue;
+        if (this.tryClaim(r * this.cols + c, side, opts) === 'flip') flipped++;
       }
     }
     return flipped;
   }
 
-  /** Flip enemy tiles along a line segment / capsule (Laser beams, Bow arrow lanes, Dagger streaks). */
-  claimLine(x0: number, y0: number, x1: number, y1: number, halfWidth: number, side: 0 | 1): number {
-    const minX = Math.min(x0, x1) - halfWidth;
-    const maxX = Math.max(x0, x1) + halfWidth;
-    const minY = Math.min(y0, y1) - halfWidth;
-    const maxY = Math.max(y0, y1) + halfWidth;
-    const minC = Math.max(0, Math.floor((minX - ARENA.x) / this.tileW));
-    const maxC = Math.min(this.cols - 1, Math.floor((maxX - ARENA.x) / this.tileW));
-    const minR = Math.max(0, Math.floor((minY - ARENA.y) / this.tileH));
-    const maxR = Math.min(this.rows - 1, Math.floor((maxY - ARENA.y) / this.tileH));
-    const vx = x1 - x0;
-    const vy = y1 - y0;
-    const len2 = vx * vx + vy * vy || 1;
-    const hw2 = halfWidth * halfWidth;
+  claimRect(x: number, y: number, w: number, h: number, side: number, opts: ClaimOpts = {}): number {
+    const k = this.momentum(side);
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const sx = cx - (w * k) / 2;
+    const sy = cy - (h * k) / 2;
+    const sw = w * k;
+    const sh = h * k;
+    const c0 = Math.max(0, this.colAt(sx));
+    const c1 = Math.min(this.cols - 1, this.colAt(sx + sw - 0.001));
+    const r0 = Math.max(0, this.rowAt(sy));
+    const r1 = Math.min(this.rows - 1, this.rowAt(sy + sh - 0.001));
     let flipped = 0;
-    for (let r = minR; r <= maxR; r++) {
-      const cy = ARENA.y + (r + 0.5) * this.tileH;
-      for (let c = minC; c <= maxC; c++) {
-        const cx = ARENA.x + (c + 0.5) * this.tileW;
-        const t = clamp(((cx - x0) * vx + (cy - y0) * vy) / len2, 0, 1);
-        const px = x0 + vx * t;
-        const py = y0 + vy * t;
-        const dx = cx - px;
-        const dy = cy - py;
-        if (dx * dx + dy * dy <= hw2) {
-          if (this.setOwner(c, r, side)) flipped++;
-        }
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (this.tryClaim(r * this.cols + c, side, opts) === 'flip') flipped++;
       }
     }
     return flipped;
   }
 
-  /** Flip enemy tiles inside a concentric ring (Magnet pulse waves). */
-  claimRing(cx: number, cy: number, innerR: number, outerR: number, side: 0 | 1): number {
+  /** Supercover line between two world points with a tile half-width. */
+  claimLine(x0: number, y0: number, x1: number, y1: number, halfWidth: number, side: number, opts: ClaimOpts = {}): number {
+    const k = this.momentum(side);
+    x1 = x0 + (x1 - x0) * k;
+    y1 = y0 + (y1 - y0) * k;
+    halfWidth = Math.max(0.6, halfWidth * k);
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (this.tileW * 0.4)));
+    const rTiles = Math.max(1, halfWidth);
+    let flipped = 0;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const px = x0 + (x1 - x0) * u;
+      const py = y0 + (y1 - y0) * u;
+      flipped += this.claimCircle(px, py, rTiles * this.tileW * 0.5, side, opts);
+    }
+    return flipped;
+  }
+
+  claimRing(cx: number, cy: number, innerR: number, outerR: number, side: number, opts: ClaimOpts = {}): number {
+    const k = this.momentum(side);
+    innerR *= k;
+    outerR *= k;
     const minC = Math.max(0, Math.floor((cx - outerR - ARENA.x) / this.tileW));
     const maxC = Math.min(this.cols - 1, Math.floor((cx + outerR - ARENA.x) / this.tileW));
     const minR = Math.max(0, Math.floor((cy - outerR - ARENA.y) / this.tileH));
     const maxR = Math.min(this.rows - 1, Math.floor((cy + outerR - ARENA.y) / this.tileH));
-    const in2 = innerR * innerR;
-    const out2 = outerR * outerR;
+    const o2 = outerR * outerR;
+    const i2 = innerR * innerR;
     let flipped = 0;
     for (let r = minR; r <= maxR; r++) {
-      const py = ARENA.y + (r + 0.5) * this.tileH;
-      const dy = py - cy;
       for (let c = minC; c <= maxC; c++) {
-        const px = ARENA.x + (c + 0.5) * this.tileW;
-        const dx = px - cx;
+        const dx = this.tileCenterX(c) - cx;
+        const dy = this.tileCenterY(r) - cy;
         const d2 = dx * dx + dy * dy;
-        if (d2 >= in2 && d2 <= out2) {
-          if (this.setOwner(c, r, side)) flipped++;
-        }
+        if (d2 > o2 || d2 < i2) continue;
+        if (this.tryClaim(r * this.cols + c, side, opts) === 'flip') flipped++;
       }
     }
     return flipped;
   }
 
-  /** Add a bubbling toxic pool for Poison that organically bleeds into adjacent enemy tiles. */
-  addToxicPool(side: 0 | 1, x: number, y: number, radius: number, maxPools: number): void {
-    if (this.toxicPools.length >= maxPools) {
-      this.toxicPools.shift();
-    }
-    this.toxicPools.push({
-      id: this.nextPoolId++,
-      side,
-      x,
-      y,
-      radius,
-      life: 4.0,
-      maxLife: 4.0,
-      bleedAccum: 0,
-    });
-  }
-
-  /** Tick flip animations, toxic pool organic bleed, and periodic Power-Up Tile spawning. */
-  step(time: number, rng: Rng, poisonBleedRate: number): { spawnedPowerTile: PowerTileState | null } {
-    if (this.trackFlips) {
-      for (let i = 0; i < this.total; i++) {
-        if (this.flipTimers[i] > 0) {
-          this.flipTimers[i] = Math.max(0, this.flipTimers[i] - DT);
-        }
+  /**
+   * Flip the `count` enemy tiles nearest to (wx, wy), anywhere on the board.
+   * The yield never depends on frontier geometry: every point of power removes
+   * exactly `count` (momentum-scaled) enemy tiles, so a small cornered pocket
+   * collapses naturally instead of grinding.
+   */
+  claimNearestEnemy(wx: number, wy: number, maxRadiusTiles: number, count: number, side: number, opts: ClaimOpts = {}): number {
+    void maxRadiusTiles;
+    const k = this.momentum(side);
+    count = Math.max(1, Math.round(count * k));
+    const cc = this.colAt(wx);
+    const cr = this.rowAt(wy);
+    const cand: Array<{ idx: number; d: number }> = [];
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const idx = r * this.cols + c;
+        if (this.owners[idx] === side) continue;
+        const d = (c - cc) * (c - cc) + (r - cr) * (r - cr);
+        cand.push({ idx, d });
       }
     }
+    cand.sort((a, b) => a.d - b.d);
+    let flipped = 0;
+    for (let i = 0; i < cand.length && flipped < count; i++) {
+      if (this.tryClaim(cand[i].idx, side, opts) === 'flip') flipped++;
+    }
+    return flipped;
+  }
 
-    // Organic toxic pool bleed into adjacent enemy tiles.
+  addToxicPool(side: number, x: number, y: number, radius: number, maxPools: number): void {
+    this.toxicPools.push({ id: this.nextPoolId++, side, x, y, radius, life: 2.4, maxLife: 2.4, bleedAccum: 0 });
+    while (this.toxicPools.length > maxPools) this.toxicPools.shift();
+  }
+
+  step(time: number, _rng: Rng, _poisonBleedRate: number): { spawnedPowerTile: PowerTileState | null } {
+    for (let i = 0; i < this.total; i++) {
+      if (this.flipTimers[i] > 0) this.flipTimers[i] = Math.max(0, this.flipTimers[i] - 1 / 60);
+    }
     for (let i = this.toxicPools.length - 1; i >= 0; i--) {
-      const pool = this.toxicPools[i];
-      pool.life -= DT;
-      if (pool.life <= 0) {
-        this.toxicPools.splice(i, 1);
-        continue;
-      }
-      pool.bleedAccum += DT * poisonBleedRate;
-      if (pool.bleedAccum >= 1) {
-        const steps = Math.floor(pool.bleedAccum);
-        pool.bleedAccum -= steps;
-        const pc = this.colAt(pool.x);
-        const pr = this.rowAt(pool.y);
-        const radCells = Math.max(1, Math.round(pool.radius / this.tileW));
-        for (let s = 0; s < steps; s++) {
-          const dc = rng.int(-radCells, radCells);
-          const dr = rng.int(-radCells, radCells);
-          const tc = clamp(pc + dc, 0, this.cols - 1);
-          const tr = clamp(pr + dr, 0, this.rows - 1);
-          const idx = tr * this.cols + tc;
-          if (this.owners[idx] !== pool.side) {
-            this.setOwner(tc, tr, pool.side);
-          } else {
-            // Try immediate 4-neighbors of owned tile to bleed along the frontier.
-            const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-            for (const [ox, oy] of dirs) {
-              if (this.setOwner(tc + ox, tr + oy, pool.side)) break;
-            }
-          }
-        }
-      }
+      const p = this.toxicPools[i];
+      p.life -= 1 / 60;
+      if (p.life <= 0) this.toxicPools.splice(i, 1);
     }
-
-    let spawnedPowerTile: PowerTileState | null = null;
-    if (time >= this.nextPowerSpawnAt) {
-      this.nextPowerSpawnAt += POWER_TILE_INTERVAL;
-      if (this.powerTiles.length < POWER_TILE_MAX) {
-        spawnedPowerTile = this.spawnPowerTile(time, rng);
-      }
-    }
-
-    return { spawnedPowerTile };
+    void time;
+    return { spawnedPowerTile: null };
   }
 
-  private spawnPowerTile(time: number, rng: Rng): PowerTileState | null {
-    // Prefer a tile near the contested border so both fighters fight over it!
-    const borderCandidates: Array<[number, number]> = [];
-    for (let r = 2; r < this.rows - 2; r++) {
-      for (let c = 2; c < this.cols - 2; c++) {
-        const o = this.owners[r * this.cols + c];
-        if (
-          this.owners[r * this.cols + c + 1] !== o ||
-          this.owners[r * this.cols + c - 1] !== o ||
-          this.owners[(r + 1) * this.cols + c] !== o ||
-          this.owners[(r - 1) * this.cols + c] !== o
-        ) {
-          if (!this.powerTiles.some((pt) => Math.abs(pt.col - c) <= 2 && Math.abs(pt.row - r) <= 2)) {
-            borderCandidates.push([c, r]);
-          }
-        }
-      }
-    }
-    const [col, row] =
-      borderCandidates.length > 0
-        ? rng.pick(borderCandidates)
-        : [rng.int(4, this.cols - 5), rng.int(5, this.rows - 6)];
-
-    const kind = rng.pick(POWER_TILE_KINDS);
-    const tile: PowerTileState = { id: this.nextPowerId++, col, row, kind, spawnT: time };
-    this.powerTiles.push(tile);
-    return tile;
-  }
-
-  /** Activate and remove any Power-Up Tile at or near (wx, wy). */
-  triggerPowerTileNear(wx: number, wy: number, radius: number, side: 0 | 1): { tile: PowerTileState; flipped: number } | null {
-    for (let i = this.powerTiles.length - 1; i >= 0; i--) {
-      const pt = this.powerTiles[i];
-      const cx = this.tileCenterX(pt.col);
-      const cy = this.tileCenterY(pt.row);
-      if (Math.hypot(wx - cx, wy - cy) <= radius + Math.max(this.tileW, this.tileH) * 0.65) {
-        this.powerTiles.splice(i, 1);
-        let flipped = 0;
-        if (pt.kind === 'surge_bomb') {
-          flipped = this.claimCircle(cx, cy, this.tileW * 2.9, side);
-        } else if (pt.kind === 'nova_cross') {
-          for (let c = 0; c < this.cols; c++) {
-            if (this.setOwner(c, pt.row, side)) flipped++;
-          }
-          for (let r = 0; r < this.rows; r++) {
-            if (this.setOwner(pt.col, r, side)) flipped++;
-          }
-        } else {
-          flipped = this.claimCircle(cx, cy, this.tileW * 1.6, side);
-        }
-        return { tile: pt, flipped };
-      }
-    }
+  triggerPowerTileNear(_wx: number, _wy: number, _radius: number, _side: number): { tile: PowerTileState; flipped: number } | null {
     return null;
   }
 
-  /** Final sweep wave: convert all remaining tiles to the winner at 98.5%+ territory. */
-  finalSweep(winnerSide: 0 | 1): number {
+  /** Final blow: every tile becomes the winner's colour. */
+  finalSweep(winnerSide: number): number {
     let flipped = 0;
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
@@ -346,11 +341,23 @@ export class TerritoryGrid {
     return flipped;
   }
 
-  /* ---------------- Spatial queries for Directional Steering AI ---------------- */
+  /* ---------------- Spatial queries ---------------- */
 
-  /** Find center of the densest enemy-owned 4x4 tile cluster. */
-  findDensestEnemyCluster(mySide: 0 | 1, fallbackX: number, fallbackY: number): { x: number; y: number } {
-    const enemySide = 1 - mySide;
+  /** Side with the most tiles other than `mySide` (-1 when none). */
+  biggestEnemy(mySide: number): number {
+    let best = -1;
+    let bestN = 0;
+    for (let s = 0; s < this.sideCount; s++) {
+      if (s === mySide) continue;
+      if (this.counts[s] > bestN) {
+        bestN = this.counts[s];
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  findDensestEnemyCluster(mySide: number, fallbackX: number, fallbackY: number): { x: number; y: number } {
     let bestScore = 0;
     let bestC = -1;
     let bestR = -1;
@@ -363,7 +370,8 @@ export class TerritoryGrid {
             const rr = r + dr;
             const cc = c + dc;
             if (rr >= this.rows || cc >= this.cols) continue;
-            if (this.owners[rr * this.cols + cc] === enemySide) score++;
+            const o = this.owners[rr * this.cols + cc];
+            if (o !== mySide && o < this.sideCount) score++;
           }
         }
         if (score > bestScore) {
@@ -374,25 +382,19 @@ export class TerritoryGrid {
       }
     }
     if (bestC < 0) return { x: fallbackX, y: fallbackY };
-    return {
-      x: ARENA.x + (bestC + 0.5) * this.tileW,
-      y: ARENA.y + (bestR + 0.5) * this.tileH,
-    };
+    return { x: ARENA.x + (bestC + 0.5) * this.tileW, y: ARENA.y + (bestR + 0.5) * this.tileH };
   }
 
-  /**
-   * Centroid of every enemy tile (true remaining mass, not a block). Used by the late-game press.
-   */
-  findEnemyCentroid(mySide: 0 | 1): { x: number; y: number; count: number } {
-    const enemySide = 1 - mySide;
+  findEnemyCentroid(mySide: number): { x: number; y: number; count: number } {
     let sx = 0;
     let sy = 0;
     let n = 0;
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
-        if (this.owners[r * this.cols + c] !== enemySide) continue;
-        sx += ARENA.x + (c + 0.5) * this.tileW;
-        sy += ARENA.y + (r + 0.5) * this.tileH;
+        const o = this.owners[r * this.cols + c];
+        if (o === mySide || o >= this.sideCount) continue;
+        sx += this.tileCenterX(c);
+        sy += this.tileCenterY(r);
         n++;
       }
     }
@@ -400,29 +402,39 @@ export class TerritoryGrid {
     return { x: sx / n, y: sy / n, count: n };
   }
 
-  /** Find a contested borderline tile near (fromX, fromY) for Poison's Border Snake AI. */
-  findBorderTarget(mySide: 0 | 1, fromX: number, fromY: number, phaseAngle: number): { x: number; y: number } {
-    const enemySide = 1 - mySide;
+  findBorderTarget(mySide: number, fromX: number, fromY: number, phaseAngle: number): { x: number; y: number } {
     const dirX = Math.cos(phaseAngle);
     const dirY = Math.sin(phaseAngle);
     let bestScore = -1e9;
     let bestX = ARENA.x + ARENA.w / 2;
     let bestY = ARENA.y + ARENA.h / 2;
-    for (let r = 1; r < this.rows - 1; r += 2) {
-      for (let c = 1; c < this.cols - 1; c += 2) {
+    const isMine = (i: number): boolean => this.owners[i] === mySide;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
         const idx = r * this.cols + c;
-        if (this.owners[idx] !== enemySide) continue;
-        const hasAllyNeighbor =
-          this.owners[idx - 1] === mySide ||
-          this.owners[idx + 1] === mySide ||
-          this.owners[idx - this.cols] === mySide ||
-          this.owners[idx + this.cols] === mySide;
-        if (!hasAllyNeighbor) continue;
+        const o = this.owners[idx];
+        if (o === mySide || o >= this.sideCount) continue;
+        // Frontline enemy tile: an enemy tile that touches at least one own tile.
+        const touches =
+          (c > 0 && isMine(idx - 1)) ||
+          (c < this.cols - 1 && isMine(idx + 1)) ||
+          (r > 0 && isMine(idx - this.cols)) ||
+          (r < this.rows - 1 && isMine(idx + this.cols));
+        if (!touches) continue;
         const tx = this.tileCenterX(c);
         const ty = this.tileCenterY(r);
         const d = Math.hypot(tx - fromX, ty - fromY);
         const forward = (tx - fromX) * dirX + (ty - fromY) * dirY;
-        const score = forward * 0.6 - Math.abs(d - 180) * 0.9;
+        // Prefer the main enemy mass: count enemy tiles in the 5x5 around the candidate.
+        // Isolated pockets (single bat-bitten tiles) score low so fighters stop chasing them.
+        let mass = 0;
+        for (let rr = Math.max(0, r - 2); rr <= Math.min(this.rows - 1, r + 2); rr++) {
+          for (let cc = Math.max(0, c - 2); cc <= Math.min(this.cols - 1, c + 2); cc++) {
+            const oo = this.owners[rr * this.cols + cc];
+            if (oo !== mySide && oo < this.sideCount) mass++;
+          }
+        }
+        const score = forward * 0.6 - Math.abs(d - 200) * 0.9 + mass * 16;
         if (score > bestScore) {
           bestScore = score;
           bestX = tx;
@@ -433,9 +445,30 @@ export class TerritoryGrid {
     return { x: bestX, y: bestY };
   }
 
-  /** Find an enemy-rich corner quadrant for Clone's divergent flanking clones. */
-  findEnemyCorner(mySide: 0 | 1, slotIndex: number): { x: number; y: number } {
-    const enemySide = 1 - mySide;
+  /** Nearest tile owned by `side`; used to walk a stranded body back home. */
+  findNearestOwn(side: number, wx: number, wy: number): { x: number; y: number; found: boolean } {
+    let bestD = Infinity;
+    let bx = wx;
+    let by = wy;
+    let found = false;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (this.owners[r * this.cols + c] !== side) continue;
+        const tx = this.tileCenterX(c);
+        const ty = this.tileCenterY(r);
+        const d = (tx - wx) * (tx - wx) + (ty - wy) * (ty - wy);
+        if (d < bestD) {
+          bestD = d;
+          bx = tx;
+          by = ty;
+          found = true;
+        }
+      }
+    }
+    return { x: bx, y: by, found };
+  }
+
+  findEnemyCorner(mySide: number, slotIndex: number): { x: number; y: number } {
     const quadrants: Array<[number, number, number, number]> = [
       [1, 1, Math.floor(this.cols / 2), Math.floor(this.rows / 2)],
       [Math.floor(this.cols / 2), 1, this.cols - 1, Math.floor(this.rows / 2)],
@@ -448,7 +481,8 @@ export class TerritoryGrid {
     let count = 0;
     for (let r = r0; r < r1; r += 2) {
       for (let c = c0; c < c1; c += 2) {
-        if (this.owners[r * this.cols + c] === enemySide) {
+        const o = this.owners[r * this.cols + c];
+        if (o !== mySide && o < this.sideCount) {
           sumX += this.tileCenterX(c);
           sumY += this.tileCenterY(r);
           count++;

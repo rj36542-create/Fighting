@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="128" height="128">
+  <defs>
+    <radialGradient id="p" cx="36%" cy="30%" r="80%"><stop offset="0" stop-color="#fae8ff"/><stop offset="0.5" stop-color="#e879f9"/><stop offset="1" stop-color="#701a75"/></radialGradient>
+    <filter id="psh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#e879f9" flood-opacity="0.75"/></filter>
+  </defs>
+  <g filter="url(#psh)"><circle cx="128" cy="128" r="84" fill="url(#p)" stroke="#020617" stroke-width="10"/><circle cx="98" cy="98" r="22" fill="#ffffff" opacity="0.75"/></g>
+</svg>

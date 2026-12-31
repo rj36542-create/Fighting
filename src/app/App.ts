@@ -468,6 +468,10 @@ export class App {
     this.startMatch({ a: next[0], b: next[1], chaos: chaos.id, seed: randomSeed() });
   }
 
+  private scaleLabelOf(def: FighterDef): string {
+    return def.scaling.label;
+  }
+
   /* ---------------------------- SANDBOX ------------------------------ */
 
   private showSandbox(resetScroll = true): void {
@@ -478,7 +482,6 @@ export class App {
     const ranks = this.rankMap();
     const defA = getFighter(this.sandbox.a) ?? getStarterFallback();
     const defB = getFighter(this.sandbox.b) ?? getStarterFallback();
-    const DOUBLING_FALLBACK = 'Every 5s: 2x -> 4x -> 8x -> 16x -> 32x -> 64x -> 128x signature territory surge';
 
     this.renderScreen((screen) => {
       screen.append(this.header('SANDBOX', () => this.showHome()));
@@ -508,19 +511,18 @@ export class App {
           h(
             'div',
             { class: 'mu-badges' },
-            badge('STYLE', def.directionStyle ?? def.behavior.toUpperCase(), 'hp'),
-            badge('SPEED', `${def.baseSpeed}`, 'spd'),
-            badge('SCALING', scaleLabel, 'scl'),
+            badge('ROLE', def.directionStyle ?? def.behavior.toUpperCase(), 'hp'),
+            badge('MATH', scaleLabel, 'scl'),
           ),
           h(
             'div',
             { class: 'mu-power' },
-            h('span', { class: 'mu-power-k' }, 'TERRITORY GOAL'),
-            h('span', { class: 'mu-power-v' }, '50% → 100%'),
+            h('span', { class: 'mu-power-k' }, 'WIN CONDITION'),
+            h('span', { class: 'mu-power-v' }, '100% CONQUEST'),
             h('span', { class: 'mu-hook' }, def.hook),
           ),
-          h('p', { class: 'mu-line' }, h('b', null, 'SIGNATURE · '), def.escalationLine ?? def.powerLine),
-          h('p', { class: 'mu-line od' }, h('b', null, '5s DOUBLING · '), def.doublingLine ?? DOUBLING_FALLBACK),
+          h('p', { class: 'mu-line' }, h('b', null, 'POWER · '), def.powerLine),
+          h('p', { class: 'mu-line od' }, h('b', null, 'SCALING · '), def.escalationLine ?? def.doublingLine),
         );
       };
       const preview = h(
@@ -593,10 +595,9 @@ export class App {
               'div',
               { class: 'pc-stats' },
               h('span', { class: 'pc-stat hp' }, def.directionStyle ?? def.behavior.toUpperCase()),
-              h('span', { class: 'pc-stat spd' }, `SPD ${def.baseSpeed}`),
-              h('span', { class: 'pc-stat dmg' }, '5s ×2'),
+              h('span', { class: 'pc-stat dmg' }, this.scaleLabelOf(def)),
             ),
-            h('div', { class: 'pc-hook' }, this.emblemEl(def, 24), h('span', null, def.hook)),
+            h('div', { class: 'pc-hook' }, this.emblemEl(def, 24), h('span', null, def.powerLine)),
           ),
         );
       }
@@ -832,9 +833,9 @@ export class App {
 
       // Builder form.
       const nameInput = h('input', { class: 'text-input', type: 'text', placeholder: 'e.g. ICE WOLF', maxlength: '14', value: '' });
-      const hookInput = h('input', { class: 'text-input', type: 'text', placeholder: '+3 SPD PER DODGE', maxlength: '22', value: '' });
+      const hookInput = h('input', { class: 'text-input', type: 'text', placeholder: '+3 SLAMS PER HIT', maxlength: '22', value: '' });
       const lineInput = h('input', { class: 'text-input', type: 'text', placeholder: 'gains +3 speed on every hit', maxlength: '70', value: '' });
-      const commentInput = h('input', { class: 'text-input', type: 'text', placeholder: 'ICE WOLF +3 SPD', maxlength: '30', value: '' });
+      const commentInput = h('input', { class: 'text-input', type: 'text', placeholder: 'ICE WOLF +3 FLURRY', maxlength: '30', value: '' });
       const archSelect = h('select', { class: 'text-input' }, ...CUSTOM_ARCHETYPES.map((o) => h('option', { value: o.value }, o.label)));
       const scaleSelect = h('select', { class: 'text-input' }, ...SCALING_OPTIONS.map((o) => h('option', { value: o.value }, o.label)));
       const perHitInput = h('input', { class: 'text-input', type: 'number', value: '2', min: '1', max: '6', step: '1' });
@@ -867,7 +868,7 @@ export class App {
         const parsedPerHit = Number.parseFloat(perHitInput.value);
         const perHit = scaling === 'speed' ? Math.min(0.35, Math.max(0.05, Math.round((Number.isFinite(parsedPerHit) ? parsedPerHit : 15)) / 100)) : Math.max(1, Math.min(6, Math.round(Number.isFinite(parsedPerHit) ? parsedPerHit : 2)));
         const id = `fan_${slugify(name)}_${(Date.now() % 0xfffff).toString(36)}`;
-        const hook = (hookInput.value.trim() || `+${scaling === 'speed' ? Math.round(perHit * 100) + '% SPD' : scaling === 'size' ? Math.round(perHit * 100) + '% SIZE' : perHit + ' DMG'} PER HIT`).toUpperCase();
+        const hook = (hookInput.value.trim() || `+${scaling === 'speed' ? Math.round(perHit * 100) + '% BOUNCE' : scaling === 'size' ? Math.round(perHit * 100) + '% REACH' : perHit + ' POWER'} PER HIT`).toUpperCase();
         const entry: CustomFighterJson = {
           id,
           name,

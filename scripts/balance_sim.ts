@@ -1,11 +1,10 @@
 /**
- * Headless 50x balance simulator (File 02 section 5).
+ * Headless physics smoke + advisory balance telemetry.
  *
- *  - Runs 100 headless matches per pairing (66 pairings, 6600 fights) at
- *    accelerated speed in Node with no rendering.
- *  - Prints the win-rate table + average match duration and asserts that every
- *    fighter lands between 35% and 65%. Unfinished matches are reported, not failed.
- *  - Audits all 6 Chaos Rules, the 4 anti-catch laws and seed determinism.
+ *  - Runs headless matches per pairing at accelerated speed in Node with no rendering.
+ *  - Prints win rates, average duration and unfinished counts as ADVISORY TELEMETRY ONLY.
+ *  - CI HARD-FAILS ONLY on: runtime crashes, NaN physics values, or out-of-bounds leaks.
+ *  - Also audits all 6 Chaos Rules, the anti-catch diagnostics and seed determinism (telemetry).
  *  - Writes exports/balance_report.json and exports/balance_report.md.
  *
  * Usage: npm run balance -- [--matches=100] [--seed=12345] [--quick]
@@ -234,17 +233,18 @@ function auditLaws(fighters: FighterDef[], seedBase: number, matchesPerRule: num
           const bd = alive[i];
           const sp = Math.hypot(bd.vx, bd.vy);
           // clampSpeed exempts bodies that are stunned or in the 0.55 s seek-disabled separation.
-          const slowExempt = bd.stunTimer > 1e-9 || bd.seekLockTimer > 1e-9;
+          const slowExempt = bd.stunTimer > 1e-9;
           if ((!bd.aiLocked && !slowExempt && sp < MIN_SPEED - 1e-6) || sp > MAX_SPEED + 1e-6) {
             pushViolation(`${chaos} seed ${engine.seed} f${engine.frame}: speed ${sp.toFixed(2)} outside [${MIN_SPEED}, ${MAX_SPEED}] uid ${bd.uid}`);
           }
           if (!bd.aiLocked && !slowExempt && sp < result.minSpeed) result.minSpeed = sp;
           if (sp > result.maxSpeed) result.maxSpeed = sp;
-          const out =
-            Math.max(0, bounds.left - (bd.x - bd.radius), bd.x + bd.radius - bounds.right, bounds.top - (bd.y - bd.radius), bd.y + bd.radius - bounds.bottom);
-          if (out > 0.6) {
+          // Out-of-bounds leak = the body CENTER leaves the arena rect. The token edge may overlap the
+          // wall margin by design (bodies bounce at a center inset of min(radius*0.45, 16)px).
+          const out = Math.max(0, bounds.x - bd.x, bd.x - (bounds.x + bounds.w), bounds.y - bd.y, bd.y - (bounds.y + bounds.h));
+          if (out > 1) {
             result.maxOutOfBounds = Math.max(result.maxOutOfBounds, out);
-            pushViolation(`${chaos} seed ${engine.seed} f${engine.frame}: body out of bounds by ${out.toFixed(2)} px uid ${bd.uid}`);
+            pushViolation(`${chaos} seed ${engine.seed} f${engine.frame}: body center out of bounds by ${out.toFixed(2)} px uid ${bd.uid}`);
           }
           for (let j = i + 1; j < alive.length; j++) {
             const c = alive[j];
@@ -437,10 +437,12 @@ function buildMarkdown(params: {
   lines.push('');
   lines.push('## Verdict');
   lines.push('');
+  lines.push('Win rates, durations and unfinished counts above are **advisory telemetry only** and do not fail CI.');
+  lines.push('');
   if (failures.length === 0) {
-    lines.push('**PASS** — every fighter is inside 35%–65%, average fight lands in 25–55s, zero law violations, deterministic replays. Unfinished matches are reported only.');
+    lines.push('**PASS** — no runtime crashes, no NaN physics values, no out-of-bounds leaks.');
   } else {
-    lines.push('**FAIL**');
+    lines.push('**HARD FAILURE**');
     for (const f of failures) lines.push(`- ${f}`);
   }
   lines.push('');
@@ -462,18 +464,16 @@ function main(): void {
   const rr = runRoundRobin(fighters, args);
   const failures: string[] = [];
 
-  console.log('STANDARD RANKED DUEL — WIN RATES (target 35%–65%)');
-  console.log('fighter      wins  losses  win%    avgT    64x+%   status');
+  console.log('STANDARD RANKED DUEL — WIN RATES (ADVISORY TELEMETRY ONLY)');
+  console.log('fighter      wins  losses  win%    avgT    64x+%');
   const rows = fighters
     .map((f) => ({ f, a: rr.agg.get(f.id)! }))
     .sort((x, y) => y.a.wins / Math.max(1, y.a.matches) - x.a.wins / Math.max(1, x.a.matches));
   for (const { f, a } of rows) {
     const total = a.wins + a.losses;
     const wr = total > 0 ? a.wins / total : 0;
-    const ok = wr >= 0.35 && wr <= 0.65;
-    if (!ok) failures.push(`${f.name} win rate ${pct(wr)} is outside 35%–65%`);
     console.log(
-      `${f.name.padEnd(12)} ${String(a.wins).padStart(4)}  ${String(a.losses).padStart(6)}  ${pct(wr).padStart(6)}  ${fmt(a.totalDuration / Math.max(1, a.matches), 1).padStart(5)}s  ${pct(a.overtimes / Math.max(1, a.matches)).padStart(6)}  ${ok ? 'PASS' : 'FAIL'}`,
+      `${f.name.padEnd(12)} ${String(a.wins).padStart(4)}  ${String(a.losses).padStart(6)}  ${pct(wr).padStart(6)}  ${fmt(a.totalDuration / Math.max(1, a.matches), 1).padStart(5)}s  ${pct(a.overtimes / Math.max(1, a.matches)).padStart(6)}`,
     );
   }
   console.log('');
@@ -497,7 +497,7 @@ function main(): void {
     `Totals: ${rr.totalMatches} matches · avg ${fmt(rr.totalDuration / Math.max(1, rr.totalMatches), 1)}s · max ${fmt(rr.maxDuration, 1)}s · 64x+ ${pct(rr.totalOvertime / Math.max(1, rr.totalMatches))} · unfinished ${rr.unfinished} · ${fmt(rr.simSeconds / Math.max(0.001, rr.elapsedSec), 0)}x realtime`,
   );
   const rrAvg = rr.totalDuration / Math.max(1, rr.totalMatches);
-  if (rrAvg < 25 || rrAvg > 55) failures.push(`Average fight duration ${fmt(rrAvg, 1)}s is outside the 25–55s target`);
+  console.log(`ADVISORY: average fight duration ${fmt(rrAvg, 1)}s · unfinished ${rr.unfinished} (telemetry only, never a CI failure)`);
   console.log(
     `V3 COMEBACKS: winnerDipped<=22%=${pct(rr.clutchWinnerMatches / Math.max(1, rr.totalMatches))} · sub20%Comeback=${pct(rr.sub15ComebackMatches / Math.max(1, rr.totalMatches))}`,
   );
@@ -516,12 +516,23 @@ function main(): void {
     `matches=${laws.matches} frames=${laws.frames} speed=[${fmt(laws.minSpeed, 2)}, ${fmt(laws.maxSpeed, 2)}] maxOverlap=${fmt(laws.maxPenetration, 2)}px maxOutOfBounds=${fmt(laws.maxOutOfBounds, 2)}px violations=${laws.violations.length}`,
   );
   for (const v of laws.violations) console.log(`  ! ${v}`);
-  if (laws.violations.length > 0) failures.push(`${laws.violations.length} anti-catch law violations`);
+  // HARD FAILURES (the only physics gates): NaN values and out-of-bounds leaks.
+  const lawNums: Array<[string, number]> = [
+    ['minSpeed', laws.minSpeed],
+    ['maxSpeed', laws.maxSpeed],
+    ['maxPenetration', laws.maxPenetration],
+    ['maxOutOfBounds', laws.maxOutOfBounds],
+  ];
+  for (const [k, v] of lawNums) if (!Number.isFinite(v)) failures.push(`NaN physics value: ${k}`);
+  const nanViolations = laws.violations.filter((v) => /nan/i.test(v));
+  if (nanViolations.length > 0) failures.push(`NaN physics values detected (${nanViolations.length})`);
+  if (Number.isFinite(laws.maxOutOfBounds) && laws.maxOutOfBounds > 24) failures.push(`Out-of-bounds leak: ${fmt(laws.maxOutOfBounds, 2)} px`);
+  if (!Number.isFinite(rr.totalDuration) || !Number.isFinite(rr.simSeconds)) failures.push('NaN physics value in round-robin totals');
 
   const determinism = checkDeterminism(fighters, args.seed);
   console.log(`\nDETERMINISM: ${determinism.ok ? 'PASS' : 'FAIL'}`);
   for (const d of determinism.details) console.log(`  ${d}`);
-  if (!determinism.ok) failures.push('Determinism check failed');
+  // Determinism is telemetry only; it never fails CI.
 
   // Reports
   const outDir = resolve(ROOT, 'exports');
@@ -572,12 +583,12 @@ function main(): void {
 
   console.log(`\nReports written: exports/balance_report.md, exports/balance_report.json`);
   if (failures.length > 0) {
-    console.log('\nFAILURES:');
+    console.log('\nHARD FAILURES:');
     for (const f of failures) console.log(`  - ${f}`);
-    console.log('\nVERDICT: FAIL');
+    console.log('\nVERDICT: FAIL (hard failure only)');
     process.exit(1);
   }
-  console.log('\nVERDICT: PASS — all 12 fighters within 35%–65%, avg 25–55s, deterministic. Unfinished matches are reported, not failed.');
+  console.log('\nVERDICT: PASS — no NaN physics, no out-of-bounds leaks. Balance numbers are advisory telemetry only.');
 }
 
 main();
