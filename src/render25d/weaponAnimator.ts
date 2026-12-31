@@ -1,4 +1,4 @@
-import type { FighterBody } from '../physics/engine';
+import { evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 
 const DEG=Math.PI/180;
@@ -48,6 +48,17 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
     ctx.globalAlpha=b.surge*.8;ctx.fillStyle=glow;ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);ctx.fill();ctx.restore();
   }
 
+  if(b.isMini){
+    // Weighted mega-units still represent exact combined power; tiny visual
+    // silhouettes stay legible rather than growing into another main core.
+    ctx.save();ctx.translate(b.x,b.y);
+    ctx.shadowColor=b.color;ctx.shadowBlur=5;ctx.fillStyle=b.color;
+    ctx.beginPath();ctx.arc(0,0,b.radius*1.65,0,Math.PI*2);ctx.fill();
+    ctx.shadowBlur=0;ctx.strokeStyle='#f0ffff';ctx.lineWidth=1.6;ctx.stroke();
+    if(b.megaStacks>0){ctx.strokeStyle=b.color;ctx.beginPath();ctx.arc(0,0,b.radius*2.05,0,Math.PI*2);ctx.stroke();}
+    ctx.restore();return;
+  }
+  const stage=evolutionStage(b.kit.hitCount);
   const size=b.radius*4.9*(b.isMini?b.sizeMult:1);
   const ang=b.aimTimer>0?b.weaponAngle:b.heading;
   const draw=(x:number,y:number,alpha:number,rot:number,ghost=false)=>{
@@ -71,6 +82,15 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
   if(p.intensity>.1){
     ctx.save();ctx.globalAlpha=p.intensity*.35;ctx.shadowColor=b.color;ctx.shadowBlur=13;
     ctx.translate(b.x,b.y);ctx.rotate(p.rotation);ctx.drawImage(sprite,-size*.52,-size*.52,size*1.04,size*1.04);ctx.restore();
+  }
+  if(stage>0){
+    ctx.save();ctx.translate(b.x,b.y);ctx.rotate(p.rotation);
+    ctx.shadowColor=b.color;ctx.shadowBlur=stage===4?25:5+stage*4;
+    ctx.globalAlpha=.35+stage*.10+Math.sin(time*5)*.07;
+    ctx.drawImage(sprite,-size*.53,-size*.53,size*1.06,size*1.06);
+    if(stage>=3){ctx.shadowColor='#fff';ctx.shadowBlur=12;ctx.globalAlpha=.62;ctx.drawImage(sprite,-size*.51,-size*.51,size*1.02,size*1.02);}
+    ctx.restore();
+    if(stage===4){ctx.save();ctx.strokeStyle=b.color;ctx.globalAlpha=.34+.12*Math.sin(time*5);ctx.lineWidth=3;ctx.beginPath();ctx.arc(b.x,b.y,size*.48+7*Math.sin(time*3),0,Math.PI*2);ctx.stroke();ctx.restore();}
   }
   draw(b.x+Math.cos(ang)*p.kick,b.y+Math.sin(ang)*p.kick,b.alive?1:.4,p.rotation);
   if(arch==='clone'&&!b.isMini){

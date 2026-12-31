@@ -108,6 +108,7 @@ export class JuiceSystem {
   flashColor = '#ffffff';
   rings: Ring[] = [];
   sparks: Spark[] = [];
+  private sparkPool:Spark[]=[];
   floats: FloatText[] = [];
   fragments: Fragment[] = [];
   confettiPieces: Confetti[] = [];
@@ -125,7 +126,7 @@ export class JuiceSystem {
     this.shake = 0;
     this.flash = 0;
     this.rings.length = 0;
-    this.sparks.length = 0;
+    this.sparkPool.push(...this.sparks);this.sparks.length = 0;
     this.floats.length = 0;
     this.fragments.length = 0;
     this.confettiPieces.length = 0;
@@ -143,6 +144,7 @@ export class JuiceSystem {
   }
 
   addRing(x: number, y: number, r0: number, r1: number, life: number, color: string, width = 8, fill = false): void {
+    if(this.rings.length>=18)this.rings.shift();
     this.rings.push({ x, y, r0, r1, life, maxLife: life, color, width, fill });
   }
 
@@ -151,7 +153,8 @@ export class JuiceSystem {
       const a = baseAngle !== undefined ? baseAngle + this.rng.range(-0.9, 0.9) : this.rng.range(0, Math.PI * 2);
       const sp = this.rng.range(speedMin, speedMax);
       const maxLife = this.rng.range(0.22, 0.48);
-      this.sparks.push({
+      const reusable=this.sparks.length>=48?this.sparks.shift()!:this.sparkPool.pop()??({} as Spark);
+      this.sparks.push(Object.assign(reusable,{
         x,
         y,
         vx: Math.cos(a) * sp,
@@ -162,7 +165,7 @@ export class JuiceSystem {
         color: i % 3 === 0 ? accent : color,
         gravity: GRAVITY_SPARK,
         shape: i % 4 === 0 ? 'star' : i % 2 === 0 ? 'streak' : 'dot',
-      });
+      }));
     }
   }
 
@@ -439,7 +442,7 @@ export class JuiceSystem {
       const s = this.sparks[i];
       s.life -= dt;
       if (s.life <= 0) {
-        this.sparks.splice(i, 1);
+        this.sparkPool.push(...this.sparks.splice(i, 1));
         continue;
       }
       s.vy += s.gravity * dt;

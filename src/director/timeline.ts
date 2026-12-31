@@ -3,7 +3,7 @@ import { DT, DIRECTOR } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
 import { getFighter } from '../fighters/registry';
 import { type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
-import { MatchEngine, type EngineEvent, type MatchSummary } from '../physics/engine';
+import { MatchEngine, SURGE_LABELS, EVOLUTION_STAGES, type ArenaSurgeKind, type EngineEvent, type MatchSummary } from '../physics/engine';
 import { clamp, Rng } from '../physics/rng';
 import { PhysicsCards } from '../render25d/physicsCards';
 import { WorldRenderer } from '../render25d/worldRenderer';
@@ -16,8 +16,6 @@ import {
   type RankedEntry,
 } from '../state/leaderboard';
 import {
-  BAIT_LINE2_DETACH,
-  commentBaitLine2Anchors,
   HudRenderer,
   OUTRO_GEOM,
   type Banner,
@@ -59,15 +57,6 @@ export interface DirectorResult {
   totalDuration: number;
   frames: number;
 }
-
-const CARD_SLOTS = [
-  { x: 164, handle: '@PIXELBRAWL', text: 'SWORD +2 DMG PLS' },
-  { x: 386, handle: '@LUCKDICE', text: 'CLONE ARMY NEXT!' },
-  { x: 606, handle: '@TOYBOX_TV', text: 'MAGNET + LAVA!!' },
-  { x: 796, handle: '@PUNCHCARD', text: 'RUNE BLADE PLS' },
-];
-
-const CARD_ANGLE = [-0.1, 0.05, -0.04, 0.1];
 
 function titleName(name: string): string {
   return name
@@ -113,12 +102,11 @@ export class Director {
   private readonly rankB: number | null;
   private readonly ranksBefore: Record<string, number>;
   private bannerSeq = 0;
+  private lastSupplyShowcase=-100;
 
   // Cue bookkeeping (deterministic, frame-based).
   private introCues = new Set<string>();
   private outroCues = new Set<string>();
-  private wordWave = 0;
-  private cardWave = 0;
   private microZoomT = 0;
   private lastHitSfxAt = -10;
   private lastScaleSfxAt = -10;
@@ -237,6 +225,7 @@ export class Director {
       rankA: this.rankA,
       rankB: this.rankB,
       banners: this.banners,
+      arenaTheme:this.arenaTheme,
       outro: this.outroData,
       cards: this.cards,
       camera: this.renderer.camera,
@@ -291,8 +280,24 @@ export class Director {
   }
 
   private addBanner(kind: string, title: string, subtitle: string | undefined, color: string, duration: number): void {
-    this.banners.push({ id: ++this.bannerSeq, kind, title, subtitle, color, startT: this.timelineT, duration });
-    if (this.banners.length > 8) this.banners.shift();
+    this.banners=this.banners.filter(b=>b.startT+b.duration>this.timelineT);
+    const timed=['arena_start','surge_warning','surge_start','lock_start','final_countdown','weapon_swap'].includes(kind);
+    const supply=kind==='supply_unstable'||kind==='supply_reconnect';
+    if(supply){
+      if(this.timelineT-this.lastSupplyShowcase<3||this.banners.length>0)return;
+      this.lastSupplyShowcase=this.timelineT;
+    }
+    if(timed){
+      // Clock-driven events announce on the exact frame, even when an
+      // evolution or repeated supply-line warning is already on screen.
+      const queued=this.banners.filter(b=>b.kind==='evolution'&&(b.startT>=this.timelineT||this.timelineT-b.startT<.6));
+      this.banners=[{id:++this.bannerSeq,kind,title,subtitle,color,startT:this.timelineT,duration}];
+      let at=this.timelineT+duration+.035;
+      for(const b of queued){this.banners.push({...b,startT:at});at+=b.duration+.035;}
+      return;
+    }
+    const startT=Math.max(this.timelineT,...this.banners.map(b=>b.startT+b.duration+.035));
+    this.banners.push({ id: ++this.bannerSeq, kind, title, subtitle, color, startT, duration });
   }
 
   private setMicro(sec: number): void {
@@ -344,6 +349,7 @@ export class Director {
     this.exitT = 0;
     this.fightElapsed = 0;
     this.fightStartAt = this.timelineT;
+    this.addBanner('arena_start',this.arenaTheme.toUpperCase()+' ARENA',this.engine.sideCount+' FIGHTERS · '+this.chaos.name,'#f8d78b',1.05);
     this.playSfx('bell_start', { gain: 0.78 });
     this.playSfx('crowd_roar', { gain: 0.32 });
     this.renderer.camera.posLambda = 6.2;
@@ -368,7 +374,8 @@ export class Director {
 
   private processEvents(events: EngineEvent[]): void {
     this.renderer.juice.handleEvents(events, this.timelineT);
-    for (const ev of events) {
+    const priority=(ev:EngineEvent)=>['evolution','surge_warning','surge_start','lock_start','victory','surge_orb_collect','supply_cut'].includes(ev.type)?0:ev.type==='hit'||ev.type==='shoot'?1:2;
+    for (const ev of [...events].sort((a,b)=>priority(a)-priority(b))) {
       this.trackFact(ev);
       this.sfxForEvent(ev);
       this.bannerForEvent(ev);
@@ -406,13 +413,15 @@ export class Director {
         // Coalesce bursts to one tactile tick per frame, <= 3 in any 50ms.
         if(t-this.lastTileTickAt>=0.025){
           this.lastTileTickAt=t;
-          this.playSfx('tile_tick',{gain:.24,pitch:1+this.fxRng.range(-.08,.08)});
+          this.playSfx('tile_tick',{gain:.3,pitch:1+this.fxRng.range(-.08,.08)});
         }
         break;
+      case 'evolution':
+        this.playSfx('evolution_stinger',{gain:.9,pitch:1+Number(ev.value??1)*.08});break;
       case 'surge_warning':
-        this.playSfx('scale_up_chime',{gain:.56,pitch:.82});break;
+        this.playSfx('surge_warning_stinger',{gain:.85});break;
       case 'surge_start':
-        this.playSfx('lock_start_chime',{gain:.62,pitch:1.2});break;
+        this.playSfx('surge_stinger',{gain:.95});break;
       case 'surge_orb_collect':
         this.playSfx('victory_chord',{gain:.42,pitch:1.28});break;
       case 'surge_orb_pop':
@@ -437,7 +446,7 @@ export class Director {
         this.playSfx('victory_chord',{});break;
       case 'hit': {
         const kind = ev.kind ?? 'melee';
-        const arch = ev.side === 0 || ev.side === 1 ? this.engine.liveArchetype(ev.side) : 'sword';
+        const arch = ev.side!==undefined ? this.engine.liveArchetype(ev.side) : 'sword';
         const pv = 1 + (this.fxRng.next() - 0.5) * 0.12;
         if (kind === 'beam') {
           if (t - this.lastHitSfxAt < 0.06) break;
@@ -615,7 +624,25 @@ export class Director {
 
   private bannerForEvent(ev: EngineEvent): void {
     switch (ev.type) {
-      // Tier-up and power tiles never show a giant banner. The HUD pulses and fighters get a radial ring.
+      case 'evolution':{
+        const side=ev.side??0, stage=Number(ev.value??1);
+        this.addBanner('evolution',EVOLUTION_STAGES[stage]??'EVOLUTION',this.engine.defs[side].name+' · EVOLUTION',this.engine.sideColors[side],1.05);
+        break;
+      }
+      case 'surge_warning':
+        this.addBanner('surge_warning','SURGE INCOMING','NEXT · '+SURGE_LABELS[ev.value as ArenaSurgeKind],'#ffda75',1.05);break;
+      case 'surge_start':
+        this.addBanner('surge_start',SURGE_LABELS[ev.value as ArenaSurgeKind],'CHAOS SURGE · 5 SECONDS','#85e9ff',1.05);break;
+      case 'surge_orb_collect':
+        this.addBanner('overdrive','OVERDRIVE',this.engine.defs[ev.side??0].name+' · 5 SECONDS','#ffe5a3',1.05);break;
+      case 'lock_start':
+        this.addBanner('lock_start','LOCK-IN','10s HOLD · LOCK HALF TO WIN','#f9d989',1.05);break;
+      case 'supply_unstable':
+        if(!this.banners.some(b=>b.kind==='supply_unstable'&&b.startT+b.duration>this.timelineT))this.addBanner('supply_unstable','SUPPLY LINE CUT','RECONNECT WITHIN 3s','#ffc268',1.05);break;
+      case 'supply_reconnect':
+        if(!this.banners.some(b=>b.kind==='supply_reconnect'&&b.startT+b.duration>this.timelineT))this.addBanner('supply_reconnect','RECONNECTED','TERRITORY SAVED','#96ffcd',1.05);break;
+      case 'final_countdown':
+        if(ev.value==='3')this.addBanner('final_countdown','FINAL COUNT','CURRENT + AVERAGE CELLS','#e5edff',1.05);break;
       case 'sudden_death':
         this.addBanner('sudden_death', 'SUDDEN DEATH!', 'WALLS CLOSING · CAPTURE SURGE', '#ff5a4e', 1.85);
         this.setMicro(0.55);
@@ -652,7 +679,7 @@ export class Director {
     const loserId = this.engine.defs[loserSide].id;
 
     this.engine.drainEvents();
-    const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore,winnerId,loserId,new Date().toISOString(),this.engine.defs.flatMap((d,i)=>i!==winnerSide&&i!==loserSide?[d.id]:[]));
+    const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore,winnerId,loserId,new Date().toISOString(),this.engine.defs.flatMap((d,i)=>i!==winnerSide&&i!==loserSide?[d.id]:[]),(this.engine.summary().lowestTerritoryPct?.[winnerSide]??100)<25);
     this.lbAfter = after;
     this.resSummary = res;
     const rowsBefore = rankedEntries(this.leaderboardBefore);
@@ -700,8 +727,6 @@ export class Director {
     this.cards.reset();
     this.cards.floorY = OUTRO_GEOM.cardsFloorY;
     this.outroCues.clear();
-    this.wordWave = 0;
-    this.cardWave = 0;
   }
 
   private cue(key: string, at: number, fn: () => void): void {
@@ -755,52 +780,6 @@ export class Director {
     this.cue('bait_words1', DIRECTOR.COMMENT_BAIT_SECONDS + 0.24, () => {
       this.playSfx('scale_up_chime', { gain: 0.26 });
     });
-
-    // Fan comment cards tumble in behind the comment-bait banner.
-    const cardTimes = [4.36, 4.5, 4.64, 4.78];
-    if (this.cardWave < cardTimes.length && t >= cardTimes[this.cardWave]) {
-      const idx = this.cardWave++;
-      const slot = CARD_SLOTS[idx];
-      const accent = (idx % 2 === 0 ? this.opts.defA : this.opts.defB).color;
-      this.cards.spawnCard({
-        x: slot.x,
-        y: 640 + idx * 14,
-        vx: (480 - slot.x) * 0.08,
-        vy: 120 + idx * 24,
-        angle: CARD_ANGLE[idx],
-        vr: idx % 2 === 0 ? 0.9 : -0.8,
-        w: 300,
-        h: 92,
-        fill: idx % 2 === 0 ? '#fff7e6' : '#ffe9a8',
-        accent,
-        handle: slot.handle,
-        text: slot.text,
-      });
-      this.playSfx('whoosh', { pan: (slot.x - 540) / 540, gain: 0.26 });
-    }
-
-    // Line-2 words tear off the banner and fall off the bottom edge.
-    if (this.wordWave < BAIT_LINE2_DETACH.length && t >= DIRECTOR.COMMENT_BAIT_SECONDS + BAIT_LINE2_DETACH[this.wordWave]) {
-      const w = this.wordWave++;
-      const a = commentBaitLine2Anchors()[w];
-      if (a) {
-        this.cards.spawnWord({
-          x: a.x,
-          y: a.y,
-          text: a.text,
-          size: a.size,
-          color: '#e23b32',
-          stroke: '#141824',
-          strokeWidth: 9,
-          vx: (a.x - 480) * 0.35 + (this.fxRng.next() * 2 - 1) * 40,
-          vy: 30 + this.fxRng.next() * 70,
-          angle: (this.fxRng.next() * 2 - 1) * 0.12,
-          vr: (this.fxRng.next() * 2 - 1) * 1.6,
-          life: 1.6,
-        });
-      }
-      this.playSfx('whoosh', { gain: 0.24, pan: (w - 1.5) * 0.3 });
-    }
 
     if (t >= DIRECTOR.OUTRO_SECONDS) this.finish();
   }

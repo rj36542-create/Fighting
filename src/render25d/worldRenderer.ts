@@ -35,6 +35,9 @@ export class WorldRenderer {
   readonly theme: ArenaTheme;
   private readonly seed: number;
   private boardPaths: Path2D[] | null = null;
+  particleCount=0;
+  private particleBudget=60;
+  private useParticle():boolean {if(this.particleBudget<=0)return false;this.particleBudget--;this.particleCount++;return true;}
   private boardLayer:HTMLCanvasElement|null=null;
   private boardTileKeys:Uint8Array|null=null;
 
@@ -64,6 +67,7 @@ export class WorldRenderer {
   render(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     const W = VIEW.W;
     const H = VIEW.H;
+    this.particleCount=this.juice.sparks.length;this.particleBudget=Math.max(0,60-this.particleCount);
 
     // Reset to a clean logical transform and clear.
     ctx.save();
@@ -83,6 +87,13 @@ export class WorldRenderer {
 
     // 2. Voronoi Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine, time);
+    if(engine.arenaSurge?.kind==='neon_blackout'){
+      ctx.save();ctx.fillStyle='rgba(3,5,13,.64)';ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
+      ctx.save();ctx.strokeStyle='#fff';ctx.shadowColor='#9deaff';ctx.shadowBlur=11;ctx.lineWidth=4;
+      ctx.beginPath();for(let i=0;i<engine.territory.total;i++)for(const edge of engine.territory.cells[i].edges){
+        if(edge.neighbor>i&&engine.territory.owners[i]!==engine.territory.owners[edge.neighbor]){ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);}
+      }ctx.stroke();ctx.restore();
+    }
     this.drawTrails(ctx, engine, time);
     this.drawArenaSurge(ctx,engine,time);
 
@@ -312,7 +323,7 @@ export class WorldRenderer {
       const pre = f.t < f.delay;
       const u = clamp((f.t - f.delay) / Math.max(0.001, f.life - f.delay), 0, 1);
       const fade = Math.max(0, 1 - u);
-      const S = f.size;
+      const S = Math.min(f.size, 7); // cosmetic footprint only, actual capture/power unchanged
       switch (f.kind) {
         case 'slam': {
           if (pre) {
@@ -438,7 +449,7 @@ export class WorldRenderer {
           ctx.beginPath(); ctx.arc(f.x, f.y, R * 0.9, tail, head); ctx.stroke();
           // Blood droplets flung off the tip.
           ctx.fillStyle = f.color;
-          for (let k = 0; k < 4; k++) {
+          for (let k = 0; k < 4 && this.useParticle(); k++) {
             const aa = head + 0.25 + k * 0.16;
             const rr = R * (1.05 + k * 0.12) * (0.7 + 0.3 * e);
             ctx.globalAlpha = fade * (0.8 - k * 0.12);
@@ -469,7 +480,7 @@ export class WorldRenderer {
             ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(2, R - k * 9), 0, 6.283); ctx.stroke();
           }
           ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.6 * e})`;
-          ctx.beginPath(); ctx.arc(f.x, f.y, 4 + 7 * e, 0, 6.283); ctx.fill();
+          if(this.useParticle()){ctx.beginPath(); ctx.arc(f.x, f.y, 4 + 7 * e, 0, 6.283); ctx.fill();}
           break;
         }
         case 'muzzle': {
@@ -509,6 +520,7 @@ export class WorldRenderer {
           // Two daughter cells pinching apart.
           const sep = 14 * e * S;
           for (const sgn of [-1, 1]) {
+            if(!this.useParticle())break;
             ctx.fillStyle = f.color;
             ctx.globalAlpha = 0.85 * fade;
             ctx.beginPath(); ctx.ellipse(f.x + sgn * sep, f.y - sep * 0.4, 11 * e, 9 * e, sgn * 0.4, 0, 6.283); ctx.fill();
@@ -603,7 +615,7 @@ export class WorldRenderer {
           g.addColorStop(1, 'rgba(132,204,22,0)');
           ctx.fillStyle = g;
           ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, 6.283); ctx.fill();
-          for (let k = 0; k < 9; k++) {
+          for (let k = 0; k < 9 && this.useParticle(); k++) {
             const a = f.angle + (k - 4) * 0.35 + Math.sin(k * 9.1) * 0.1;
             const rr = (14 + 46 * e) * S * (0.7 + (k % 3) * 0.18);
             const px = f.x + Math.cos(a) * rr;
@@ -673,7 +685,7 @@ export class WorldRenderer {
             ctx.stroke();
           }
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(f.tx, f.ty, 6 * fade + 2, 0, 6.283); ctx.fill();
+          if(this.useParticle()){ctx.beginPath(); ctx.arc(f.tx, f.ty, 6 * fade + 2, 0, 6.283); ctx.fill();}
           break;
         }
         case 'hijack': {
@@ -725,7 +737,7 @@ export class WorldRenderer {
           ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(f.x, f.y, R * 0.6, 0, 6.283); ctx.stroke();
           ctx.fillStyle = `rgba(255,247,204,${0.8 * fade})`;
-          ctx.beginPath(); ctx.arc(f.x, f.y, 5 + 6 * e, 0, 6.283); ctx.fill();
+          if(this.useParticle()){ctx.beginPath(); ctx.arc(f.x, f.y, 5 + 6 * e, 0, 6.283); ctx.fill();}
           break;
         }
         case 'morph': {
@@ -759,7 +771,7 @@ export class WorldRenderer {
             ctx.closePath(); ctx.stroke();
           }
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(0, 0, 4, 0, 6.283); ctx.fill();
+          if(this.useParticle()){ctx.beginPath(); ctx.arc(0, 0, 4, 0, 6.283); ctx.fill();}
           ctx.restore();
           break;
         }
@@ -785,6 +797,7 @@ export class WorldRenderer {
         }
         case 'spark':
         default: {
+          if(!this.useParticle())break;
           const e = 1 - fade;
           const R = 10 + 28 * e * S;
           ctx.globalAlpha = fade;
@@ -840,6 +853,29 @@ export class WorldRenderer {
       layer.lineWidth=3.2;layer.strokeStyle='#111523';layer.stroke(path);
       layer.save();layer.globalAlpha=.25;layer.fillStyle=accents[owner];
       layer.translate(p.x,p.y);layer.scale(.82,.82);layer.translate(-p.x,-p.y);layer.fill(path);layer.restore();
+      // Cached, low-alpha owner-specific geometric pattern. Never follows
+      // the corner slot or swapped weapon: territory identity stays permanent.
+      layer.save();layer.translate(p.x,p.y);layer.strokeStyle='rgba(255,255,255,.13)';layer.fillStyle='rgba(255,255,255,.12)';layer.lineWidth=2;
+      const arch=engine.defs[owner].archetype;
+      layer.beginPath();
+      for(let xx=-42;xx<=42;xx+=21)for(let yy=-42;yy<=42;yy+=21){
+        const x=xx,y=yy;
+        switch(arch){
+          case 'sword':layer.moveTo(x-6,y+8);layer.lineTo(x+6,y-8);break;
+          case 'hammer':layer.moveTo(x-7,y-7);layer.lineTo(x+1,y);layer.lineTo(x-3,y+6);layer.lineTo(x+8,y+9);break;
+          case 'vampire':layer.moveTo(x-7,y-4);layer.lineTo(x,y+3);layer.lineTo(x+7,y-4);break;
+          case 'laser':layer.moveTo(x-9,y-7);layer.lineTo(x,y-7);layer.lineTo(x,y+5);layer.lineTo(x+7,y+5);break;
+          case 'clone':for(let q=0;q<=6;q++){const a=q*Math.PI/3;const tx=x+6*Math.cos(a),ty=y+6*Math.sin(a);if(!q)layer.moveTo(tx,ty);else layer.lineTo(tx,ty);}break;
+          case 'shield':layer.rect(x-8,y-7,16,14);break;
+          case 'poison':layer.moveTo(x+5,y);layer.arc(x,y,5,0,2*Math.PI);break;
+          case 'bow':layer.moveTo(x-6,y-5);layer.lineTo(x+5,y);layer.lineTo(x-6,y+5);break;
+          case 'boomerang':layer.moveTo(x-8,y);layer.quadraticCurveTo(x,y-10,x+8,y);break;
+          case 'dagger':layer.moveTo(x-7,y+2);layer.lineTo(x+5,y-4);layer.moveTo(x-3,y+7);layer.lineTo(x+9,y+1);break;
+          case 'magnet':layer.moveTo(x-9,y);layer.bezierCurveTo(x-4,y-8,x+4,y+8,x+9,y);break;
+          default:layer.moveTo(x,y-8);layer.lineTo(x+7,y);layer.lineTo(x,y+8);layer.lineTo(x-7,y);layer.closePath();
+        }
+      }
+      layer.stroke();layer.restore();
       if(t.locked[idx]){
         layer.save();layer.translate(p.x,p.y);layer.scale(.82,.82);layer.translate(-p.x,-p.y);
         layer.strokeStyle=rgbaHex(engine.sideAccents[owner],.88);layer.lineWidth=2.7;layer.stroke(path);layer.restore();
@@ -917,7 +953,7 @@ export class WorldRenderer {
       ctx.beginPath();
       ctx.arc(pool.x, pool.y, pool.radius * pulse, 0, Math.PI * 2);
       ctx.fill();
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 3 && this.useParticle(); k++) {
         const ba = pool.id * 1.7 + k * 2.1 + time * 1.8;
         const br = pool.radius * (0.25 + ((k * 0.23 + time * 0.4) % 0.5));
         ctx.fillStyle = '#ecfccb';

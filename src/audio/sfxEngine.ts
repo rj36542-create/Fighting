@@ -50,8 +50,13 @@ export class SfxEngine {
         comp.knee.value = 20;
         comp.ratio.value = 5;
         this.master.connect(comp);
-        this.compressor=comp;
-        this.speaker=this.ctx.createGain();comp.connect(this.speaker);this.speaker.connect(this.ctx.destination);
+        // Keep existing master loudness; fast peak limiting protects Android's
+        // output and recording track from clipping without flattening hits.
+        comp.attack.value=.005;comp.release.value=.12;
+        const limiter=this.ctx.createDynamicsCompressor();
+        limiter.threshold.value=-1.5;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.055;
+        comp.connect(limiter);this.compressor=limiter;
+        this.speaker=this.ctx.createGain();limiter.connect(this.speaker);this.speaker.connect(this.ctx.destination);
         const len = Math.floor(this.ctx.sampleRate * 1.2);
         this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const data = this.noiseBuf.getChannelData(0);
@@ -263,7 +268,21 @@ export class SfxEngine {
         this.noise(dest,when,.025,.22*g,{hp:1600,lp:5500});
         break;
       case 'tile_tick':
-        this.tone(dest,when,.035,1500*p,900*p,.58*g,'sine');
+        this.tone(dest,when,.045,1280*p,620*p,.65*g,'sine');
+        this.tone(dest,when,.025,320*p,150*p,.4*g,'triangle');
+        break;
+      case 'surge_warning_stinger':
+        this.tone(dest,when,.36,240*p,980*p,.58*g,'triangle');
+        this.tone(dest,when+.16,.24,480*p,1260*p,.27*g,'sine');
+        break;
+      case 'surge_stinger':
+        this.tone(dest,when,.36,110*p,42*p,.95*g,'sine');
+        this.noise(dest,when,.19,.46*g,{hp:380,lp:4800});
+        [440,660,880,1320].forEach((f,i)=>this.tone(dest,when+.04+i*.04,.27,f*p,f*p,.34*g,'triangle'));
+        break;
+      case 'evolution_stinger':
+        this.tone(dest,when,.3,160*p,55*p,.65*g,'sine');
+        [392,523.25,659.25,1046.5].forEach((f,i)=>this.tone(dest,when+i*.07,.32,f*p,f*p,.37*g,'triangle'));
         break;
       case 'lock_start_chime':
         [440,660,880,1320].forEach((f,i)=>this.tone(dest,when+i*.065,.26,f*p,f*p,.35*g,'triangle'));

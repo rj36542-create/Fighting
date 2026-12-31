@@ -1,4 +1,5 @@
-import { nativeVideo, recordVideo, cacheVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
+import { gsap } from 'gsap';
+import { nativeVideo, recordVideo, recordNativeVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { SfxEngine } from '../audio/sfxEngine';
 import { DT } from '../config/layout';
@@ -12,7 +13,7 @@ import {
   loadCustomFightersFromData,
   registerCustomFighters,
 } from '../fighters/registry';
-import type { ChaosRuleId, CustomFighterJson, FighterDef } from '../fighters/types';
+import type { ArenaTheme, ChaosRuleId, CustomFighterJson, FighterDef } from '../fighters/types';
 import { adService, BASE_CUSTOM_SLOTS, MAX_CUSTOM_SLOTS, type RewardedPlacement } from '../monetization/adService';
 import {
   clearStoredLeaderboard,
@@ -35,6 +36,7 @@ function weaponIconUrl(archetype: string): string {
   return `assets/weapons/${ICON_SLUGS.has(archetype) ? archetype : 'wildcard'}.png`;
 }
 
+const PLAYABLE_RULES=CHAOS_RULES.filter(r=>r.id==='standard'||r.id==='weapon_swap');
 const SAVED_CUSTOM_KEY = 'arena_chaos_custom_fighters_v1';
 const CUSTOM_ARCHETYPES: Array<{ value: string; label: string }> = [
   { value: 'melee', label: 'Melee Bruiser' },
@@ -64,6 +66,7 @@ interface SandboxState {
   c: string;
   d: string;
   sides: 2|3|4;
+  arena:ArenaTheme;
   chaos: ChaosRuleId;
   seed: string;
 }
@@ -98,7 +101,7 @@ export class App {
   private muted = false;
   private resultTimer: number | null = null;
 
-  private sandbox: SandboxState = { a: 'sword', b: 'hammer', c:'clone', d:'vampire', sides:2, chaos: 'standard', seed: '' };
+  private sandbox: SandboxState = { a: 'sword', b: 'hammer', c:'clone', d:'vampire', sides:2, arena:'wood', chaos: 'standard', seed: '' };
   private pickSlot: 'a' | 'b' | 'c' | 'd' = 'a';
   private safeGuides = false;
   private qaFastForward = 0;
@@ -299,7 +302,7 @@ export class App {
   }
 
   private rankedChaos() {
-    return CHAOS_RULES[this.playedCount() % CHAOS_RULES.length];
+    return PLAYABLE_RULES[this.playedCount() % PLAYABLE_RULES.length];
   }
 
   /* ------------------------------ HOME ------------------------------- */
@@ -351,7 +354,7 @@ export class App {
       const menuGrid = h(
         'div',
         { class: 'menu-grid' },
-        this.menuTile('SANDBOX', 'Pick 2–4 fighters and a chaos rule', svgIcon(ICONS.crate), () => this.showSandbox(true)),
+        this.menuTile('CUSTOM RANKED', 'Pick 2–4 fighters · real standings', svgIcon(ICONS.crate), () => this.showSandbox(true)),
         this.menuTile('LEADERBOARD', 'Wins, streaks and the season queue', svgIcon(ICONS.trophy), () => this.showLeaderboard()),
         this.menuTile('CUSTOM FIGHTER', 'Build a fan fighter from a comment', svgIcon(ICONS.plus), () => this.showBuilder()),
       );
@@ -485,7 +488,7 @@ export class App {
     const all = listAllFighters();
     if (!getFighter(this.sandbox.a)) this.sandbox.a = 'sword';
     if (!getFighter(this.sandbox.b)) this.sandbox.b = 'hammer';
-    if (!adService.isChaosUnlocked(this.sandbox.chaos)) this.sandbox.chaos = 'standard';
+    if (!PLAYABLE_RULES.some(r=>r.id===this.sandbox.chaos)) this.sandbox.chaos = 'standard';
     const ranks = this.rankMap();
     const slots=(['a','b','c','d'] as const).slice(0,this.sandbox.sides);
     const defs=slots.map(slot=>getFighter(this.sandbox[slot])??getStarterFallback());
@@ -494,7 +497,7 @@ export class App {
 
 
     this.renderScreen((screen) => {
-      screen.append(this.header('SANDBOX', () => this.showHome()));
+      screen.append(this.header('CUSTOM RANKED', () => this.showHome()));
 
       // ---- LIVE MATCHUP PREVIEW CARD (top of Sandbox) ----
       const sideCol = (def: FighterDef, slot: 'a' | 'b' | 'c' | 'd'): HTMLElement => {
@@ -608,7 +611,7 @@ export class App {
               h('span', { class: 'pc-stat hp' }, def.directionStyle ?? def.behavior.toUpperCase()),
               h('span', { class: 'pc-stat dmg' }, this.scaleLabelOf(def)),
             ),
-            h('div', { class: 'pc-hook' }, this.emblemEl(def, 24), h('span', null, def.powerLine)),
+            h('div', { class: 'pc-hook' }, this.emblemEl(def, 24), h('span', null, POWER_LABELS[def.archetype])),
           ),
         );
       }
@@ -616,8 +619,8 @@ export class App {
 
       // Chaos chips.
       const chaosGrid = h('div', { class: 'chaos-grid' });
-      for (const rule of CHAOS_RULES) {
-        const unlocked = adService.isChaosUnlocked(rule.id);
+      for (const rule of PLAYABLE_RULES) {
+        const unlocked = true;
         const selected = this.sandbox.chaos === rule.id;
         chaosGrid.append(
           h(
@@ -643,6 +646,8 @@ export class App {
       }
       screen.append(h('section', { class: 'pick-block' }, h('div', { class: 'section-label' }, 'CHAOS RULE'), chaosGrid));
 
+      const arenaGrid=h('div',{class:'btn-row'},...(['wood','stone','lava','ice'] as ArenaTheme[]).map(arena=>h('button',{type:'button',class:'btn '+(this.sandbox.arena===arena?'btn-primary':'btn-ghost'),onClick:()=>{this.sandbox.arena=arena;this.showSandbox(false);}},arena.toUpperCase())));
+      screen.append(h('section',{class:'pick-block'},h('div',{class:'section-label'},'ARENA'),arenaGrid));
       // Seed + start.
       const seedInput = h('input', {
         class: 'text-input',
@@ -664,11 +669,11 @@ export class App {
             this.unlockAudio();
             const parsed = Number.parseInt(this.sandbox.seed, 10);
             const seed = Number.isFinite(parsed) && parsed > 0 ? parsed : randomSeed();
-            this.startMatch({ a: this.sandbox.a, b: this.sandbox.b, c:this.sandbox.sides>=3?this.sandbox.c:undefined,d:this.sandbox.sides===4?this.sandbox.d:undefined,chaos: this.sandbox.chaos, seed });
+            this.startMatch({ a: this.sandbox.a, b: this.sandbox.b, c:this.sandbox.sides>=3?this.sandbox.c:undefined,d:this.sandbox.sides===4?this.sandbox.d:undefined,chaos: this.sandbox.chaos, arena:this.sandbox.arena, seed });
           },
         },
         svgIcon(ICONS.play, '0 0 24 24', 26),
-        h('span', null, 'START FIGHT'),
+        h('span', null, 'START RANKED FIGHT'),
       );
       const randomBtn = h(
         'button',
@@ -682,7 +687,7 @@ export class App {
             this.sandbox.a = pick().id;
             this.sandbox.b = pick().id;
             this.sandbox.c=pick().id;this.sandbox.d=pick().id;
-            const unlocked = CHAOS_RULES.filter((c) => adService.isChaosUnlocked(c.id));
+            const unlocked = PLAYABLE_RULES;
             this.sandbox.chaos = unlocked[Math.floor(Math.random() * unlocked.length)].id;
             this.sandbox.seed = '';
             this.showSandbox(false);
@@ -751,7 +756,7 @@ export class App {
               'span',
               { class: 'lb-main' },
               h('span', { class: 'lb-name' }, e.name),
-              h('span', { class: 'lb-sub' }, `${def?.title ?? e.title}${e.streak >= 2 ? ` · ${e.streak} WIN STREAK` : ''}`),
+              h('span', { class: 'lb-sub' }, `${e.tag??def?.title??e.title}${e.streak >= 2 ? ` · ${e.streak} WIN STREAK` : ''}`),
             ),
             h('span', { class: 'lb-record' }, `${e.wins}W–${e.losses}L`),
           ),
@@ -759,6 +764,7 @@ export class App {
       }
       if(!entries.length)list.append(h('p',{class:'tiny muted'},'No ranked history yet. Play a match to start the season.'));
       screen.append(list);
+      gsap.fromTo(list.querySelectorAll('.lb-row'),{y:15,opacity:0},{y:0,opacity:1,stagger:.055,duration:.42,ease:'back.out(1.35)'});
 
       // Remaining queue.
       const remaining = this.leaderboard.remaining.filter((id) => !!getFighter(id));
@@ -1182,14 +1188,6 @@ export class App {
     }, 150);
   }
 
-  private captureToPng(): string {
-    try {
-      return this.canvas.toDataURL('image/png');
-    } catch {
-      return '';
-    }
-  }
-
   private downloadUrl(url: string, filename: string): void {
     const a = h('a', { href: url, download: filename });
     document.body.append(a);
@@ -1200,12 +1198,10 @@ export class App {
   private showResultModal(res: DirectorResult): void {
     const r = res.result;
     const rankLine = r.rankUp ? `RANK UP  #${r.winnerRankBefore} → #${r.winnerRankAfter}` : `Rank #${r.winnerRankAfter} · +1 WIN`;
-    const snapUrl = this.captureToPng();
-    const img = h('img', { class: 'result-frame', alt: 'Final victory frame', src: snapUrl });
 
     const videoBtn=h('button',{class:'btn btn-gold',type:'button'},nativeVideo?'SAVE TO GALLERY':'DOWNLOAD VIDEO');
     const shareBtn=h('button',{class:'btn btn-ghost',type:'button'},'SHARE VIDEO');
-    const status=h('p',{class:'eyebrow',role:'status','aria-live':'polite'},'');
+    const status=h('p',{class:'video-export-status',role:'status','aria-live':'polite'},'');
     const update=(message:string)=>{status.textContent=message;};
     let cached:CachedVideo|undefined;
     const opts=this.director?.opts;
@@ -1213,19 +1209,20 @@ export class App {
       this.exportCancelled=false;videoBtn.disabled=true;shareBtn.disabled=true;
       try{
         if(!cached){
-          const blob=await recordVideo({
+          const replayOptions={
             defA:getFighter(res.script.meta.fighterA as string)??getStarterFallback(),
             defB:getFighter(res.script.meta.fighterB as string)??getStarterFallback(),
             defC:opts?.defC,defD:opts?.defD,chaos:res.chaos,arena:res.arenaTheme,seed:res.seed,leaderboard:res.leaderboardBefore,
-          },res.frames,update,()=>this.exportCancelled);
+          };
+          if(nativeVideo)cached=await recordNativeVideo(replayOptions,res.frames,res.matchId,update,()=>this.exportCancelled);
+          else {const blob=await recordVideo(replayOptions,res.frames,update,()=>this.exportCancelled);
           if(this.exportCancelled)return;
-          if(!nativeVideo){
             const url=URL.createObjectURL(blob);this.downloadUrl(url,res.matchId+(blob.type==='video/mp4'?'.mp4':'.webm'));
             setTimeout(()=>URL.revokeObjectURL(url),10000);update('VIDEO DOWNLOADED');return;
           }
-          cached=await cacheVideo(blob,res.matchId,update);
         }
         if(this.exportCancelled)return;
+        if(!cached)throw new Error("No recorded video is available");
         if(share){update('OPENING SHARE...');await shareVideo(cached);update('SHARE SHEET CLOSED · VIDEO READY');}
         else {update('SAVING TO GALLERY...');const result=await saveGallery(cached);update('SAVED TO '+result.path);}
       }catch(e){update(videoError(e));}
@@ -1233,41 +1230,6 @@ export class App {
     };
     videoBtn.addEventListener('click',()=>void exportVideo(false));
     shareBtn.addEventListener('click',()=>void exportVideo(true));
-
-    const pngBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'SAVE SNAPSHOT (.PNG)');
-    pngBtn.addEventListener('click', () => {
-      if (!snapUrl) {
-        this.toast('Snapshot unavailable');
-        return;
-      }
-      this.downloadUrl(snapUrl, `${res.matchId}_win.png`);
-      this.toast('Snapshot saved (.png)');
-    });
-
-    const cliCmd = `npm run export:short -- --a=${res.script.meta.fighterA} --b=${res.script.meta.fighterB} --chaos=${res.chaos} --seed=${res.seed}`;
-    const cliBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'COPY EXPORT CLI');
-    cliBtn.addEventListener('click', () => {
-      void navigator.clipboard?.writeText(cliCmd).then(
-        () => this.toast('1080p MP4 export command copied'),
-        () => this.toast('Clipboard unavailable'),
-      );
-    });
-
-    const scriptBox = h('pre', { class: 'script-box' }, res.script.ttsText);
-    const copyBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'COPY SCRIPT');
-    copyBtn.addEventListener('click', () => {
-      void navigator.clipboard?.writeText(res.script.plain).then(
-        () => this.toast('Voiceover script copied'),
-        () => this.toast('Clipboard unavailable'),
-      );
-    });
-    const dlBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'DOWNLOAD .TXT');
-    dlBtn.addEventListener('click', () => {
-      const blob = new Blob([res.script.plain], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      this.downloadUrl(url, `${res.matchId}_script.txt`);
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-    });
 
     const modal = h(
       'div',
@@ -1282,16 +1244,11 @@ export class App {
           { class: 'result-chips' },
           h('span', { class: 'pill gold' }, rankLine),
           h('span', { class: 'pill' }, res.summary.finishReason==='lock'?'HALF BOARD LOCKED':res.summary.finishReason==='count'?'FINAL COUNT':`${Math.round(res.summary.finalTerritoryPct[res.summary.winnerSide??0]??0)}% TERRITORY · CORE WIN`),
-          h('span', { class: 'pill' }, `MAX ${res.summary.maxMultiplier}x`),
           h('span', { class: 'pill' }, `${res.summary.duration.toFixed(1)}s`),
         ),
-        img,
-        h('div', { class: 'section-label' }, 'SAVE & EXPORT'),
-        h('div', { class: 'export-actions' }, videoBtn, ...(nativeVideo?[shareBtn]:[]), pngBtn, cliBtn),
+        h('div', { class: 'section-label' }, 'RECORD & SAVE'),
+        h('div', { class: 'export-actions video-actions' }, videoBtn, ...(nativeVideo?[shareBtn]:[])),
         status,
-        h('div', { class: 'section-label' }, 'VOICEOVER SCRIPT'),
-        scriptBox,
-        h('div', { class: 'export-script-row' }, copyBtn, dlBtn),
         h(
           'div',
           { class: 'result-nav-stack' },
@@ -1299,7 +1256,7 @@ export class App {
           h(
             'div',
             { class: 'result-nav-pair' },
-            h('button', { class: 'btn btn-ghost', type: 'button', onClick: () => this.startMatch({ a: res.script.meta.fighterA as string, b: res.script.meta.fighterB as string, chaos: res.chaos, seed: randomSeed() }) }, 'REMATCH'),
+            h('button', { class: 'btn btn-ghost', type: 'button', onClick: () => this.startMatch({ a: res.script.meta.fighterA as string, b: res.script.meta.fighterB as string, c:this.director?.opts.defC?.id,d:this.director?.opts.defD?.id, chaos: res.chaos, seed: randomSeed() }) }, 'REMATCH'),
             h('button', { class: 'btn btn-ghost', type: 'button', onClick: () => this.quitMatch() }, 'HOME'),
           ),
         ),
@@ -1324,7 +1281,7 @@ export class App {
           h('button', { class: 'btn btn-primary', type: 'button', onClick: () => {
             this.leaderboard = normalizeLeaderboard({ ...res.leaderboardBefore });
             clear(this.modalRoot);
-            this.startMatch({ a: res.script.meta.fighterA as string, b: res.script.meta.fighterB as string, chaos: res.chaos, seed: res.seed, arena: res.arenaTheme, showSafe: this.safeGuides });
+            this.startMatch({ a: res.script.meta.fighterA as string, b: res.script.meta.fighterB as string, c:this.director?.opts.defC?.id,d:this.director?.opts.defD?.id, chaos: res.chaos, seed: res.seed, arena: res.arenaTheme, showSafe: this.safeGuides });
           } }, 'REPLAY'),
         ),
       ),

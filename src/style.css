@@ -1756,3 +1756,10 @@ html.export-mode #stage {
 .slot-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .slot-tab.on { outline:1px solid currentColor; }
 .pick-card.selected { box-shadow:0 0 0 1px currentColor; }
+
+/* A visible, readable recording status at phone size. */
+.video-actions {grid-template-columns:repeat(2,minmax(0,1fr));}
+.video-actions > .btn:first-child {grid-column:auto;}
+.video-actions > .btn:only-child {grid-column:1 / -1;}
+.video-export-status:not(:empty) {padding:12px 14px;background:#101d2d;border:1px solid #7193b5;border-radius:12px;color:#e7f4ff;font-size:14px;font-weight:700;line-height:1.45;overflow-wrap:anywhere;}
+.video-export-status:empty {display:none;}

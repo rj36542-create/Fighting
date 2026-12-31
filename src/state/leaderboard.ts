@@ -3,13 +3,13 @@ import { getFighter, listAllFighters, listStarterFighters } from '../fighters/re
 /** Persistent Season 1 standings. Existing real v2 records are migrated;
  * legacy rating values are deliberately ignored and never stored again. */
 export const LB_STORAGE_KEY = 'arena_chaos_leaderboard_v2';
-export interface FighterRecord { wins:number; losses:number; streak:number }
+export interface FighterRecord { wins:number; losses:number; streak:number; comebacks?:number; newFirst?:boolean }
 export interface LeaderboardData {
   version:number; updatedAt:string; season:1;
   records:Record<string,FighterRecord>; remaining:string[];
 }
 export interface RankedEntry extends FighterRecord {
-  rank:number;id:string;name:string;title:string;color:string;accent:string;
+  tag?:string;rank:number;id:string;name:string;title:string;color:string;accent:string;
 }
 export interface MatchResultSummary {
   winnerId:string;loserId:string;winnerName:string;loserName:string;
@@ -36,7 +36,7 @@ export function normalizeLeaderboard(raw:Partial<LeaderboardData>|null|undefined
   const known=new Set(fighterIdsAvailable());
   for(const [id,r] of Object.entries(raw.records??{})){
     if(!known.has(id)||!r)continue;
-    const wins=clean(r.wins);out.records[id]={wins,losses:clean(r.losses),streak:Math.min(wins,clean(r.streak))};
+    const wins=clean(r.wins);out.records[id]={wins,losses:clean(r.losses),streak:Math.min(wins,clean(r.streak)),comebacks:clean(r.comebacks),newFirst:!!r.newFirst};
   }
   if(Array.isArray(raw.remaining))out.remaining=[...new Set(raw.remaining.filter(id=>known.has(id)))];
   return out;
@@ -58,7 +58,7 @@ export function rankedEntries(data:LeaderboardData):RankedEntry[]{
     list.push({rank:0,id,name:def.name,title:def.title,color:def.color,accent:def.accent,...rec});
   }
   list.sort((a,b)=>b.wins-a.wins||b.streak-a.streak||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
-  list.forEach((r,i)=>r.rank=i+1);
+  list.forEach((r,i)=>{r.rank=i+1;r.tag=r.newFirst&&i===0?'NEW #1':r.comebacks?'COMEBACK KING':r.streak>=3?'HOT STREAK':r.wins>=2&&!r.losses?'UNDEFEATED':undefined;});
   return list;
 }
 export function rankMap(data:LeaderboardData):Record<string,number>{return Object.fromEntries(rankedEntries(data).map(r=>[r.id,r.rank]));}
@@ -69,19 +69,21 @@ function nextFromRemaining(remaining:string[]):[string,string]|null{
   const starters=starterIds();return starters.length>=2?[starters[0],starters[1]]:null;
 }
 export const nextMatchup=(data:LeaderboardData)=>nextFromRemaining(data.remaining);
-export function applyMatchResult(data:LeaderboardData,winnerId:string,loserId:string,nowIso=new Date().toISOString(),otherLosers:string[]=[]):{data:LeaderboardData;summary:MatchResultSummary}{
+export function applyMatchResult(data:LeaderboardData,winnerId:string,loserId:string,nowIso=new Date().toISOString(),otherLosers:string[]=[],comeback=false):{data:LeaderboardData;summary:MatchResultSummary}{
   const before=rankedEntries(data),beforeRanks=new Map(before.map(r=>[r.id,r.rank]));
   const next=cloneLeaderboard(data);
   const ensure=(id:string)=>next.records[id]??(next.records[id]=emptyRecord());
   const winner=ensure(winnerId),streakBefore=winner.streak;
   for(const id of [loserId,...otherLosers]){const rec=ensure(id);rec.losses++;if(id!==winnerId)rec.streak=0;}
-  winner.wins++;winner.streak++;
+  winner.wins++;winner.streak++;if(comeback)winner.comebacks=(winner.comebacks??0)+1;
+  for(const r of Object.values(next.records))r.newFirst=false;
   let remaining=next.remaining.filter(id=>id!==winnerId&&id!==loserId&&!otherLosers.includes(id));
   // Requeue the roster without advancing the permanent Season 1 badge.
   if(remaining.length<2)remaining=fighterIdsAvailable();
   next.remaining=remaining;next.updatedAt=nowIso;
   const after=rankedEntries(next),ranks=new Map(after.map(r=>[r.id,r.rank]));
   const winnerRankBefore=beforeRanks.get(winnerId)??before.length+1,winnerRankAfter=ranks.get(winnerId)??after.length;
+  winner.newFirst=winnerRankAfter===1&&beforeRanks.get(winnerId)!==1;
   return {data:next,summary:{winnerId,loserId,winnerName:getFighter(winnerId)?.name??winnerId.toUpperCase(),loserName:getFighter(loserId)?.name??loserId.toUpperCase(),
     winnerRankBefore,winnerRankAfter,loserRankBefore:beforeRanks.get(loserId)??before.length+1,loserRankAfter:ranks.get(loserId)??after.length,
     rankUp:winnerRankAfter<winnerRankBefore,streakBefore,streakAfter:winner.streak,seasonBefore:1,seasonAfter:1,seasonReset:false,nextMatchup:nextFromRemaining(remaining),remaining:[...remaining]}};

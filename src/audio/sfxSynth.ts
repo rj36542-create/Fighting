@@ -8,6 +8,7 @@ import { SAMPLE_BANK_B64 } from './sampleBank';
 
 export type SfxType =
   | 'border_pop'
+  | 'surge_warning_stinger' | 'surge_stinger' | 'evolution_stinger'
   | 'tile_tick'
   | 'lock_start_chime'
   | 'lock_click'
@@ -60,6 +61,7 @@ export interface SfxEvent {
 }
 
 export const DEFAULT_GAINS: Record<SfxType, number> = {
+  surge_warning_stinger:.85,surge_stinger:.95,evolution_stinger:.9,
   border_pop: 0.42, tile_tick: 0.23, lock_start_chime: 0.68, lock_click: 0.43, countdown_tick: 0.62, victory_chord: 0.7,
   card_drop_thud: 0.85,
   bell_start: 0.7,
@@ -352,8 +354,19 @@ function playEvent(L: Float32Array, R: Float32Array, sr: number, ev: SfxEvent, r
       addNoise(L,R,sr,t,.025,rand,{gain:.22*g,pan,hp:1600,lp:5500,decay:64});
       break;
     case 'tile_tick':
-      addTone(L,R,sr,t,.035,{f0:1500*p,f1:900*p,wave:'sine',gain:.58*g,pan,decay:55});
+      addTone(L,R,sr,t,.045,{f0:1280*p,f1:620*p,wave:'sine',gain:.65*g,pan,decay:45});
+      addTone(L,R,sr,t,.025,{f0:320*p,f1:150*p,wave:'tri',gain:.4*g,pan,decay:55});
       break;
+    case 'surge_warning_stinger':
+      addTone(L,R,sr,t,.36,{f0:240*p,f1:980*p,wave:'tri',gain:.58*g,pan,decay:5});
+      addTone(L,R,sr,t+.16,.24,{f0:480*p,f1:1260*p,wave:'sine',gain:.27*g,pan,decay:7});break;
+    case 'surge_stinger':
+      addTone(L,R,sr,t,.36,{f0:110*p,f1:42*p,wave:'sine',gain:.95*g,pan,decay:9});
+      addNoise(L,R,sr,t,.19,rand,{gain:.46*g,pan,hp:380,lp:4800,decay:14});
+      [440,660,880,1320].forEach((f,i)=>addTone(L,R,sr,t+.04+i*.04,.27,{f0:f*p,f1:f*p,wave:'tri',gain:.34*g,pan,decay:9}));break;
+    case 'evolution_stinger':
+      addTone(L,R,sr,t,.3,{f0:160*p,f1:55*p,wave:'sine',gain:.65*g,pan,decay:11});
+      [392,523.25,659.25,1046.5].forEach((f,i)=>addTone(L,R,sr,t+i*.07,.32,{f0:f*p,f1:f*p,wave:'tri',gain:.37*g,pan,decay:8}));break;
     case 'lock_start_chime':
       [440,660,880,1320].forEach((f,i)=>addTone(L,R,sr,t+i*.065,.26,{f0:f*p,f1:f*p,wave:'tri',gain:.35*g,pan,decay:14}));
       break;

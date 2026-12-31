@@ -4,9 +4,9 @@ import type { ArenaTheme, ChaosRuleDef, ChaosRuleId } from './types';
 export const CHAOS_RULES: readonly ChaosRuleDef[] = [
   {
     id: 'standard',
-    name: 'STANDARD RANKED DUEL',
+    name: 'STANDARD RANKED',
     shortName: 'STANDARD',
-    description: 'Pure 1v1 skill and scaling powers. No arena tricks.',
+    description: 'Uncapped powers and randomized arena surges.',
     arena: 'wood',
   },
   {

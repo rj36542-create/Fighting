@@ -23,7 +23,7 @@ import { CELLS, cellAt, traceCells, type CellEdge } from './boardGeometry';
 /* ------------------------------------------------------------------ */
 
 export const MIN_SPEED = 240;
-export const MAX_SPEED = 980;
+export const MAX_SPEED = 720; // Normal cruise only; power scaling is never limited.
 export const WALL_RESTITUTION = 1.0;
 export const DOUBLE_INTERVAL_SECONDS = 5.0;
 export const WIN_TERRITORY_PCT = 100.0;
@@ -40,11 +40,13 @@ export const HITSTOP_35MS_FRAMES = 2;
 export const PARRY_HITSTOP_FRAMES = 3;
 export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches finish by 149.35s
 
-export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','shockwave_bounce'] as const;
+export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','neon_blackout','time_distortion','shockwave_bounce'] as const;
 export type ArenaSurgeKind = typeof SURGE_SEQUENCE[number];
 export const SURGE_LABELS:Record<ArenaSurgeKind,string> = {
-  hyper_speed:'HYPER SPEED',double_impact:'DOUBLE IMPACT',frontline_orb:'FRONTLINE ORB',shockwave_bounce:'SHOCKWAVE BOUNCE',
+  hyper_speed:'HYPER SPEED',double_impact:'DOUBLE IMPACT',frontline_orb:'FRONTLINE ORB',neon_blackout:'NEON BLACKOUT',time_distortion:'TIME DISTORTION',shockwave_bounce:'SHOCKWAVE BOUNCE',
 };
+export const EVOLUTION_STAGES = ['BASE','AWAKENED','OVERCHARGED','ASCENDED','MYTHIC'] as const;
+export function evolutionStage(hits:number):number {return hits>=48?4:hits>=26?3:hits>=12?2:hits>=4?1:0;}
 export interface ArenaSurgeState { kind:ArenaSurgeKind;start:number;end:number; }
 export interface FrontlineOrb {x:number;y:number;cells:[number,number];expires:number;}
 export const WILD_FORMS: Archetype[] = [
@@ -318,6 +320,7 @@ export type EngineEventType =
   | 'cell_lock'
   | 'supply_cut' | 'supply_unstable' | 'supply_reconnect' | 'knockback'
   | 'surge_warning' | 'surge_start' | 'surge_end' | 'surge_orb_collect' | 'surge_orb_pop' | 'surge_shockwave'
+  | 'evolution'
   | 'final_countdown'
   | 'final_count'
   | 'victory'
@@ -566,7 +569,9 @@ export class MatchEngine {
   overdriveSide:number|null=null;
   overdriveUntil=0;
   private nextSurge=ARENA_SURGE.INTERVAL;
-  private surgeIndex=0;
+  private readonly surgeRng:Rng;
+  private lastSurge:ArenaSurgeKind|null=null;
+  private distortionUntil=0;
   private nextSwap=WEAPON_SWAP_SECONDS;
   private swapCount=0;
   private readonly pendingClaims=new Map<number,{side:number;prev:number;opts:ClaimOpts}>();
@@ -591,6 +596,7 @@ export class MatchEngine {
     this.collectEvents = opts.collectEvents ?? false;
     this.maxFrames = opts.maxFrames ?? MAX_FRAMES;
     this.rng = new Rng(this.seed);
+    this.surgeRng = new Rng(this.seed ^ 0x35ca05);
     this.defs = [defA, defB, ...(opts.third ? [opts.third] : []), ...(opts.fourth ? [opts.fourth] : [])];
     this.sideCount = this.defs.length;
     this.arena = { x: ARENA.x, y: ARENA.y, w: ARENA.w, h: ARENA.h };
@@ -664,7 +670,8 @@ export class MatchEngine {
     }
     const color = this.sideColors[side];
     const accent = def.accent;
-    const ang = this.rng.range(0, Math.PI * 2);
+    const launch:Partial<Record<Archetype,number>>={dagger:-.55,hammer:.67,shield:.14,bow:1.1,clone:-.3,laser:-.8,vampire:.45};
+    const ang = (side%2?Math.PI:0)+(launch[def.archetype]??0)+this.rng.range(-.48,.48);
     const body: FighterBody = {
       uid: this.nextUid++,
       side,
@@ -686,7 +693,7 @@ export class MatchEngine {
       vx: Math.cos(ang) * def.baseSpeed,
       vy: Math.sin(ang) * def.baseSpeed,
       heading: ang,
-      radius: role === 'clone' ? def.radius * 0.45 : def.radius,
+      radius: role === 'clone' ? def.radius * 0.21 : def.radius,
       angle: ang,
       weaponAngle: ang,
       aimTimer: 0,
@@ -845,6 +852,10 @@ export class MatchEngine {
   /* ------------------------------ FX ------------------------------- */
 
   private addFx(part: Partial<EngineFx> & { kind: FxKind; x: number; y: number }): void {
+    if(part.kind==='spark'){
+      const sparks=this.fx.filter(f=>f.kind==='spark');
+      if(sparks.length>=2){const old=sparks[0];this.fx.splice(this.fx.indexOf(old),1);this.fxPool.push(old);}
+    }
     const f = this.fxPool.pop() ?? ({} as EngineFx);
     f.uid = this.nextFxUid++;
     f.kind = part.kind;
@@ -863,7 +874,7 @@ export class MatchEngine {
     f.color = part.color ?? '#ffffff';
     f.accent = part.accent ?? '#ffffff';
     this.fx.push(f);
-    if (this.fx.length > 160) {
+    if (this.fx.length > 60) {
       const old = this.fx.shift()!;
       this.fxPool.push(old);
     }
@@ -884,14 +895,16 @@ export class MatchEngine {
       this.arenaSurge=null;
     }
     if(this.nextSurge>=DIRECTOR.SUDDEN_DEATH_SECONDS)return;
-    const kind=SURGE_SEQUENCE[this.surgeIndex%SURGE_SEQUENCE.length];
+    const options=SURGE_SEQUENCE.filter(k=>k!==this.lastSurge);
     if(!this.surgeWarning&&this.time>=this.nextSurge-ARENA_SURGE.WARNING-eps&&this.time<this.nextSurge-eps){
+      const kind=this.surgeRng.pick(options);
       this.surgeWarning={kind,start:this.nextSurge,end:this.nextSurge+ARENA_SURGE.DURATION};
       this.emit({type:'surge_warning',value:kind});
     }
     if(this.time>=this.nextSurge-eps){
+      const kind=this.surgeWarning?.kind??this.surgeRng.pick(options);
       const start=this.nextSurge;this.arenaSurge={kind,start,end:start+ARENA_SURGE.DURATION};
-      this.surgeWarning=null;this.nextSurge+=ARENA_SURGE.INTERVAL;this.surgeIndex++;
+      this.surgeWarning=null;this.nextSurge+=ARENA_SURGE.INTERVAL;this.lastSurge=kind;
       if(kind==='frontline_orb')this.spawnFrontlineOrb(this.arenaSurge.end);
       this.emit({type:'surge_start',value:kind});
     }
@@ -949,9 +962,9 @@ export class MatchEngine {
   }
 
   private updateArenaBoost(b:FighterBody,dt:number):void {
-    const target=this.arenaSurge?.kind==='hyper_speed'?1.85:this.overdriveSide===b.side&&this.time<this.overdriveUntil-1e-7?1.8:1;
+    const target=this.arenaSurge?.kind==='hyper_speed'?1.8:this.arenaSurge?.kind==='time_distortion'?(this.time<this.distortionUntil ? .52 :1+.12*Math.sin(this.time*15)**2):this.overdriveSide===b.side&&this.time<this.overdriveUntil-1e-7?1.8:1;
     // Start immediately, then ease back to the unmodified base speed.
-    b.arenaBoost=target>1?target:Math.max(1,b.arenaBoost-dt*.85/ARENA_SURGE.FADE);
+    b.arenaBoost=target!==1?target:b.arenaBoost+clamp(1-b.arenaBoost,-dt*.85/ARENA_SURGE.FADE,dt*.85/ARENA_SURGE.FADE);
   }
 
   /* ----------------------------- Step ------------------------------ */
@@ -1217,10 +1230,19 @@ export class MatchEngine {
           // Every walkable cell in this actual pocket is under attack.
           // A distant disconnected island is not an escape destination.
           this.recoilPaths.delete(core.uid);path=undefined;
+          // Keep the last occupied cell until disconnected surviving land has
+          // resolved its supply fuse. Never jump across the board or declare
+          // a core dead with friendly land still surviving.
+          const incoming=[...this.pendingClaims].filter(([i,p])=>p.prev===core.side&&t.owners[i]===core.side).length;
+          if(t.counts[core.side]>incoming){
+            reserved.add(start);
+            for(const n of CELLS[start].neighbors)if(t.passable(n,core.side)){reserved.add(n);break;}
+          }
         }
         this.recoilRequests.delete(core.uid);
       }
       if(path?.length){reserved.add(start);for(const i of path)reserved.add(i);}
+      if(this.pendingClaims.has(start)&&t.counts[core.side]>[...this.pendingClaims.values()].filter(p=>p.prev===core.side).length)reserved.add(start);
     }
     // Commit all other hits now; a reserved corridor is captured progressively
     // behind the moving core. Commit occupied cells last when a pocket is crushed.
@@ -1411,12 +1433,18 @@ export class MatchEngine {
     for(const i of pocket)for(const n of CELLS[i].neighbors){
       if(t.owners[n]===b.side||t.locked[n])continue;
       const p=CELLS[n].center,dx=p.x-b.x,dy=p.y-b.y;
-      const score=(dx*Math.cos(b.heading)+dy*Math.sin(b.heading))*.65-Math.abs(Math.hypot(dx,dy)-180)+this.rng.range(0,25);
+      const primary=b.isMini?this.primaryOf(b.side):null;
+      const preferred=b.isMini?95:b.emblem==='hammer'?300:b.emblem==='shield'?110:b.emblem==='bow'?360:180;
+      const score=(dx*Math.cos(b.heading)+dy*Math.sin(b.heading))*.45-Math.abs(Math.hypot(dx,dy)-preferred)+this.rng.range(0,25)-(primary?Math.hypot(p.x-primary.x,p.y-primary.y)*1.3:0);
       if(score>best){best=score;target=p;}
     }
     if(best===-Infinity){
       const inside=[...pocket].filter(i=>i!==start);
       if(inside.length)target=CELLS[inside[Math.floor(this.rng.next()*inside.length)]].center;
+    }
+    const main=b.isMini?this.primaryOf(b.side):null;
+    if(main&&Math.hypot(main.x-b.x,main.y-b.y)>210&&pocket.has(cellAt(main.x,main.y))){
+      target={x:main.x,y:main.y};
     }
     st.targetX=target.x;st.targetY=target.y;
   }
@@ -1442,10 +1470,11 @@ export class MatchEngine {
     if(st.timer<=0)this.pickTarget(b);
     if(b.snapBoost===0){
       const desired=Math.atan2(st.targetY-b.y,st.targetX-b.x);
-      b.heading=wrapAngle(b.heading+clamp(wrapAngle(desired-b.heading),-2.1*dt,2.1*dt));
+      const turn=b.isMini?4.2:b.emblem==='dagger'?3.2:b.emblem==='hammer'?1.25:b.emblem==='shield'?2.5:b.emblem==='bow'?1.15:2.1;
+      b.heading=wrapAngle(b.heading+clamp(wrapAngle(desired-b.heading),-turn*dt,turn*dt));
     }
     const share=t.frac(b.side);
-    if(share<.25&&!b.surgeActive){b.surgeActive=true;this.emit({type:'last_stand',side:b.side,uid:b.uid,x:b.x,y:b.y});}
+    if(share<.25&&!b.surgeActive){b.surgeActive=true;if(!b.isMini)this.emit({type:'last_stand',side:b.side,uid:b.uid,x:b.x,y:b.y});}
     if(share>.35)b.surgeActive=false;
     const desiredSurge=b.surgeActive?1:0;
     b.surge+=clamp(desiredSurge-b.surge,-dt*3,dt*3);
@@ -1472,10 +1501,12 @@ export class MatchEngine {
       if(b.isMini&&this.crossesBeam(b.side,x,y,b.x,b.y)){this.popBody(b);break;}
       const edge=hit?.edge,nx=edge?.nx??Math.cos(b.heading),ny=edge?.ny??Math.sin(b.heading);
       const incoming=b.heading,dot=vx*nx+vy*ny;
-      b.heading=Math.atan2(vy-2*dot*ny,vx-2*dot*nx);
+      const inward=Math.atan2(-ny,-nx),reflected=Math.atan2(vy-2*dot*ny,vx-2*dot*nx);
+      const delta=wrapAngle(reflected-inward);
+      b.heading=inward+Math.sign(delta||1)*clamp(Math.abs(delta),35*Math.PI/180,65*Math.PI/180);
       // Only a real rebound accelerates; dominant territory halts ramping,
       // without changing the accumulated base speed.
-      if(dot>1e-6&&t.frac(b.side)<.65)b.baseSpeed+=this.effectiveArchetype(b)==='dagger'?36:18;
+      if(dot>1e-6&&t.frac(b.side)<.65)b.baseSpeed=Math.min(MAX_SPEED,b.baseSpeed+(this.effectiveArchetype(b)==='dagger'?36:18));
       speed=b.baseSpeed*(1+.35*b.surge)*b.arenaBoost;
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
       b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>26)b.trail.shift();
@@ -1545,7 +1576,15 @@ export class MatchEngine {
     const tw = t.tileW;
     const th = t.tileH;
 
+    const oldStage=evolutionStage(kit.hitCount);
     kit.hitCount++;
+    const stage=evolutionStage(kit.hitCount);
+    if(stage>oldStage){
+      this.emit({type:'evolution',side,uid:b.uid,x:b.x,y:b.y,value:String(stage),label:EVOLUTION_STAGES[stage]});
+      b.tierPulse=.5;
+      if(stage===3)this.hitstopFrames=Math.max(this.hitstopFrames,7);
+    }
+    if(this.arenaSurge?.kind==='time_distortion'&&this.time>=this.distortionUntil+.18)this.distortionUntil=this.time+.18;
     this.noteHit(side, b);
 
     switch (arch) {
@@ -1663,7 +1702,7 @@ export class MatchEngine {
         b.actionDur = 0.2;
         this.addFx({ kind: 'ring', x: ix, y: iy, side, life: 0.28, size: 0.9, color: b.color, accent: '#ffffff' });
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
-        if (kit.hitCount % 2 === 0) this.splitColony(b);
+        if (kit.hitCount === 1 || kit.hitCount % 2 === 0) this.splitColony(b);
         break;
       }
 

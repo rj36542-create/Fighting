@@ -66,7 +66,7 @@ export class ArenaArt {
     const { x, y, w, h } = ARENA;
     ctx.save();
     ctx.fillStyle='#111b2b';roundRectPath(ctx,x-9,y-9,w+18,h+18,24);ctx.fill();
-    ctx.lineWidth=3;ctx.strokeStyle='#62728a';ctx.stroke();
+    ctx.lineWidth=3;ctx.strokeStyle=({wood:'#b58a54',stone:'#8b97ba',lava:'#f97339',ice:'#6ee7ff'})[this.theme];ctx.stroke();
     ctx.fillStyle='#080c14';roundRectPath(ctx,x-3,y-3,w+6,h+6,16);ctx.fill();
     ctx.restore();
   }

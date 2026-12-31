@@ -1,4 +1,5 @@
-import { SURGE_LABELS } from '../physics/engine';
+import { showcasePose, springEase, climbEase } from './motionGraphics';
+import { SURGE_LABELS, EVOLUTION_STAGES, evolutionStage } from '../physics/engine';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { DIRECTOR, SAFE, VIEW } from '../config/layout';
 import { PALETTE } from '../config/palette';
@@ -38,6 +39,7 @@ export interface OutroData {
 
 export interface HudState {
   phase: DirectorPhase;
+  arenaTheme?:string;
   introT: number;
   /** Seconds since the bell (used for the intro card exit animation). */
   exitT: number;
@@ -95,17 +97,14 @@ export function outroLayout(hasWinnerStrip: boolean): { panelBottom: number; str
 export function springPop(t: number, dur = 14 / 60): number {
   if (t <= 0) return 0;
   if (t >= dur) return 1;
-  const u = t / dur;
-  if (u < 0.45) return 1.18 * easeOutCubic(u / 0.45);
-  if (u < 0.78) return 1.18 - 0.22 * easeInOutCubic((u - 0.45) / 0.33);
-  return 0.96 + 0.04 * easeOutCubic((u - 0.78) / 0.22);
+  return springEase(t/dur);
 }
 
 /** Spring slide with overshoot: 0 -> 1.06 -> 1.0. */
 function springSlide(t: number, dur = 0.42): number {
   if (t <= 0) return 0;
   if (t >= dur) return 1;
-  return easeOutBack(clamp(t / dur, 0, 1), 1.25);
+  return springEase(clamp(t / dur, 0, 1));
 }
 
 function withAlpha(hex: string, alpha: number): string {
@@ -275,7 +274,7 @@ export class HudRenderer {
       this.drawIntro(ctx, s);
     } else if (s.phase === 'fight') {
       this.drawFightHud(ctx, s);
-      if (s.exitT < 0.3) this.drawIntroExit(ctx, s);
+      this.drawShowcase(ctx,s);
     } else if (s.phase === 'ko') {
       this.drawKo(ctx, s);
     } else {
@@ -418,10 +417,6 @@ export class HudRenderer {
     this.drawIntroChrome(ctx, s, 0);
   }
 
-  private drawIntroExit(ctx: CanvasRenderingContext2D, s: HudState): void {
-    this.drawIntroChrome(ctx, { ...s, introT: 9 }, clamp(s.exitT / 0.3, 0, 1));
-  }
-
   private drawChallengerCard(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -522,70 +517,66 @@ export class HudRenderer {
   /* ------------------------------ fight ----------------------------- */
 
   private drawFightHud(ctx: CanvasRenderingContext2D, s: HudState): void {
-    const e=s.engine,t=e.territory;
-    const colors=e.sideColors;
-    const margin=36, width=1008;
-    const avg=e.averageCells;
-    const half=Math.ceil(t.total/2);
-    drawCard(ctx,margin,42,width,274,20,{fill:'#101520',stroke:'#353e50',strokeWidth:2,shadowY:0});
-    const columns=width/e.sideCount;
+    const e=s.engine,t=e.territory,colors=e.sideColors;
+    const margin=30,width=1020,columns=width/e.sideCount;
+    drawCard(ctx,margin,47,width,259,25,{fill:'#0d1421',stroke:'#43526a',strokeWidth:2,shadowY:0});
     for(let side=0;side<e.sideCount;side++){
-      const def=e.defs[side], b=e.getPrimary(side), left=margin+side*columns;
-      const center=left+columns/2;
-      drawFighterBadge(ctx,left+42,82,22,colors[side],def.accent,{emblem:e.liveArchetype(side)});
-      drawText(ctx,def.name,left+76,82,{size:28,role:'display',align:'left',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-92,minSize:18});
-      drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),center,117,{size:23,role:'mono',weight:800,fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-24,minSize:12});
-      drawText(ctx,b&&b.alive?e.liveStat(b):'ELIMINATED',center,150,{size:27,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:columns-28,minSize:16});
-      drawText(ctx,`${t.counts[side]} CELLS  ·  AVG ${avg[side].toFixed(1)}`,center,235,{size:25,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-24,minSize:14});
-      const lock=[b&&b.surge>.05&&b.alive?'LAST STAND':'',t.lockActive?`LOCKED ${t.lockedCounts[side]} / ${half}`:''].filter(Boolean).join(' · ');
-      drawText(ctx,lock,center,264,{size:24,role:'mono',weight:800,fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-20});
+      const def=e.defs[side],b=e.getPrimary(side),left=margin+side*columns,cx=left+columns/2;
+      drawFighterBadge(ctx,left+40,82,23,colors[side],def.accent,{emblem:e.liveArchetype(side)});
+      drawText(ctx,def.name,left+72,82,{size:33,role:'display',align:'left',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-83,minSize:17});
+      drawText(ctx,Math.round(t.pct(side))+'%',cx,143,{size:e.sideCount>2?66:80,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-14});
+      const hits=b?.kit.hitCount??0;
+      drawText(ctx,b?.alive?EVOLUTION_STAGES[evolutionStage(hits)]+' · LV. '+(hits+1):'ELIMINATED',cx,198,{size:25,role:'mono',weight:800,fill:'#e9f1ff',strokeWidth:0,shadow:null,maxWidth:columns-12,minSize:12});
+      if(b?.alive&&b.surge>.05)drawText(ctx,'LAST STAND',cx,223,{size:18,role:'mono',weight:800,fill:'#ffdb80',strokeWidth:0,shadow:null,maxWidth:columns-12});
     }
-    const x=margin+15,y=172,w=width-30,h=38;
+    const x=margin+16,y=242,w=width-32,h=24;
     ctx.save();roundRectPath(ctx,x,y,w,h,12);ctx.clip();
     let offset=x;
     for(let i=0;i<e.sideCount;i++){
       const span=w*t.frac(i);ctx.fillStyle=colors[i];ctx.fillRect(offset,y,span,h);offset+=span;
       if(i<e.sideCount-1){ctx.fillStyle='#fff';ctx.fillRect(offset-2,y,4,h);}
     }
-    ctx.fillStyle='rgba(0,0,0,.54)';ctx.fillRect(x+w/2-42,y,84,h);
-    drawText(ctx,'HALF',x+w/2,y+h/2,{size:19,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null});
     ctx.restore();
+    const cut=Array.from(t.cutSince).filter((v,i)=>t.cutKind[i]===2&&v>=0);
     let label=formatClock(e.time);
-    if(t.lockActive && !e.finalCountStarted){
-      label=e.time<103?'CELLS HELD 10s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
-    }
     if(e.finalCountStarted!==null){
-      label=e.countdown>0?`FINAL COUNT IN  ${e.countdown}`:'FINAL COUNT';
-      if(e.finalReveal){
-        const progress=clamp((e.time-e.finalCountStarted-3)/1.05,0,1);
-        for(let side=0;side<e.sideCount;side++){
-          const count=t.counts[side], average=avg[side], center=margin+(side+0.5)*columns;
-          const total=count+average*progress;
-          drawCard(ctx,margin+side*columns+8,154,columns-16,125,12,{fill:'#141b29',stroke:colors[side],strokeWidth:2,shadowY:0});
-          drawText(ctx,`${count} + ${(average*progress).toFixed(1)} AVG`,center,185,{size:23,role:'mono',weight:800,fill:'#e4eaf5',strokeWidth:0,shadow:null,maxWidth:columns-40,minSize:14});
-          drawText(ctx,total.toFixed(1),center,237,{size:42,role:'mono',weight:800,fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-40});
-        }
+      label=e.countdown>0?'FINAL COUNT IN '+e.countdown:'FINAL COUNT';
+      if(e.finalReveal)for(let side=0;side<e.sideCount;side++){
+        const cx=margin+(side+.5)*columns,avg=e.averageCells[side]*clamp((e.time-e.finalCountStarted-3)/1.05,0,1);
+        drawCard(ctx,margin+side*columns+8,109,columns-16,123,13,{fill:'#141b29',stroke:colors[side],strokeWidth:2,shadowY:0});
+        drawText(ctx,t.counts[side]+' + '+avg.toFixed(1)+' AVG',cx,144,{size:25,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-20,minSize:14});
+        drawText(ctx,(t.counts[side]+avg).toFixed(1),cx,198,{size:42,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-20});
       }
+    }else if(cut.length)label+=' · CUT OFF '+Math.max(0,3-(e.time-Math.min(...cut))).toFixed(1)+'s';
+    else if(t.lockActive)label+=' · LOCKED '+t.lockedCounts.slice(0,e.sideCount).join(' / ');
+    drawText(ctx,label,540,286,{size:25,role:'mono',weight:800,fill:'#dce7f9',strokeWidth:0,shadow:null,maxWidth:width-24,minSize:16});
+    const warning=e.surgeWarning,active=e.arenaSurge,over=e.overdriveSide;
+    if(warning||active||over!==null){
+      const remain=warning?warning.start-e.time:over!==null?e.overdriveUntil-e.time:active!.end-e.time;
+      const title=warning?'SURGE INCOMING':over!==null?'OVERDRIVE':SURGE_LABELS[active!.kind];
+      const color=warning?'#ffda75':'#86eaff';
+      drawCard(ctx,110,3,860,38,12,{fill:'#0d1929',stroke:color,strokeWidth:2,shadowY:0});
+      drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',540,21,{size:26,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:820});
+      ctx.fillStyle=color;ctx.fillRect(125,36,830*clamp(remain/(warning?1.5:5),0,1),4);
     }
-    const cutTimes=Array.from(t.cutSince).filter((v,i)=>t.cutKind[i]===2&&v>=0);
-    if(cutTimes.length&&e.finalCountStarted===null)label=`${formatClock(e.time)} · CUT OFF ${Math.max(0,3-(e.time-Math.min(...cutTimes))).toFixed(1)}s`;
-    const swap=s.banners.find(b=>b.kind==='weapon_swap'&&s.timelineT-b.startT<b.duration);
-    if(swap&&e.finalCountStarted===null)label=`${formatClock(e.time)} · WEAPON SWAP!`;
-    drawText(ctx,label,540,298,{size:25,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:width-32,minSize:15});
-    // Fits into the 42px header gutter, never hides the arena or stat cards.
-    if(e.finalCountStarted===null&&(e.surgeWarning||e.arenaSurge||e.overdriveSide!==null)){
-      const warning=e.surgeWarning,active=e.arenaSurge,over=e.overdriveSide;
-      const remain=warning?Math.max(0,warning.start-e.time):over!==null?Math.max(0,e.overdriveUntil-e.time):active?Math.max(0,active.end-e.time):0;
-      const title=warning?'⚡ SURGE INCOMING':over!==null?`${e.defs[over].name} · OVERDRIVE`:active?SURGE_LABELS[active.kind]:'';
-      const color=warning?'#fbbf24':over!==null?'#ffe4a6':'#86eaff';
-      ctx.save();
-      drawCard(ctx,75,2,930,38,11,{fill:'#101826',stroke:color,strokeWidth:1.8,shadowY:0});
-      if(warning){ctx.globalAlpha=.86+.14*Math.sin(e.time*16)**2;}
-      drawText(ctx,`${title}  ·  ${remain.toFixed(1)}s`,540,20,{size:29,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:900,minSize:21});
-      ctx.globalAlpha=1;
-      ctx.fillStyle=color;ctx.fillRect(89,36,902*clamp(remain/(warning?1.5:5),0,1),3);
-      ctx.restore();
-    }
+  }
+
+  private drawShowcase(ctx:CanvasRenderingContext2D,s:HudState):void {
+    const banner=s.banners.find(b=>s.timelineT>=b.startT&&s.timelineT<b.startT+b.duration);
+    if(!banner)return;
+    const p=showcasePose(s.timelineT-banner.startT,banner.duration);
+    ctx.save();
+    // A sharp edge pulse frames the board; only this card briefly overlays
+    // the upper-middle combat zone, never the fixed HUD.
+    ctx.globalAlpha=Math.min(1,p.edge)*.85;ctx.strokeStyle=banner.color;ctx.lineWidth=14;
+    ctx.shadowColor=banner.color;ctx.shadowBlur=36;roundRectPath(ctx,25,324,1030,1452,18);ctx.stroke();
+    ctx.shadowBlur=0;
+    ctx.globalAlpha=clamp(p.alpha,0,1);ctx.translate(540,700+p.offset);ctx.scale(p.scale,p.scale);
+    drawCard(ctx,-480,-108,960,216,24,{fill:'rgba(8,14,26,.95)',stroke:banner.color,strokeWidth:4,shadowColor:'#06101a',shadowY:9});
+    ctx.fillStyle=banner.color;ctx.fillRect(-457,-83,clamp(p.sweep,0,1)*914,5);
+    drawText(ctx,banner.subtitle??'',0,-44,{size:29,role:'mono',weight:800,fill:hudInk(banner.color),strokeWidth:0,shadow:null,maxWidth:900,minSize:20});
+    drawText(ctx,banner.title,0,33,{size:76,role:'display',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:910,minSize:38});
+    ctx.restore();
   }
 
 
@@ -603,9 +594,9 @@ export class HudRenderer {
     ctx.fillRect(0, 0, VIEW.W, VIEW.H);
 
     // Dark-neon champion banner, with the actual victory condition.
-    const pop=clamp(t/.23,0,1),color=o.winnerDef.color;
+    const pop=clamp(springEase(clamp(t/.32,0,1)),0,1.1),color=o.winnerDef.color;
     const reason=s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
-    ctx.save();ctx.globalAlpha=pop;ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
+    ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
     ctx.shadowColor=color;ctx.shadowBlur=24;
     drawCard(ctx,-445,-177,890,340,30,{fill:'#101827',stroke:color,strokeWidth:4,shadowY:0});
     ctx.shadowBlur=0;
@@ -646,21 +637,23 @@ export class HudRenderer {
     const o = s.outro;
     if (!o) return;
     const t = s.outroT;
-    const G = OUTRO_GEOM;
-    const lay = outroLayout(o.hasWinnerStrip);
+    const G={...OUTRO_GEOM,panelH:Math.max(132,Math.min(5,o.rowsAfter.length)*(OUTRO_GEOM.rowH+OUTRO_GEOM.rowGap)+22)};
+    const panelBottom=G.panelY+G.panelH;
+    const stripY=panelBottom+(o.hasWinnerStrip?G.stripH+22:14);
+    const lay={panelBottom,stripY,nextY:stripY+G.stripH+14,bannerY:G.bannerY};
 
     // Scrim over the world.
     ctx.save();
     const scrim = ctx.createLinearGradient(0, 0, 0, VIEW.H);
-    scrim.addColorStop(0, 'rgba(9, 12, 20, 0.82)');
-    scrim.addColorStop(0.55, 'rgba(9, 12, 20, 0.66)');
-    scrim.addColorStop(1, 'rgba(9, 12, 20, 0.82)');
+    scrim.addColorStop(0, '#0b1324');
+    scrim.addColorStop(0.55, '#101b2e');
+    scrim.addColorStop(1, '#080e19');
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, VIEW.W, VIEW.H);
     ctx.restore();
 
     // Fan comment cards tumble behind the panels.
-    s.cards.drawCards(ctx);
+
 
     // 1. Header.
     ctx.save();
@@ -696,7 +689,7 @@ export class HudRenderer {
     ctx.clip();
 
     const top5 = o.rowsAfter.slice(0, 5);
-    const reorder = easeInOutCubic(clamp((t - 0.85) / 0.8, 0, 1));
+    const reorder = climbEase(clamp((t - 0.85) / 0.8, 0, 1));
     const rowStep = G.rowH + G.rowGap;
     for (let i = 0; i < top5.length; i++) {
       const row = top5[i];
@@ -708,6 +701,7 @@ export class HudRenderer {
       const appear = 1;
       this.drawLeaderboardRow(ctx, row, G.x + 8, rowY + G.rowH / 2, G.w - 16, G.rowH, o, t, appear, reorder);
     }
+    ctx.restore(); // release top-five clipping before winner strip
     // Winner strip when the winner is outside the top 5.
     if (o.hasWinnerStrip) {
       const wsY = G.panelY + G.panelH + 8;
@@ -718,7 +712,6 @@ export class HudRenderer {
       if (winnerRow) this.drawLeaderboardRow(ctx, winnerRow, G.x + 8, cy, G.w - 16, G.stripH, o, t, 1, 1, true);
       ctx.restore();
     }
-    ctx.restore();
     ctx.restore();
 
     // 3. Remaining roster strip.
@@ -765,7 +758,7 @@ export class HudRenderer {
       ctx.translate(0, off);
       const ny = lay.nextY;
       drawCard(ctx, G.x, ny, G.w, G.nextH, 22, { fill: '#2b1c11', stroke: PALETTE.gold, strokeWidth: 4, shadowColor: '#04060c', shadowY: 8 });
-      drawText(ctx, 'NEXT FIGHT', G.x + 24, ny + 34, { size: 32, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left' });
+      drawText(ctx, 'SUGGESTED NEXT', G.x + 24, ny + 34, { size: 32, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left' });
       drawText(ctx, 'RANKED LADDER', G.x + 24, ny + 65, { size: 16, role: 'mono', weight: 800, fill: withAlpha(PALETTE.paper, 0.62), strokeWidth: 0, shadow: null, align: 'left', letterSpacing: '1px' });
       const nm = o.summary.nextMatchup;
       if (nm) {
@@ -800,7 +793,7 @@ export class HudRenderer {
     if (baitLocal > 0) this.drawCommentBait(ctx, o, baitLocal);
 
     // Detached words tumble in front of everything.
-    s.cards.drawWords(ctx);
+
   }
 
   private drawLeaderboardRow(
@@ -884,7 +877,7 @@ export class HudRenderer {
       minSize: 22,
     });
     if (!compact) {
-      drawText(ctx, `STREAK ${row.streak}`, nameX, cy + 24, { size: 21, role: 'ui', weight: 600, fill: withAlpha(PALETTE.paper, 0.62), align: 'left', strokeWidth: 0, shadow: null });
+      drawText(ctx, row.tag || `STREAK ${row.streak}`, nameX, cy + 24, { size: 21, role: 'ui', weight: 600, fill: withAlpha(PALETTE.paper, 0.62), align: 'left', strokeWidth: 0, shadow: null });
     }
     // Streak flame chip.
     if (row.streak >= 2) {
@@ -934,7 +927,7 @@ export class HudRenderer {
   private drawCommentBait(ctx: CanvasRenderingContext2D, o: OutroData, local: number): void {
     const G = OUTRO_GEOM;
     const drop = clamp(local / 0.34, 0, 1);
-    const yOff = (1 - easeOutBack(drop, 1.45)) * -560;
+    const yOff = (1 - clamp(springEase(drop),0,1)) * 200;
     const cy = G.bannerY + yOff;
     const rot = -0.022 + (1 - drop) * -0.06;
 
@@ -983,20 +976,7 @@ export class HudRenderer {
       const s2 = Math.max(0.001, springPop(local - 0.22, 0.22));
       ctx.scale(s2, s2);
       ctx.globalAlpha = clamp(p2 * 2, 0, 1);
-      const words = commentBaitLine2Anchors();
-      for (let i = 0; i < words.length; i++) {
-        const detachAt = BAIT_LINE2_DETACH[i] ?? 99;
-        if (local >= detachAt) continue;
-        const a = words[i];
-        drawText(ctx, a.text, a.x - G.cx, 0, {
-          size: a.size,
-          role: 'display',
-          fill: '#d6322c',
-          stroke: PALETTE.ink,
-          strokeWidth: 7,
-          shadow: { dx: 0, dy: 4, color: PALETTE.ink },
-        });
-      }
+      drawText(ctx,'COMMENT: NAME + 1 POWER',0,0,{size:50,role:'display',fill:'#d6322c',stroke:PALETTE.ink,strokeWidth:6,shadow:null,maxWidth:G.w-100,minSize:36});
       ctx.restore();
     }
     // Footer tag.

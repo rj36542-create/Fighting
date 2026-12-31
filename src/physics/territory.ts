@@ -21,7 +21,7 @@ export interface ClaimOpts {
   ignoreArmor?: boolean;
 }
 
-export const FLIP_TIME = 0.12;
+export const FLIP_TIME = 0.1;
 
 /**
  * Territory-Lock 16x24 Voronoi conquest board (384 cells). Supports 1v1 (top/bottom split)

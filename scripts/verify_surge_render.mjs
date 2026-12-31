@@ -1,29 +1,35 @@
-/** Render timer fixture states (not full matches or balance tests). */
-import { chromium } from 'playwright';
+/** Render all six surge variants and lock/final motion graphics as timer
+ * fixtures (not match outcomes or balance gates). */
+import {chromium} from 'playwright';
 import {mkdir,writeFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
 const dir=process.env.QA_DIR||'exports/surge_keyframes';await mkdir(dir,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--single-process','--no-zygote']});
 try{
  const p=await browser.newPage({viewport:{width:432,height:768}});
- await p.goto(process.env.QA_URL||'http://127.0.0.1:3000/');
- await p.waitForSelector('.fb-name');await p.evaluate(()=>document.fonts.ready);
+ await p.goto(process.env.QA_URL||'http://127.0.0.1:3000/');await p.waitForSelector('.fb-name');await p.evaluate(()=>document.fonts.ready);
  await p.exposeFunction('writeSurgeFrame',async(name,b64)=>writeFile(dir+'/'+name+'.jpg',Buffer.from(b64,'base64')));
  const result=await p.evaluate(async()=>{
   const {Director}=await import('/src/director/timeline.ts');
+  const {SURGE_SEQUENCE}=await import('/src/physics/engine.ts');
   const {getFighter}=await import('/src/fighters/registry.ts');
   const {defaultLeaderboard}=await import('/src/state/leaderboard.ts');
   const {precacheArtSprites}=await import('/src/render25d/spriteCache.ts');await precacheArtSprites();
   const d=new Director({defA:getFighter('sword'),defB:getFighter('dagger'),chaos:'standard',seed:123,leaderboard:defaultLeaderboard()});
   const e=d.engine;d.phase='fight';d.exitT=1;
   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;const ctx=canvas.getContext('2d');
-  const save=async(name,time)=>{e.updateFx(Math.max(0,time-e.time));e.time=e.territory.time=time;d.timelineT=time+2.5;e.updateArenaSurge();d.render(ctx);await window.writeSurgeFrame(name,canvas.toDataURL('image/jpeg',.85).split(',')[1]);};
-  for(const t of [35,70,105,140]){
-   await save('warning_'+t,t-1.5);await save('active_'+t,t+.5);
-   if(t===105){if(!e.frontlineOrb)throw Error('orb not on frontline');e.collectFrontlineOrb(0);await save('overdrive_'+t,t+1);}
-   if(t===140){const e0=e.getPrimary(0),e1=e.getPrimary(1);e.arenaImpact(e0,e1.x-25,e1.y);e.flushPendingClaims();await save('shockwave_'+t,t+1);}
-   await save('ended_'+t,t+5);
+  let count=0;
+  const save=async(name,type,value)=>{d.banners=[];d.bannerForEvent({type,value,side:0});d.timelineT+=.38;d.render(ctx);if(d.renderer.particleCount>60)throw Error('Too many particles');count++;await window.writeSurgeFrame(name,canvas.toDataURL('image/jpeg',.85).split(',')[1]);};
+  for(const kind of SURGE_SEQUENCE){
+   e.time=33.5;e.surgeWarning={kind,start:35,end:40};e.arenaSurge=null;d.timelineT+=2;
+   await save('warning_'+kind,'surge_warning',kind);
+   e.time=35.4;e.surgeWarning=null;e.arenaSurge={kind,start:35,end:40};if(kind==='frontline_orb')e.spawnFrontlineOrb(40);
+   await save('active_'+kind,'surge_start',kind);
+   e.frontlineOrb=null;
   }
-  return {keyframes:14,errors:[]};
+  e.arenaSurge=null;e.time=100;e.territory.enableLock(100);await save('lock_in','lock_start');
+  e.time=145;e.finalCountStarted=145;e.countdown=3;await save('final_count','final_countdown','3');
+  return {keyframes:count};
  });
- console.log(JSON.stringify(result));
+ assert.equal(result.keyframes,14);console.log(JSON.stringify(result));
 }finally{await browser.close();}
