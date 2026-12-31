@@ -79,7 +79,7 @@ export function nearestFront(t:TerritoryGrid,p:Point,side:number,toward=false){
 }
 export type RayKind='laser'|'arrow'|'glaive'|'shard'|'reversed';
 export interface Ray extends Point {
-  weight:number;kind:RayKind;side:number;vx:number;vy:number;remaining:number;bounces:number;
+  speed:number;weight:number;kind:RayKind;side:number;vx:number;vy:number;remaining:number;bounces:number;
   vertices:Point[];step:number;last:number;flash:number;age:number;
 }
 export interface Wave extends Point {kind:string;side:number;start:number;angle:number;reach:number;width:number;duration:number}
@@ -115,10 +115,11 @@ export class Chains {
   readonly rays:Ray[]=[];
   readonly waves:Wave[]=[];
   private free:Ray[]=[];
+  private previous:Point={x:0,y:0};
   launch(kind:RayKind,side:number,p:Point,angle:number,speed:number,bounces:number,range=Infinity,weight=1){
     const x=Math.min(right,Math.max(left,p.x)),y=Math.min(bottom,Math.max(top,p.y));
     const ray=this.free.pop()??{vertices:[]} as unknown as Ray;
-    Object.assign(ray,{weight,kind,side,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,bounces,remaining:range,step:0,last:-1,flash:0,age:0});
+    Object.assign(ray,{speed,weight,kind,side,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,bounces,remaining:range,step:0,last:-1,flash:0,age:0});
     ray.vertices.length=0;ray.vertices.push({x,y});this.rays.push(ray);
   }
   advance(t:TerritoryGrid,now:number,dt:number,colors:string[],alive:(side:number)=>boolean,beam:(r:Ray,a:Point,b:Point)=>void){
@@ -126,14 +127,22 @@ export class Chains {
     for(let k=this.rays.length-1;k>=0;k--){
       const r=this.rays[k];r.age+=dt;r.flash=Math.max(0,r.flash-dt);
       if(!alive(r.side))r.remaining=0;
-      const speed=Math.hypot(r.vx,r.vy);
+      const speed=r.speed;
       let move=Math.min(speed*dt,r.remaining);
+      // Common path: both endpoints inside the same unlocked square.
+      if(r.last>=0&&move<r.remaining&&!t.locked[r.last]&&
+          cellAt(r.x+r.vx*dt,r.y+r.vy*dt)===r.last){
+        this.previous.x=r.x;this.previous.y=r.y;
+        r.x+=r.vx*dt;r.y+=r.vy*dt;r.remaining-=move;
+        if(r.kind==='laser')beam(r,this.previous,r);
+        continue;
+      }
       while(move>1e-7){
         const ux=r.vx/speed,uy=r.vy/speed;
         const tx=ux>0?(right-r.x)/ux:ux<0?(left-r.x)/ux:Infinity;
         const ty=uy>0?(bottom-r.y)/uy:uy<0?(top-r.y)/uy:Infinity;
         let len=Math.min(move,tx,ty),nx=0,ny=0,block=false;
-        const a={x:r.x,y:r.y};
+        const a=this.previous;a.x=r.x;a.y=r.y;
         if(r.last<0||t.locked[r.last]||cellAt(r.x+ux*len,r.y+uy*len)!==r.last)traceCells(r.x,r.y,r.x+ux*len,r.y+uy*len,(id,edge,f)=>{
           if(id<0)return false;
           if(t.locked[id]||(r.kind==='shard'&&t.owners[id]!==r.side&&edge)){

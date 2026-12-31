@@ -109,7 +109,7 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
   e.chains.queue.drain(e.time*1000,f=>{
     const {cellId:id,newOwner:side,kind}=f;
     if(!e.getPrimary(side)?.alive||t.locked[id])return;
-    if(hasTargets&&['sword','shield','hammer','pulsar'].includes(kind))shatter(side,(x,y)=>cellAt(x,y)===id);
+    if(hasTargets&&(kind==='sword'||kind==='shield'||kind==='hammer'||kind==='pulsar'))shatter(side,(x,y)=>cellAt(x,y)===id);
     const res=t.tryClaim(id,side,kind==='shield'?{armor:2}:{});
     if(res==='flip'){
       if(kind==='bat'){

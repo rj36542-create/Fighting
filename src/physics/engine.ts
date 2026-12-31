@@ -750,7 +750,7 @@ export class MatchEngine {
   }
 
   getPrimary(side: number): FighterBody | undefined {
-    return this.bodies.find((b) => b.alive && b.side === side && b.role !== 'clone') ?? this.bodies.find((b) => b.side === side);
+    return this.bodies[side];
   }
 
   /** Live archetype of a side's primary fighter (Wildcard morphs over time). */
@@ -760,8 +760,7 @@ export class MatchEngine {
   }
 
   private primaryOf(side: number): FighterBody | null {
-    const p = this.bodies.find((b) => b.alive && b.side === side && b.role !== 'clone');
-    return p ?? null;
+    const p=this.bodies[side];return p?.alive?p:null;
   }
 
   private effectiveArchetype(b: FighterBody): Archetype {
@@ -1047,7 +1046,8 @@ export class MatchEngine {
       this.swapWeapons();this.nextSwap+=WEAPON_SWAP_SECONDS;
     }
     // Snapshot so a newly spawned clone first moves next tick.
-    for (const b of [...this.bodies]){
+    for(let i=0,count=this.bodies.length;i<count;i++){
+      const b=this.bodies[i];
       this.updateBody(b,dt);
       this.flushPendingClaims();
       if(this.checkCoreEnd())return;
@@ -1182,10 +1182,13 @@ export class MatchEngine {
   /* --------------------------- Body update ------------------------- */
 
   private checkCoreEnd():boolean {
-    const live=this.bodies.filter(b=>b.alive&&b.role==='primary');
-    if(live.length>1)return false;
+    let surviving=-1;
+    for(let i=0;i<this.sideCount;i++)if(this.bodies[i].alive){
+      if(surviving>=0)return false;
+      surviving=i;
+    }
     this.finishReason='conquest';
-    this.finishMatch(live[0]?.side??0,false);
+    this.finishMatch(Math.max(0,surviving),false);
     return true;
   }
 
@@ -1317,6 +1320,7 @@ export class MatchEngine {
   }
 
   private onCellCaptured(idx:number,prev:number,side:number):void {
+    this.cutsDirty=true;
     // A single restored seam tile must cancel the fuse immediately, even
     // when another attack severs it again later in the same physics tick.
     const t=this.territory,core=this.primaryOf(side);
@@ -1343,7 +1347,13 @@ export class MatchEngine {
     }
   }
 
+  private cutsDirty=true;
+  private nextCut=Infinity;
   private updateSupplyCuts():void {
+    // Connectivity can only change on an ownership mutation. Wake up at
+    // the earliest pending domino deadline even when no shots are fired.
+    if(!this.cutsDirty&&this.time+1e-7<this.nextCut)return;
+    this.cutsDirty=false;this.nextCut=Infinity;
     const t=this.territory;
     const flips:Array<{idx:number;side:number;prev:number}>=[];
     for(let side=0;side<this.sideCount;side++){
@@ -1394,6 +1404,7 @@ export class MatchEngine {
           if(t.cutKind[i]!==kind||t.cutBy[i]!==cutter||t.cutDue[i]<0){
             t.cutSince[i]=since;t.cutBy[i]=cutter;t.cutKind[i]=kind;t.cutDue[i]=ready+.4*(depth.get(i)??maxDepth)/Math.max(1,maxDepth);
           }
+          this.nextCut=Math.min(this.nextCut,t.cutDue[i]);
           if(this.time+1e-7>=t.cutDue[i])flips.push({idx:i,side:cutter,prev:side});
         }
       }
