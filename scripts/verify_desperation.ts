@@ -14,7 +14,7 @@ function setShare(e:MatchEngine,n:number){
 }
 {
   const e=make('sword'),b=e.getPrimary(0)!,x=intern(e);
-  assert.equal(b.baseSpeed,getFighter('sword')!.baseSpeed*1.35);
+  assert(b.baseSpeed>=250&&b.baseSpeed<=270,'launch speed in 250-270 band');
   e.time=5;setShare(e,57);assert.equal(e.powerFactor(0),1);
   setShare(e,56);assert.equal(e.desperationRemaining(0),6);assert.equal(e.powerFactor(0),2);
   assert.equal(e.movementSpeed(b),b.baseSpeed*2*b.arenaBoost);

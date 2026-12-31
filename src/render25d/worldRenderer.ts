@@ -3,7 +3,7 @@ import {BoardCache} from './tileAtlas';
 import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
 import { ARENA, VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
-import type { MatchEngine } from '../physics/engine';
+import { BASE_LAUNCH_SPEED, type MatchEngine } from '../physics/engine';
 import { clamp } from '../physics/rng';
 import { ArenaArt } from './arenas';
 import { CAMERA_CENTER, Camera } from './camera';
@@ -196,9 +196,12 @@ export class WorldRenderer {
         for(let i=1;i<b.trail.length;i++){
           const p0=b.trail[i-1],p1=b.trail[i];
           const boost=(b.arenaBoost??1)*(b.surgeActive?2:1);
+          // Linear speed growth brightens and widens the geometric triangle trail.
+          const grow=clamp(b.baseSpeed/BASE_LAUNCH_SPEED,1,2.4);
+          const bright=1+(grow-1)*.55;
           const alpha=Math.max(0,1-(time-p1.t)/(.22+Math.min(.18,Math.log1p(b.baseSpeed/500)*.08)))*(i/b.trail.length);
           if(alpha<=0.02)continue;
-          ctx.globalAlpha=alpha*(boost>1.05?.95:.65);ctx.lineWidth=2+alpha*(6+Math.min(8,Math.log1p(b.baseSpeed/400)*2))*Math.min(1.65,boost);
+          ctx.globalAlpha=Math.min(1,alpha*(boost>1.05?.95:.6)*bright);ctx.lineWidth=2+alpha*(6+Math.min(8,Math.log1p(b.baseSpeed/400)*2))*Math.min(1.9,boost*bright);
           ctx.shadowColor=b.color;
           ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
         }

@@ -21,8 +21,10 @@ in the repo and `npx tsc --noEmit` passes.
 - [x] `rng.ts`: add `ShuffleBag` (draw without replacement, reshuffle when empty).
 - [x] `engine.ts` rebounds clamped `38°–58°`; `45°` corner deflectors; sub-step when speed > `0.45×tile`.
 - [x] Min X and min Y velocity floors after every bounce (no flat wall rides).
-- [x] Speed ramp: `+4 px/s` per clash until `t = 25s`; from `25s`, `+1 px/s` per second + per-clash
-      ramp `1.0× → 2.0×` over ~30–40s (no sudden 30s doubling).
+- [x] Additive speed rule: launch at `250–270 px/s`; strictly `+3 px/s` per physical enemy-border
+      or arena-wall bounce (never per AoE/chain-flipped tile, never on fighter clashes); no
+      exponential speed doubling. From `t = 25s`, smooth additive `+3.5 px/s` per second.
+- [x] Linear speed growth brightens geometric triangle trails and evolution auras.
 - [x] 6.0s clutch overdrive at `<= 12%` (`2× speed + 2× power`), max ONCE per fighter, emits `clutch`.
 - [x] Shuffle-bag deck for 30s Chaos Surges (no repeat until deck empty).
 - [x] Wildcard gambler rolls: shuffle-bag mild variance, no three 1–2 cell duds in a row, uncapped.

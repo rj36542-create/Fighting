@@ -1,7 +1,7 @@
 // Upgrade A + B + Spec 04 — 3-beat weapon animation measured in real milliseconds,
 // drawn from pre-baked matte papercraft cutouts (handle-pivot anchored, cached shadow,
 // zero per-frame blur / filter / shadowColor).
-import { evolutionStage, type FighterBody } from '../physics/engine';
+import { BASE_LAUNCH_SPEED, evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 import { weaponCutout, WEAPON_PIVOTS } from './weaponCutoutCache';
 
@@ -136,12 +136,14 @@ export function drawAnimatedWeapon(ctx: CanvasRenderingContext2D, b: FighterBody
     ctx.translate(b.x, b.y); ctx.rotate(p.rotation); ctx.drawImage(sprite, -size * .52, -size * .52, size * 1.04, size * 1.04); ctx.restore();
   }
   if (stage > 0) {
+    // Linear speed growth brightens the evolution aura and its outer ring.
+    const auraBoost = 1 + Math.min(1.5, Math.max(0, b.baseSpeed / BASE_LAUNCH_SPEED - 1)) * .45;
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(p.rotation);
-    ctx.globalAlpha = .35 + stage * .10 + Math.sin(time * 5) * .07;
+    ctx.globalAlpha = Math.min(.95, (.35 + stage * .10 + Math.sin(time * 5) * .07) * auraBoost);
     ctx.drawImage(sprite, -size * .53, -size * .53, size * 1.06, size * 1.06);
-    if (stage >= 3) { ctx.globalAlpha = .55; ctx.drawImage(sprite, -size * .51, -size * .51, size * 1.02, size * 1.02); }
+    if (stage >= 3) { ctx.globalAlpha = Math.min(.95, .55 * auraBoost); ctx.drawImage(sprite, -size * .51, -size * .51, size * 1.02, size * 1.02); }
     ctx.restore();
-    if (stage === 4) { ctx.save(); ctx.strokeStyle = b.color; ctx.globalAlpha = .34 + .12 * Math.sin(time * 5); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y, size * .48 + 7 * Math.sin(time * 3), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    if (stage === 4) { ctx.save(); ctx.strokeStyle = b.color; ctx.globalAlpha = Math.min(.9, (.34 + .12 * Math.sin(time * 5)) * auraBoost); ctx.lineWidth = 3 * auraBoost; ctx.beginPath(); ctx.arc(b.x, b.y, size * .48 + 7 * Math.sin(time * 3), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
   }
   draw(b.x + Math.cos(ang) * p.kick, b.y + Math.sin(ang) * p.kick, b.alive ? 1 : .4, p.rotation);
   if (arch === 'clone' && !b.isMini) {

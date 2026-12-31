@@ -48,13 +48,13 @@ export const REBOUND_MAX_DEG = 58;
 export const MIN_AXIS_FLOOR = .34;
 /** Sub-step length as a fraction of the smaller tile edge. */
 export const SUBSTEP_TILE = .45;
-/** Gradual speed ramp: starts at 25.0s and doubles over ~35s (1.0x -> 2.0x). */
+/** Crisp readable launch speed band for every fighter (~250-270 px/s). */
+export const BASE_LAUNCH_SPEED = 260;
+/** Gradual additive speed ramp: +3.5 px/s per second, smooth, from t = 25.0s. */
 export const SPEED_RAMP_START = 25.0;
-export const SPEED_RAMP_DURATION = 35.0;
-/** Flat px/s added to a fighter's base speed per border clash or fighter clash. */
-export const CLASH_SPEED_BUMP = 4;
-/** Flat px/s added once per second after the speed ramp starts. */
-export const SPEED_INCREMENT_PER_SECOND = 1;
+export const SPEED_RAMP_PER_SECOND = 3.5;
+/** Flat px/s added strictly on each physical enemy-border or arena-wall bounce. */
+export const CLASH_SPEED_BUMP = 3;
 /** Real-time hitstop durations, always measured in milliseconds. */
 export const HITSTOP_HAMMER_MS = 35;
 export const HITSTOP_CLASH_MS = 40;
@@ -611,7 +611,6 @@ export class MatchEngine {
   private nextSurge=ARENA_SURGE.INTERVAL;
   private readonly surgeRng:Rng;
   private readonly surgeBag:ShuffleBag<ArenaSurgeKind>;
-  private lastSpeedTick=0;
   private clutchSide:number|null=null;
   private clutchTime:number|null=null;
   private clutchHp:number|null=null;
@@ -722,7 +721,8 @@ export class MatchEngine {
     const accent = def.accent;
     const launch:Partial<Record<Archetype,number>>={dagger:-.55,hammer:.67,shield:.14,bow:1.1,clone:-.3,laser:-.8,vampire:.45};
     const ang = (side%2?Math.PI:0)+(launch[def.archetype]??0)+this.rng.range(-.48,.48);
-    const launchSpeed=def.baseSpeed*1.35*(role==='clone'?1.12:1);
+    // Normalize the starter stat into the 250-270 px/s launch band (no doubling).
+    const launchSpeed=BASE_LAUNCH_SPEED+clamp((def.baseSpeed-420)*.0625,-10,10);
     const body: FighterBody = {
       uid: this.nextUid++,
       side,
@@ -1028,9 +1028,8 @@ export class MatchEngine {
   }
   desperationRemaining(side:number):number {return this.desperationActive(side)?this.desperationUntil[side]-this.time:0;}
   powerFactor(side:number):number {return this.desperationActive(side)?2:1;}
-  /** Time-based speed ramp: 1.0x before 25s, climbing steadily to 2.0x over ~35s. */
-  speedRampMult():number {return 1+clamp((this.time-SPEED_RAMP_START)/SPEED_RAMP_DURATION,0,1);}
-  movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost*this.speedRampMult();}
+  /** Additive base speed x clutch (2x) x arena surge boost; no time multiplier. */
+  movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost;}
   /** Real-time hitstop, measured in milliseconds (never frame counts). */
   addHitstop(ms:number):void {this.hitstopLeft=Math.max(this.hitstopLeft,ms/1000);}
   get inHitstop():boolean {return this.hitstopLeft>0;}
@@ -1071,13 +1070,10 @@ export class MatchEngine {
     }
     this.time += DT;
     this.frame++;
-    // Gradual speed ramp: +1 px/s per second once the ramp starts at 25s.
-    if (this.time >= SPEED_RAMP_START) {
-      const sec = Math.floor(this.time);
-      if (sec !== this.lastSpeedTick) {
-        this.lastSpeedTick = sec;
-        for (const b of this.bodies) if (b.alive) b.baseSpeed += SPEED_INCREMENT_PER_SECOND;
-      }
+    // Gradual additive speed ramp: smooth +3.5 px/s per second from t = 25s.
+    if (this.time > SPEED_RAMP_START) {
+      const rampDt = Math.min(DT, this.time - SPEED_RAMP_START);
+      for (const b of this.bodies) if (b.alive) b.baseSpeed += SPEED_RAMP_PER_SECOND * rampDt;
     }
     const dt = DT;
     const t = this.territory;
@@ -1663,7 +1659,7 @@ export class MatchEngine {
       }
       // Enforce both a minimum X and Y velocity floor after every bounce.
       b.heading=this.enforceAxisFloors(b.heading);
-      // Positive, unbounded growth at every real rebound (+4 px/s per clash).
+      // Additive, unbounded growth at every physical border/wall bounce (+3 px/s).
       if(genuine)b.baseSpeed+=CLASH_SPEED_BUMP;
       speed=this.movementSpeed(b);
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
@@ -1721,7 +1717,7 @@ export class MatchEngine {
           const h = dot > 0 ? Math.atan2(hy - 2 * dot * sy, hx - 2 * dot * sx) : b.heading;
           b.heading = this.enforceAxisFloors(h);
           b.angle = b.heading; b.weaponAngle = b.heading; b.aimTimer = Math.max(b.aimTimer, 0.22);
-          b.snapBoost = 0.22; b.flashFrames = 12; b.baseSpeed += CLASH_SPEED_BUMP;
+          b.snapBoost = 0.22; b.flashFrames = 12;
         };
         recoil(a, nx, ny); recoil(c, -nx, -ny);
         const ix = (a.x + c.x) / 2, iy = (a.y + c.y) / 2;

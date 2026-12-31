@@ -9,6 +9,7 @@
 import { getFighter } from '../src/fighters/registry';
 import { MAX_LIVE_PROJECTILES, MatchEngine, PER_FIGHTER_PROJECTILES } from '../src/physics/engine';
 import type { ChaosRuleId } from '../src/fighters/types';
+import { ARENA } from '../src/config/layout';
 
 const PAIRS: [string, string][] = [
   ['hammer', 'boomerang'],
@@ -32,7 +33,7 @@ for (const [a, b] of PAIRS) {
     const maxFrames = MAX_SECONDS * 60;
     const frameMs: number[] = [];
     let maxLive = 0, maxPerFighter = 0, maxFx = 0, maxBodies = 0, maxSummons = 0;
-    let nan = false, leak = false;
+    let nan = false, leak = false, borderLeaks = 0;
     const t0 = performance.now();
     while (!e.finished && e.frame < maxFrames) {
       const s = performance.now();
@@ -51,6 +52,10 @@ for (const [a, b] of PAIRS) {
 
       for (const body of e.bodies) {
         if (!finite(body.x, body.y, body.vx, body.vy, body.hp, body.heading)) { nan = true; break; }
+        if (body.alive) {
+          const inside = body.x >= ARENA.x && body.x <= ARENA.x + ARENA.w && body.y >= ARENA.y && body.y <= ARENA.y + ARENA.h;
+          if (!inside || e.territory.ownerAtPoint(body.x, body.y) !== body.side) borderLeaks++;
+        }
       }
       if (nan) break;
     }
@@ -62,14 +67,15 @@ for (const [a, b] of PAIRS) {
     const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
     const okFinish = e.finished && finishT >= 20 && finishT <= 85.5;
     const okPerf = avg < 10 && p95 < 16;
-    const ok = okFinish && okPerf && !nan && !leak;
+    const ok = okFinish && okPerf && !nan && !leak && borderLeaks === 0;
     if (!ok) {
       if (!okFinish) fail(`${a} vs ${b} seed ${seed}: finish ${e.finished ? finishT.toFixed(2) + 's' : 'UNFINISHED'}`);
       if (!okPerf) fail(`${a} vs ${b} seed ${seed}: avg ${avg.toFixed(3)}ms p95 ${p95.toFixed(3)}ms`);
       if (nan) fail(`${a} vs ${b} seed ${seed}: NaN physics`);
+      if (borderLeaks) fail(`${a} vs ${b} seed ${seed}: ${borderLeaks} border leak frame(s)`);
       if (leak) fail(`${a} vs ${b} seed ${seed}: pool leak live=${maxLive} fx=${maxFx} summons=${maxSummons} bodies=${maxBodies}`);
     }
-    console.log(`${ok ? 'PASS' : ' '} ${a} vs ${b} seed ${seed}: finish ${finishT.toFixed(2)}s, avg ${avg.toFixed(3)}ms, p95 ${p95.toFixed(3)}ms, maxLive ${maxLive}, maxPerFighter ${maxPerFighter}, maxFx ${maxFx}, maxSummons ${maxSummons}, maxBodies ${maxBodies}, frames ${e.frame}, wall ${wall.toFixed(0)}ms`);
+    console.log(`${ok ? 'PASS' : ' '} ${a} vs ${b} seed ${seed}: finish ${finishT.toFixed(2)}s, avg ${avg.toFixed(3)}ms, p95 ${p95.toFixed(3)}ms, maxLive ${maxLive}, maxPerFighter ${maxPerFighter}, maxFx ${maxFx}, maxSummons ${maxSummons}, maxBodies ${maxBodies}, borderLeaks ${borderLeaks}, frames ${e.frame}, wall ${wall.toFixed(0)}ms`);
   }
 }
 

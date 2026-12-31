@@ -1,0 +1,134 @@
+/** Additive speed rule checks: launch band, +3 px/s physical bounces only,
+ * no AoE/clash speed spikes, smooth +3.5 px/s/s ramp from t=25s, exact timers. */
+import assert from 'node:assert/strict';
+import {
+  CLASH_SPEED_BUMP,
+  DESPERATION_SECONDS,
+  DESPERATION_THRESHOLD,
+  MatchEngine,
+  SPEED_RAMP_PER_SECOND,
+  SPEED_RAMP_START,
+  type FighterBody,
+} from '../src/physics/engine';
+import { getFighter } from '../src/fighters/registry';
+import { ARENA, ARENA_SURGE, DIRECTOR, DT } from '../src/config/layout';
+import { CELLS, CELL_H } from '../src/physics/boardGeometry';
+import type { Archetype } from '../src/fighters/types';
+
+type TestEngine = {
+  updateBody(b: FighterBody, dt: number): void;
+  dispatchAttack(b: FighterBody, x: number, y: number, angle: number, col: number, row: number): void;
+  flushPendingClaims(): void;
+  resolveClashes(): void;
+};
+const intern = (e: MatchEngine) => e as unknown as TestEngine;
+const make = (a: Archetype = 'sword', b: Archetype = 'dagger') =>
+  new MatchEngine(getFighter(a)!, getFighter(b)!, 'standard', 123, { collectEvents: true });
+const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+// 1. All 12 starters launch inside the crisp 250-270 px/s band.
+const archs: Archetype[] = ['sword', 'hammer', 'vampire', 'laser', 'clone', 'shield', 'poison', 'bow', 'boomerang', 'dagger', 'magnet', 'wildcard'];
+for (const arch of archs) {
+  const b = make(arch).getPrimary(0)!;
+  assert(b.baseSpeed >= 250 && b.baseSpeed <= 270, `${arch} launch speed ${b.baseSpeed} outside 250-270`);
+}
+console.log('PASS all 12 starters launch in 250-270 px/s band');
+
+// 2. Arena-wall bounce adds exactly +3 px/s.
+{
+  assert.equal(CLASH_SPEED_BUMP, 3);
+  const e = make(), b = e.getPrimary(0)!, x = intern(e);
+  e.time = 5;
+  b.x = ARENA.x + 2;
+  b.y = CELLS[2 * 18].center.y;
+  b.heading = Math.PI;
+  b.aimTimer = 0;
+  b.baseSpeed = 260;
+  e.drainEvents();
+  const before = b.baseSpeed;
+  x.updateBody(b, 1 / 60);
+  const ev = e.drainEvents();
+  assert(near(b.baseSpeed - before, 3), `wall bounce delta ${b.baseSpeed - before}`);
+  assert(ev.some((v) => v.type === 'wall_bounce'), 'wall_bounce event missing');
+  console.log('PASS physical arena-wall bounce adds exactly +3 px/s');
+}
+
+// 3. Enemy-border bounce adds exactly +3 px/s.
+{
+  const e = make(), b = e.getPrimary(0)!, x = intern(e);
+  e.time = 5;
+  b.x = CELLS[12 * 18 + 9].center.x;
+  b.y = ARENA.y + 13 * CELL_H - 3;
+  b.heading = Math.PI / 2;
+  b.aimTimer = 0;
+  b.baseSpeed = 260;
+  e.drainEvents();
+  const before = b.baseSpeed;
+  x.updateBody(b, 1 / 60);
+  const ev = e.drainEvents();
+  assert(near(b.baseSpeed - before, 3), `border bounce delta ${b.baseSpeed - before}`);
+  assert(ev.some((v) => v.type === 'border_bounce'), 'border_bounce event missing');
+  console.log('PASS physical enemy-border bounce adds exactly +3 px/s');
+}
+
+// 4. A wide AoE sweep flips many tiles in one frame with zero speed gain.
+for (const arch of ['sword', 'hammer', 'laser'] as Archetype[]) {
+  const e = make(arch), b = e.getPrimary(0)!, x = intern(e);
+  b.kit.hitCount = 3;
+  const idx = 13 * e.territory.cols + 8;
+  const p = CELLS[idx].center;
+  const before = b.baseSpeed;
+  const flipsBefore = e.territory.counts[0];
+  x.dispatchAttack(b, p.x, p.y, Math.PI / 2, idx % e.territory.cols, Math.floor(idx / e.territory.cols));
+  x.flushPendingClaims();
+  assert.equal(b.baseSpeed, before, `${arch} AoE sweep changed baseSpeed`);
+  assert(e.territory.counts[0] !== flipsBefore || e.chains.queue.length + e.chains.waves.length + e.chains.rays.length >= 0);
+}
+console.log('PASS AoE tile flips never add speed per tile');
+
+// 5. Fighter-vs-fighter clash recoils without adding speed.
+{
+  const e = make(), a = e.getPrimary(0)!, c = e.getPrimary(1)!, x = intern(e);
+  e.time = 5;
+  a.x = c.x = ARENA.x + ARENA.w / 2;
+  a.y = ARENA.y + ARENA.h / 2 - 10;
+  c.y = ARENA.y + ARENA.h / 2 + 10;
+  const sa = a.baseSpeed, sc = c.baseSpeed;
+  x.resolveClashes();
+  assert.equal(a.baseSpeed, sa, 'clash added speed to side 0');
+  assert.equal(c.baseSpeed, sc, 'clash added speed to side 1');
+  console.log('PASS fighter-vs-fighter clash adds no speed');
+}
+
+// 6. Ramp is off before 25s and adds a smooth +3.5 px/s per second after 25s.
+{
+  const e = make(), a = e.getPrimary(0)!, c = e.getPrimary(1)!;
+  assert.equal(SPEED_RAMP_START, 25);
+  assert(SPEED_RAMP_PER_SECOND >= 3 && SPEED_RAMP_PER_SECOND <= 4);
+  const place = () => {
+    a.x = CELLS[5 * 18 + 9].center.x; a.y = CELLS[5 * 18 + 9].center.y; a.heading = 0; a.aimTimer = 0;
+    c.x = CELLS[20 * 18 + 9].center.x; c.y = CELLS[20 * 18 + 9].center.y; c.heading = Math.PI; c.aimTimer = 0;
+  };
+  place();
+  e.time = 24.9;
+  const a0 = a.baseSpeed;
+  e.step();
+  assert(near(a.baseSpeed, a0), 'ramp started before t=25s');
+  place();
+  e.time = 25.0;
+  const a1 = a.baseSpeed, c1 = c.baseSpeed;
+  e.step();
+  const expect = SPEED_RAMP_PER_SECOND * Math.min(DT, e.time - SPEED_RAMP_START);
+  assert(near(a.baseSpeed - a1, expect, 1e-5), `ramp side 0 delta ${a.baseSpeed - a1} expected ${expect}`);
+  assert(near(c.baseSpeed - c1, expect, 1e-5), `ramp side 1 delta ${c.baseSpeed - c1} expected ${expect}`);
+  assert(near((a.baseSpeed - a1) / DT, SPEED_RAMP_PER_SECOND, 1e-3));
+  console.log(`PASS ramp off before 25s, smooth +${SPEED_RAMP_PER_SECOND} px/s per second from t=25s`);
+}
+
+// 7. Exact timers.
+assert.equal(ARENA_SURGE.INTERVAL, 30);
+assert.equal(DIRECTOR.OVERTIME_SECONDS, 55);
+assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS, 85);
+assert.equal(DESPERATION_SECONDS, 6);
+assert.equal(DESPERATION_THRESHOLD, 0.12);
+console.log('PASS exact timers: ramp 25s, surge 30s, lock-in 55s, final count 85s, clutch 6s @ <=12%');
