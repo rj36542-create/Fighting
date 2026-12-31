@@ -15,7 +15,7 @@ import { matchPalette } from '../fighters/colors';
 import { Escalation, type CrateState, type EscalationHost } from './escalation';
 import { Rng, clamp, hashSeed } from './rng';
 import { createSteeringState, type SteeringState } from './steering';
-import { Chains,nearestFront } from '../sim/geometricMath';
+import { Chains,nearestFront,bfs } from '../sim/geometricMath';
 import { attack,advanceChains,volley } from '../sim/attacks';
 import { TerritoryGrid, type ClaimOpts } from './territory';
 import { CELLS, cellAt, traceCells, type CellEdge } from './boardGeometry';
@@ -1586,7 +1586,8 @@ export class MatchEngine {
       const primary=this.primaryOf(b.side);
       if(!primary)return;
       const weight=(1+b.megaStacks)*this.powerFactor(b.side);
-      t.claimNearestEnemy(p.x,p.y,0,weight,b.side);
+      for(const {id,d} of bfs(br*t.cols+bc,i=>t.owners[i]!==b.side&&!t.locked[i],weight))
+        this.chains.queue.push(id,b.side,this.time*1000+d*24,d,b.color,'clone');
       this.hits[b.side]=(this.hits[b.side]??0)+1;
       b.actionKind='pulse';b.actionT=0;b.actionDur=.2;
       this.emit({type:'hit',side:b.side,uid:b.uid,x:p.x,y:p.y,kind:'melee'});
@@ -1836,7 +1837,7 @@ export class MatchEngine {
       const owner = this.bodies.find((b) => b.uid === s.ownerUid && b.alive) ?? null;
       if(s.life>0&&owner)switch (s.kind) {
         case 'bat':
-          this.updateBat(s, owner, dt, t);
+          this.updateBat(s, dt, t);
           break;
         case 'orb':
           this.updateOrb(s, owner, dt);
@@ -1865,11 +1866,12 @@ export class MatchEngine {
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
     const speed=Math.hypot(s.vx,s.vy)||520;
     const reverse=Math.atan2(-s.vy,-s.vx);
-    for(let i=0;i<s.mega;i++)this.chains.launch('reversed',magnet.side,s,reverse,speed,0,500);
+    this.chains.launch('reversed',magnet.side,s,reverse,speed,0,500,s.mega);
     s.vx*=-1;s.vy*=-1;s.life=0;
   }
 
-  private updateBat(s: Summon, owner: FighterBody | null, dt: number, t: TerritoryGrid): void {
+  creditBite(side:number){this.hits[side]++;}
+  private updateBat(s: Summon, dt: number, t: TerritoryGrid): void {
     s.t += dt;
     s.life -= dt;
     const u = clamp(s.t / s.dur, 0, 1);
@@ -1891,74 +1893,14 @@ export class MatchEngine {
     if (u < 1) return;
     // Bite: flip the target tile (armor absorbs it if present).
     const idx = s.targetIdx;
-    const beforeBite=t.counts[s.side];
-    t.tryClaim(idx, s.side);
     const {x:bx,y:by}=CELLS[idx].center;
-    // A Mega bat carries the combined power of its merged squadron.
-    if (s.mega > 1) {
-      const before = t.counts[s.side];
-      t.claimNearestEnemy(bx, by, 0, s.mega - 1, s.side);
-      const gained = t.counts[s.side] - before;
-      if (gained > 0) this.hits[s.side] = (this.hits[s.side] ?? 0) + gained;
-    }
-    this.addFx({
-      kind: 'batBite',
-      x: bx,
-      y: by,
-      side: s.side,
-      life: 0.36,
-      size: 1,
-      color: s.hijacked ? '#38bdf8' : '#7f1d1d',
-      accent: s.accent,
-    });
-    this.addFx({ kind: 'spark', x: bx, y: by, side: s.side, life: 0.22, size: 0.8, color: s.color, accent: '#ffffff' });
-    const biteOwner = owner ?? this.bodies.find((b) => b.uid === s.ownerUid) ?? null;
-    const bitten=t.counts[s.side]-beforeBite;
-    if (bitten>0 && biteOwner) {
-      this.hits[s.side] = (this.hits[s.side] ?? 0) + 1;
-      const arch = this.effectiveArchetype(biteOwner);
-      if (arch === 'vampire') {
-        const old=biteOwner.kit.bitten;
-        biteOwner.kit.bitten+=bitten;
-        const add=Math.floor(biteOwner.kit.bitten/10)-Math.floor(old/10);
-        if (add>0) {
-          biteOwner.kit.batCount+=add; this.spawnBat(biteOwner,add);
-          this.addFx({ kind: 'scythe', x: bx, y: by, angle: this.rng.range(0, 6.28), side: s.side, life: 0.26, size: 0.6, color: '#b91c1c', accent: '#ff6b6b' });
-        }
-      }
-      // 3. Fire a blood orb flying back to the owner for the syphon look.
-      if (biteOwner && this.summons.length < 48) {
-        this.spawnSummon({
-          kind: 'orb',
-          side: s.side,
-          ownerUid: biteOwner.uid,
-          x: bx,
-          y: by,
-          sx: bx,
-          sy: by,
-          cpx: (bx + biteOwner.x) / 2,
-          cpy: (by + biteOwner.y) / 2,
-          tx: biteOwner.x,
-          ty: biteOwner.y,
-          vx: 0,
-          vy: 0,
-          speed: 0,
-          t: 0,
-          dur: this.rng.range(0.3, 0.42),
-          life: 0.42,
-          state: 'back',
-          angle: 0,
-          spin: 0,
-          targetIdx: -1,
-          tileTimer: 0,
-          flips: 0,
-          lastIdx: -1,
-          hijacked: false,
-          mega: 1,
-          color: s.hijacked ? '#38bdf8' : '#ef4444',
-          accent: '#fecaca',
-        });
-      }
+    // Merged bites spend the original squad's credits in expanding rings.
+    // A stolen-cell milestone upgrades the next core volley only.
+    const queue=this.chains.queue;
+    queue.push(idx,s.side,this.time*1000,0,s.color,'bat');
+    if(s.mega>1){
+      const cells=bfs(idx,i=>i!==idx&&t.owners[i]!==s.side&&!t.locked[i],s.mega-1);
+      for(const {id,d} of cells)queue.push(id,s.side,this.time*1000+d*28,d,s.color,'bat');
     }
     // Loop: pick a fresh enemy tile and dive again until its lifetime runs out.
     const next = s.life > 0 ? this.pickEnemyTileNear(bx, by, s.side, 1.5, 7) : null;

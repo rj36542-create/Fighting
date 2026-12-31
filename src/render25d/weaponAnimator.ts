@@ -54,12 +54,10 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
   }
 
   if(b.isMini){
-    // Weighted mega-units still represent exact combined power; tiny visual
-    // silhouettes stay legible rather than growing into another main core.
-    ctx.save();ctx.translate(b.x,b.y);
-    ctx.shadowColor=b.color;ctx.fillStyle=b.color;
-    ctx.beginPath();ctx.arc(0,0,b.radius*1.65,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='#f0ffff';ctx.lineWidth=1.6;ctx.stroke();
+    const size=b.radius*5.32*b.sizeMult;
+    ctx.save();ctx.translate(b.x,b.y);ctx.rotate(p.rotation);
+    ctx.shadowColor='#130e13b0';ctx.shadowOffsetX=4;ctx.shadowOffsetY=6;
+    ctx.drawImage(sprite,-size/2,-size/2,size,size);
     if(b.megaStacks>0){ctx.strokeStyle=b.color;ctx.beginPath();ctx.arc(0,0,b.radius*2.05,0,Math.PI*2);ctx.stroke();}
     ctx.restore();return;
   }

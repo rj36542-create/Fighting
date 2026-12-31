@@ -16,7 +16,7 @@ for(const k of [1,4,19,54,114]){
   assert(cells.every(({id,d},i)=>id>=192&&(!i||d>=cells[i-1].d)));
 }
 const e=new MatchEngine(getFighter('shield')!,getFighter('wildcard')!,'standard',123);
-const t=e.territory,chain=zipper(t,200,0,6,Math.PI/2);
+const t=e.territory,chain=zipper(t,242,0,6,Math.PI/2);
 assert(chain.length>=10);
 for(const {id,d} of chain){
   assert(CELLS[id].neighbors.some(n=>t.owners[n]===0));

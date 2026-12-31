@@ -137,7 +137,10 @@ export class Chains {
         if(r.last<0||t.locked[r.last]||cellAt(r.x+ux*len,r.y+uy*len)!==r.last)traceCells(r.x,r.y,r.x+ux*len,r.y+uy*len,(id,edge,f)=>{
           if(id<0)return false;
           if(t.locked[id]||(r.kind==='shard'&&t.owners[id]!==r.side&&edge)){
-            if(r.kind==='shard'&&!t.locked[id])this.queue.push(id,r.side,now,r.step++,colors[r.side],r.kind);
+            if(r.kind==='shard'&&!t.locked[id]){
+              if(r.weight>1&&t.armor[id]>1)this.queue.push(id,r.side,now,r.step,colors[r.side],r.kind);
+              this.queue.push(id,r.side,now,r.step++,colors[r.side],r.kind);
+            }
             if(!edge){r.remaining=0;len=0;return false;}
             block=true;nx=edge.nx;ny=edge.ny;len=Math.max(0,len*f-.02);return false;
           }

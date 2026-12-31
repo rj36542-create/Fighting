@@ -9,7 +9,7 @@ const board=(e:MatchEngine,fn:(i:number)=>number)=>{const t=e.territory;t.counts
 const place=(e:MatchEngine,s:number,i:number)=>Object.assign(e.getPrimary(s)!,CELLS[i].center);
 type TestEngine={flushPendingClaims():void;updateSupplyCuts():void;advanceRecoil(b:ReturnType<MatchEngine['getPrimary']>,dt:number):boolean;canLock(i:number):boolean;fireVolley(b:ReturnType<MatchEngine['getPrimary']>):void;};
 const intern=(e:MatchEngine)=>e as unknown as TestEngine;
-for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.total,384);assert.deepEqual(t.counts.slice(0,n),Array(n).fill(384/n));for(let s=0;s<n;s++)assert.equal(t.pocket(t.owners.indexOf(s),s).size,384/n);}
+for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.total,468);assert.deepEqual(t.counts.slice(0,n),Array(n).fill(468/n));for(let s=0;s<n;s++)assert.equal(t.pocket(t.owners.indexOf(s),s).size,468/n);}
 {
  const e=make(),t=e.territory,core=e.getPrimary(1)!;
  const start=cellAt(core.x,core.y),before=t.counts[1],hit=[start,...CELLS[start].neighbors];for(const i of hit)t.tryClaim(i,0);
@@ -20,9 +20,9 @@ for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.to
  console.log('PASS occupied + every neighboring attack -> continuous recoil, surviving core');
 }
 {
- const e=make(),t=e.territory;const start=200;board(e,i=>i===start||i===383?1:0);place(e,1,start);
+ const e=make(),t=e.territory;const start=200;board(e,i=>i===start||i===467?1:0);place(e,1,start);
  t.tryClaim(start,0);intern(e).flushPendingClaims();assert(e.getPrimary(1)!.alive);assert.equal(cellAt(e.getPrimary(1)!.x,e.getPrimary(1)!.y),start);
- t.tryClaim(383,0);intern(e).flushPendingClaims();assert(!e.getPrimary(1)!.alive);assert.equal(t.counts[1],0);console.log('PASS disconnected friendly territory protects core until total conquest, no remote teleport');
+ t.tryClaim(467,0);intern(e).flushPendingClaims();assert(!e.getPrimary(1)!.alive);assert.equal(t.counts[1],0);console.log('PASS disconnected friendly territory protects core until total conquest, no remote teleport');
 }
 {
  const e=make(),t=e.territory;const row=3;

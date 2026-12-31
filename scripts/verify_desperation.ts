@@ -15,11 +15,11 @@ function setShare(e:MatchEngine,n:number){
 {
   const e=make('sword'),b=e.getPrimary(0)!,x=intern(e);
   assert.equal(b.baseSpeed,getFighter('sword')!.baseSpeed*1.35);
-  e.time=20;setShare(e,47);assert.equal(e.powerFactor(0),1);
-  setShare(e,46);assert.equal(e.desperationRemaining(0),60);assert.equal(e.powerFactor(0),2);
+  e.time=20;setShare(e,57);assert.equal(e.powerFactor(0),1);
+  setShare(e,56);assert.equal(e.desperationRemaining(0),60);assert.equal(e.powerFactor(0),2);
   assert.equal(e.movementSpeed(b),b.baseSpeed*2*b.arenaBoost);
-  e.time=30;setShare(e,120);assert.equal(e.desperationRemaining(0),50);
-  e.time=35;setShare(e,46);assert.equal(e.desperationRemaining(0),45);
+  e.time=30;setShare(e,150);assert.equal(e.desperationRemaining(0),50);
+  e.time=35;setShare(e,56);assert.equal(e.desperationRemaining(0),45);
   e.time=79.999;assert(e.desperationActive(0));e.time=80;assert(!e.desperationActive(0));
   x.updateDesperation(0);assert.equal(e.desperationRemaining(0),60);
   e.time=140;x.updateDesperation(0);assert(!e.desperationActive(0));
@@ -33,9 +33,9 @@ for(const arch of archs){
     const e=make(arch),b=e.getPrimary(0)!,t=e.territory,x=intern(e);
     // Set only the isolated test counter; retain the same board, direction,
     // RNG and hit level for both attack calls.
-    if(buff)setShare(e,46);
-    b.kit.hitCount=arch==='clone'?1:3;
-    const idx=12*t.cols+8,p=CELLS[idx].center;
+    if(buff)setShare(e,56);
+    b.kit.hitCount=arch==="clone"||arch==="shield"?1:3;
+    const idx=13*t.cols+8,p=CELLS[idx].center;
     let measure=0;
     x.dispatchAttack(b,p.x,p.y,Math.PI/2,idx%t.cols,Math.floor(idx/t.cols));
     switch(arch){

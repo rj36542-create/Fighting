@@ -46,7 +46,7 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
       break;
     }
     case 'shield':{
-      const reach=(2+2*tier)*f;
+      const reach=(3+2*tier)*f;
       for(const {id,d} of zipper(t,start,side,reach,angle))push(id,d,d*24,'#69f6ff');
       break;
     }
@@ -77,11 +77,13 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
     case 'dagger':{
       kit.flurry=1+Math.floor(h/2);
       const n=kit.flurry*f;
-      for(let i=0;i<n;i++)e.chains.launch('shard',side,b,angle+(i-(n-1)/2)*.29,1050,3,920);
+      // Exact full turns coincide. Retain multiplicity for armor and hijacks.
+      const spokes=22;
+      for(let i=0;i<n&&i<spokes;i++)e.chains.launch('shard',side,b,angle+(i-(n-1)/2)*2*Math.PI/spokes,1050,3,920,Math.ceil((n-i)/spokes));
       push(start,0,0);break;
     }
     case 'clone':{
-      for(const {id,d} of bfs(start,enemy,f))push(id,d,d*24);break;
+      for(const {id,d} of bfs(start,enemy,3*f))push(id,d,d*24);break;
     }
   }
 }
@@ -110,6 +112,11 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
     if(hasTargets&&['sword','shield','hammer','pulsar'].includes(kind))shatter(side,(x,y)=>cellAt(x,y)===id);
     const res=t.tryClaim(id,side,kind==='shield'?{armor:2}:{});
     if(res==='flip'){
+      if(kind==='bat'){
+        const owner=e.getPrimary(side)!;
+        e.creditBite(side);
+        if(owner.emblem==='vampire'&&++owner.kit.bitten%10===0)owner.kit.batCount++;
+      }
       t.flipGlow[id]=f.glowColor;
       e.chainStep=Math.max(e.chainStep,f.chainStep);
     }
