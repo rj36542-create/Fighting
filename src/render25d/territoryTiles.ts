@@ -1,8 +1,7 @@
 import { PALETTE } from '../config/palette';
 import { roundRectPath } from './text';
 
-export const GRID_COLS = 24;
-export const GRID_ROWS = 28;
+export { GRID_COLS, GRID_ROWS } from '../physics/boardGeometry';
 
 export type PowerTileKind = 'surge_bomb' | 'nova_cross' | 'overclock';
 
@@ -242,8 +241,8 @@ export function drawPowerTile(
 }
 
 /**
- * High-speed offscreen sprite cache for the 24x28 territory grid.
- * Avoids 672 gradient allocations per frame so the grid renders in <0.25ms at 60 FPS.
+ * High-speed offscreen sprite cache for the territory tile previews.
+ * Caches the existing asset-sheet beveled tiles.
  */
 export class TileSpriteCache {
   private sprites = new Map<string, HTMLCanvasElement>();

@@ -13,9 +13,10 @@ import {
 } from '../fighters/types';
 import { resolveTerritoryColors } from '../render25d/territoryTiles';
 import { Escalation, type CrateState, type EscalationHost } from './escalation';
-import { Rng, clamp, damp, hashSeed } from './rng';
+import { Rng, clamp, hashSeed } from './rng';
 import { createSteeringState, type SteeringState } from './steering';
 import { FLIP_TIME, TerritoryGrid } from './territory';
+import { CELLS, cellAt, traceCells, type CellEdge } from './boardGeometry';
 
 /* ------------------------------------------------------------------ */
 /* Limits & constants                                                  */
@@ -37,7 +38,7 @@ export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
 export const HITSTOP_35MS_FRAMES = 2;
 export const PARRY_HITSTOP_FRAMES = 3;
-export const MAX_FRAMES = 10800; // 180s safety timeout
+export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches end by 60s
 
 export const WILD_FORMS: Archetype[] = [
   'sword',
@@ -53,44 +54,12 @@ export const WILD_FORMS: Archetype[] = [
   'shield',
 ];
 
-const SWORD_DEPTHS = [2, 3, 4, 6, 8];
-const ARROW_TABLE = [1, 2, 3, 5, 8, 12];
-const GLAIVE_TABLE = [1, 2, 3, 4, 6];
-const DAGGER_FLURRY = [2, 3, 5, 8];
-
-/* Uncapped growth curves: past the table, keep climbing forever. */
-function swordDepth(hits: number): number {
-  const n = Math.floor(hits / 2);
-  return n < SWORD_DEPTHS.length ? SWORD_DEPTHS[n] : 8 + (n - SWORD_DEPTHS.length + 1) * 2;
-}
-function arrowCount(bounces: number): number {
-  const n = Math.floor(bounces / 3);
-  return n < ARROW_TABLE.length ? ARROW_TABLE[n] : 12 + (n - ARROW_TABLE.length + 1) * 4;
-}
-function glaiveCount(catches: number): number {
-  const n = Math.floor(catches / 3);
-  return n < GLAIVE_TABLE.length ? GLAIVE_TABLE[n] : 6 + (n - GLAIVE_TABLE.length + 1) * 2;
-}
-function daggerFlurry(hits: number): number {
-  const n = Math.floor(hits / 2);
-  return n < DAGGER_FLURRY.length ? DAGGER_FLURRY[n] : 8 + (n - DAGGER_FLURRY.length + 1) * 2;
-}
-
-const MODE_LABEL: Record<Archetype, string> = {
-  sword: 'BLADE',
-  dagger: 'FLURRY',
-  hammer: 'HAMMER',
-  bow: 'ARROWS',
-  clone: 'CLONES',
-  shield: 'ARMOR',
-  boomerang: 'GLAIVES',
-  laser: 'BEAMS',
-  magnet: 'HIJACK',
-  poison: 'VIRUS',
-  vampire: 'BATS',
-  wildcard: 'ROLL',
-};
-
+// Power counters are linear, uncapped, and match the published rules.
+const swordDepth = (hits: number) => 2 + 2 * Math.floor(hits / 2);
+const arrowCount = (hits: number) => 1 + Math.floor(hits / 3);
+const glaiveCount = (returns: number) => 1 + Math.floor(returns / 3);
+const daggerFlurry = (hits: number) => 1 + hits;
+const rollMax = (hits: number) => 5 + 5 * Math.floor(hits / 5);
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
@@ -151,6 +120,7 @@ export interface FighterKit {
   wildForm: Archetype | null;
   wildTimer: number;
   wildSwaps: number;
+  wildRoll: number;
   cooldowns: Map<number, number>;
 }
 
@@ -180,6 +150,7 @@ export interface FighterBody {
   weaponAngle: number;
   aimTimer: number;
   borderCooldown: number;
+  snapBoost: number;
   actionKind: string;
   actionT: number;
   actionDur: number;
@@ -329,6 +300,13 @@ export interface Summon {
 
 export type EngineEventType =
   | 'hit'
+  | 'border_bounce'
+  | 'cell_flip'
+  | 'lock_start'
+  | 'cell_lock'
+  | 'final_countdown'
+  | 'final_count'
+  | 'victory'
   | 'wall_slam'
   | 'parry'
   | 'reflect'
@@ -454,33 +432,6 @@ function wrapAngle(a: number): number {
   return r;
 }
 
-function behaviorForArch(arch: Archetype): BehaviorKind {
-  switch (arch) {
-    case 'sword':
-    case 'dagger':
-    case 'hammer':
-      return 'melee';
-    case 'vampire':
-      return 'scythe';
-    case 'bow':
-      return 'bow';
-    case 'clone':
-      return 'clone';
-    case 'shield':
-      return 'shield';
-    case 'boomerang':
-      return 'boomerang';
-    case 'laser':
-      return 'laser';
-    case 'magnet':
-      return 'magnet';
-    case 'poison':
-      return 'poison';
-    default:
-      return 'wildcard';
-  }
-}
-
 function freshKit(def: FighterDef, behavior: BehaviorKind): FighterKit {
   return {
     defId: def.id,
@@ -520,7 +471,7 @@ function freshKit(def: FighterDef, behavior: BehaviorKind): FighterKit {
     parryCharge: 0,
     pulseCount: 0,
     bitten: 0,
-    batCount: 0,
+    batCount: 1,
     cloneCount: 1,
     hijacks: 0,
     flurry: 2,
@@ -529,6 +480,7 @@ function freshKit(def: FighterDef, behavior: BehaviorKind): FighterKit {
     wildForm: null,
     wildTimer: 1.1,
     wildSwaps: 0,
+    wildRoll: 1,
     cooldowns: new Map<number, number>(),
   };
 }
@@ -595,6 +547,16 @@ export class MatchEngine {
   private sawSuddenDeath = false;
   private sweepFrames = 0;
   private trailingSample = 0;
+  readonly cellSeconds = [0, 0, 0];
+  private scoredTime = 0;
+  finalCountStarted: number | null = null;
+  countdown = 0;
+  finalReveal = false;
+  readonly ripples: Array<{ x:number; y:number; t:number }> = [];
+  finishReason: 'conquest' | 'lock' | 'count' | null = null;
+  get averageCells(): number[] {
+    return this.cellSeconds.map((v,i) => this.scoredTime>0 ? v/this.scoredTime : this.territory.counts[i]);
+  }
 
   constructor(defA: FighterDef, defB: FighterDef, chaos: ChaosRuleId, seed: number, opts: MatchOptions = {}) {
     this.seed = seed >>> 0;
@@ -625,6 +587,7 @@ export class MatchEngine {
       const body = this.spawnBody(s, def.id, 'primary', pos.x, pos.y);
       body.emblem = def.archetype;
       this.bodies.push(body);
+      this.rescueBody(body);
     }
   }
 
@@ -718,7 +681,8 @@ export class MatchEngine {
       angle: ang,
       weaponAngle: ang,
       aimTimer: 0,
-      borderCooldown: this.rng.range(0, 0.2),
+      borderCooldown: 0,
+      snapBoost: 0,
       actionKind: '',
       actionT: 0,
       actionDur: 0,
@@ -784,8 +748,8 @@ export class MatchEngine {
     let core: string;
     switch (arch) {
       case 'hammer': {
-        const power = Math.pow(2, Math.floor(kit.hitCount / 3));
-        core = `SLAM ×${power}`;
+        const size = 1 + 2 * Math.floor(kit.hitCount / 3);
+        core = `SLAM ${size}×${size}`;
         break;
       }
       case 'vampire':
@@ -804,7 +768,7 @@ export class MatchEngine {
         core = `ARMOR ${this.armorTiles(body.side)}`;
         break;
       case 'poison':
-        core = `VIRUS ${Math.max(kit.poisonLevel, this.infectedTiles())}`;
+        core = `VIRUS ${1 + kit.poisonLevel}`;
         break;
       case 'bow':
         core = `ARROWS ${arrowCount(kit.bounces)}`;
@@ -816,13 +780,12 @@ export class MatchEngine {
         core = `FLURRY ×${daggerFlurry(kit.hitCount)}`;
         break;
       case 'magnet':
-        core = `HIJACK ${kit.hijacks}`;
+        core = `RIP ${1 + 2 * Math.floor(kit.hitCount / 3)} · HIJACK ${kit.hijacks}`;
         break;
       default:
-        core = 'ROLL';
+        core = `ROLL ${kit.wildRoll}/${rollMax(kit.hitCount)}`;
         break;
     }
-    if (kit.wildIs) return `MODE: ${MODE_LABEL[arch]}`;
     return core;
   }
 
@@ -833,11 +796,7 @@ export class MatchEngine {
   }
 
   private liveBats(side: number): number {
-    let n = 0;
-    for (const b of this.bodies) {
-      if (!b.alive || b.side !== side) continue;
-      n += b.kit.batCount;
-    }
+    let n = this.getPrimary(side)?.kit.batCount ?? 1;
     for (const s of this.summons) if (s.kind === 'bat' && s.side === side && s.hijacked) n += s.mega;
     return n;
   }
@@ -848,13 +807,6 @@ export class MatchEngine {
     for (let i = 0; i < t.total; i++) {
       if (t.owners[i] === side && t.armor[i] > 0) n++;
     }
-    return n;
-  }
-
-  private infectedTiles(): number {
-    const t = this.territory;
-    let n = 0;
-    for (let i = 0; i < t.total; i++) if (t.infected[i] && t.owners[i] < t.sideCount) n++;
     return n;
   }
 
@@ -918,7 +870,7 @@ export class MatchEngine {
 
   step(): void {
     if (this.finished) {
-      // Hold cleanly on the final 100% board: advance time so the outro stays alive.
+      // Hold cleanly on the final board: advance time so the outro stays alive.
       this.time += DT;
       this.frame++;
       this.sweepFrames++;
@@ -934,6 +886,26 @@ export class MatchEngine {
     this.time += DT;
     this.frame++;
     const dt = DT;
+    const t = this.territory;
+    t.time = this.time;
+    t.flipsThisStep = 0;
+    if (this.finalCountStarted !== null) {
+      const age = this.time - this.finalCountStarted;
+      const next = Math.max(0, 3 - Math.floor(age + 1e-7));
+      if (next !== this.countdown) {
+        this.countdown = next;
+        if(next>0)this.emit({type:'final_countdown',value:String(next)});
+        else { this.finalReveal=true; this.emit({type:'final_count'}); }
+      }
+      this.updateFx(dt); this.updateBeams(dt); t.step(this.time,this.rng,0);
+      if(age>=4.35) this.finishByCount();
+      return;
+    }
+    if (!t.lockActive && this.time >= 25 - 1e-7) {
+      t.enableLock(this.time);
+      this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=25;
+      this.emit({type:'lock_start'});
+    }
 
     // Scheduled impacts (hammer slam landing, laser volley, ghost-hammer strikes).
     if (this.timersArr.length > 0) {
@@ -947,8 +919,8 @@ export class MatchEngine {
       }
     }
 
-    // Fighters.
-    for (const b of this.bodies) this.updateBody(b, dt);
+    // Fighters: snapshot so a newly spawned clone first moves next tick.
+    for (const b of [...this.bodies]) this.updateBody(b, dt);
 
     // Poison contagion per side.
     this.updateContagion(dt);
@@ -960,6 +932,16 @@ export class MatchEngine {
     this.updateBeams(dt);
     this.updateFx(dt);
     this.territory.step(this.time, this.rng, 0);
+
+    // A delayed impact, projectile or another fighter may have captured a
+    // token's cell. Rescue before this state is exposed to any renderer.
+    for(const b of this.bodies)this.rescueBody(b);
+    const locked = t.updateLocks(this.time);
+    if(locked)this.emit({type:'cell_lock',damage:locked});
+    if(t.flipsThisStep)this.emit({type:'cell_flip',damage:t.flipsThisStep});
+    for(let s=0;s<this.sideCount;s++)this.cellSeconds[s]+=t.counts[s]*dt;
+    this.scoredTime+=dt;
+    while(this.ripples.length && this.time-this.ripples[0].t>0.3)this.ripples.shift();
 
     // Track lowest territory and telemetry.
     for (let s = 0; s < this.sideCount; s++) {
@@ -987,14 +969,29 @@ export class MatchEngine {
     const alive: number[] = [];
     for (let s = 0; s < this.sideCount; s++) if (t.counts[s] > 0) alive.push(s);
     if (alive.length <= 1) {
+      this.finishReason = 'conquest';
       this.finishMatch(alive[0] ?? 0, false);
       return;
     }
-    if (this.frame >= this.maxFrames) {
-      let best = alive[0];
-      for (const s of alive) if (t.counts[s] > t.counts[best]) best = s;
-      this.finishMatch(best, true);
+    const half = Math.ceil(t.total / 2);
+    const lockWinners=alive.filter(s=>t.lockedCounts[s]>=half);
+    if(lockWinners.length===1){
+      this.finishReason='lock'; this.finishMatch(lockWinners[0],false); return;
     }
+    if (this.time >= 55-1e-7 || this.frame >= this.maxFrames) {
+      this.finalCountStarted=this.time;
+      this.countdown=3;
+      this.emit({type:'final_countdown',value:'3'});
+    }
+  }
+
+  private finishByCount(): void {
+    const avg=this.averageCells, counts=this.territory.counts;
+    // Stable tiebreak: current cells, then cumulative ownership, then seed.
+    const candidates=Array.from({length:this.sideCount},(_,i)=>i);
+    candidates.sort((a,b)=>(counts[b]+avg[b])-(counts[a]+avg[a]) || counts[b]-counts[a] || avg[b]-avg[a] || ((a+this.seed)%this.sideCount)-((b+this.seed)%this.sideCount));
+    this.finishReason='count';
+    this.finishMatch(candidates[0],true);
   }
 
   private finishMatch(winnerSide: number, timedOut: boolean): void {
@@ -1014,8 +1011,8 @@ export class MatchEngine {
         this.loserBody = p;
       }
     }
-    // Final natural takeover: every remaining tile flips to the winner with the 130ms pop.
-    t.finalSweep(winnerSide);
+    // Preserve the actual final count and immutable locked cells.
+    this.emit({type:'victory',side:winnerSide});
     t.toxicPools = [];
     // Loser primaries shatter; clones/summons clear.
     for (const b of this.bodies) {
@@ -1035,13 +1032,7 @@ export class MatchEngine {
       this.winnerBody.tierPulse = 0.5;
     }
     // Winner primary teleports to a tile it owns to stand proudly for the outro.
-    if (this.winnerBody) {
-      const wb = this.winnerBody;
-      if (t.ownerAtPoint(wb.x, wb.y) !== winnerSide) {
-        wb.x = t.tileCenterX(Math.floor(t.cols / 2));
-        wb.y = t.tileCenterY(Math.floor(t.rows / 2));
-      }
-    }
+    if (this.winnerBody) this.rescueBody(this.winnerBody);
   }
 
   /* --------------------------- Body update ------------------------- */
@@ -1068,143 +1059,79 @@ export class MatchEngine {
     st.targetY = target.y;
   }
 
+  private rescueBody(b: FighterBody): void {
+    if(!b.alive || this.territory.ownerAtPoint(b.x,b.y)===b.side)return;
+    const home=this.territory.findNearestOwn(b.side,b.x,b.y);
+    if(!home.found) { b.alive=false; return; }
+    b.x=b.prevX=home.x; b.y=b.prevY=home.y;
+    b.trail.length=0;
+    b.steering.timer=0;
+  }
+
   private updateBody(b: FighterBody, dt: number): void {
-    if (!b.alive) return;
-    b.prevX = b.x;
-    b.prevY = b.y;
-    if (b.flashFrames > 0) b.flashFrames--;
-    if (b.squashFrames > 0) b.squashFrames--;
-    if (b.tierPulse > 0) b.tierPulse = Math.max(0, b.tierPulse - dt);
-    if (b.borderCooldown > 0) b.borderCooldown = Math.max(0, b.borderCooldown - dt);
-    if (b.aimTimer > 0) b.aimTimer = Math.max(0, b.aimTimer - dt);
-    if (b.actionDur > 0) {
-      b.actionT += dt;
-      if (b.actionT >= b.actionDur) {
-        b.actionDur = 0;
-        b.actionKind = '';
-      }
+    this.rescueBody(b);
+    if(!b.alive)return;
+    b.prevX=b.x; b.prevY=b.y;
+    b.flashFrames=Math.max(0,b.flashFrames-1);
+    b.squashFrames=Math.max(0,b.squashFrames-1);
+    b.tierPulse=Math.max(0,b.tierPulse-dt);
+    b.aimTimer=Math.max(0,b.aimTimer-dt);
+    b.snapBoost=Math.max(0,b.snapBoost-dt);
+    if(b.actionDur>0 && (b.actionT+=dt)>=b.actionDur){b.actionDur=0;b.actionKind='';}
+    const kit=b.kit;
+    kit.fireTimer-=dt; kit.magnetTimer=Math.max(0,kit.magnetTimer-dt);
+    const t=this.territory, st=b.steering;
+    // Gently retarget outside rebound boost. A reflected heading stays straight
+    // for the burst rather than immediately steering into the same wall.
+    st.timer-=dt;
+    if(st.timer<=0)this.pickTarget(b);
+    if(b.snapBoost===0){
+      const desired=Math.atan2(st.targetY-b.y,st.targetX-b.x);
+      b.heading=wrapAngle(b.heading+clamp(wrapAngle(desired-b.heading),-2.1*dt,2.1*dt));
     }
-    if (b.stunTimer > 0) b.stunTimer = Math.max(0, b.stunTimer - dt);
-
-    const kit = b.kit;
-    if (kit.fireTimer > 0) kit.fireTimer -= dt;
-    if (b.role === 'primary' && kit.wildIs) {
-      kit.wildTimer -= dt;
-      if (kit.wildTimer <= 0) this.rollWildcard(b);
+    if(b.role==='primary' && this.effectiveArchetype(b)==='boomerang')this.maybeThrowGlaive(b);
+    const speed=b.baseSpeed*b.speedMult*(1+0.15*b.snapBoost/0.18);
+    let vx=Math.cos(b.heading)*speed, vy=Math.sin(b.heading)*speed;
+    const steps=Math.max(1,Math.ceil(speed*dt/(Math.min(t.tileW,t.tileH)*0.4)));
+    for(let i=0;i<steps;i++){
+      const x=b.x,y=b.y,ex=x+vx*dt/steps,ey=y+vy*dt/steps;
+      let collision:{idx:number,edge:CellEdge|null,u:number}|null=null;
+      traceCells(x,y,ex,ey,(idx,edge,u)=>{
+        if(idx<0||t.owners[idx]!==b.side){collision={idx,edge,u}; return false;}
+        return true;
+      });
+      const hit=collision as {idx:number,edge:CellEdge|null,u:number}|null;
+      if(!hit && t.ownerAtPoint(ex,ey)===b.side){b.x=ex;b.y=ey;continue;}
+      // Stay a fraction of a pixel on the friendly side of the exact edge.
+      const u=Math.max(0,(hit?.u??0)-0.02/Math.max(0.02,Math.hypot(ex-x,ey-y)));
+      const sx=x+(ex-x)*u, sy=y+(ey-y)*u;
+      if(t.ownerAtPoint(sx,sy)===b.side){b.x=sx;b.y=sy;}
+      const edge=hit?.edge;
+      const nx=edge?.nx??Math.cos(b.heading), ny=edge?.ny??Math.sin(b.heading);
+      const dot=vx*nx+vy*ny;
+      vx-=2*dot*nx; vy-=2*dot*ny;
+      b.heading=Math.atan2(vy,vx);
+      b.snapBoost=0.18; b.squashFrames=4; b.squashNx=nx;b.squashNy=ny;
+      b.trail.push({x:b.x,y:b.y,t:this.time});
+      if(b.trail.length>10)b.trail.shift();
+      if(hit && hit.idx>=0 && t.owners[hit.idx]!==b.side){
+        const p=CELLS[hit.idx].center;
+        this.ripples.push({x:b.x,y:b.y,t:this.time});
+        if(this.ripples.length>50)this.ripples.shift();
+        this.emit({type:'border_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});
+        this.onBorderHit(b,hit.idx%t.cols,Math.floor(hit.idx/t.cols),Math.atan2(p.y-b.y,p.x-b.x));
+      } else this.onWallBounce(b);
+      break;
     }
-
-    const t = this.territory;
-    const own = t.ownerAtPoint(b.x, b.y) === b.side;
-    const arch = this.effectiveArchetype(b);
-
-    // Boomerang throws happen continuously (outbound loops into enemy land).
-    if (b.role === 'primary' && arch === 'boomerang') this.maybeThrowGlaive(b);
-
-    // Retarget + smooth steering toward a frontline point.
-    const st = b.steering;
-    st.timer -= dt;
-    if (st.timer <= 0) this.pickTarget(b);
-    const desired = Math.atan2(st.targetY - b.y, st.targetX - b.x);
-    const turn = (b.isMini ? 9.5 : 7.5) * dt;
-    b.heading = wrapAngle(b.heading + clamp(wrapAngle(desired - b.heading), -turn, turn));
-
-    const spd = clamp(b.baseSpeed * b.speedMult, MIN_SPEED, MAX_SPEED);
-    const vx = Math.cos(b.heading) * spd;
-    const vy = Math.sin(b.heading) * spd;
-
-    const B = this.bounds;
-    const m = Math.min(b.radius * 0.45, 16);
-    let nx = b.x + vx * dt;
-    let ny = b.y + vy * dt;
-    let h = b.heading;
-    let wallHit = false;
-    if (nx < B.x + m) {
-      nx = B.x + m;
-      h = Math.PI - h;
-      wallHit = true;
-    } else if (nx > B.x + B.w - m) {
-      nx = B.x + B.w - m;
-      h = Math.PI - h;
-      wallHit = true;
-    }
-    if (ny < B.y + m) {
-      ny = B.y + m;
-      h = -h;
-      wallHit = true;
-    } else if (ny > B.y + B.h - m) {
-      ny = B.y + B.h - m;
-      h = -h;
-      wallHit = true;
-    }
-    if (wallHit) {
-      h = wrapAngle(h);
-      b.heading = h;
-    }
-
-    const ownerAt = (px: number, py: number): number => t.ownerAtPoint(px, py);
-    let border = false;
-    let bc = -1;
-    let br = -1;
-    if (!own) {
-      // A tile flipped under a clone: let it drift home, no border attack until inside its colour.
-      b.x = clamp(nx, B.x + m, B.x + B.w - m);
-      b.y = clamp(ny, B.y + m, B.y + B.h - m);
-    } else if (ownerAt(nx, ny) === b.side) {
-      b.x = nx;
-      b.y = ny;
-    } else {
-      const xOk = ownerAt(nx, b.y) === b.side;
-      const yOk = ownerAt(b.x, ny) === b.side;
-      if (xOk) {
-        // Enemy tile to the side: elastic bounce on X, keep sliding along Y.
-        b.heading = wrapAngle(Math.atan2(vy, -vx));
-        b.y = clamp(ny, B.y + m, B.y + B.h - m);
-        border = true;
-        bc = t.colAt(nx);
-        br = t.rowAt(b.y);
-      } else if (yOk) {
-        b.heading = wrapAngle(Math.atan2(-vy, vx));
-        b.x = clamp(nx, B.x + m, B.x + B.w - m);
-        border = true;
-        bc = t.colAt(b.x);
-        br = t.rowAt(ny);
-      } else {
-        // Diagonal corner into enemy tiles: full reflection.
-        b.heading = wrapAngle(h + Math.PI);
-        border = true;
-        if (Math.abs(vx) >= Math.abs(vy)) {
-          bc = t.colAt(nx);
-          br = t.rowAt(b.y);
-        } else {
-          bc = t.colAt(b.x);
-          br = t.rowAt(ny);
-        }
-      }
-    }
-
-    if (border && bc >= 0 && br >= 0) {
-      const ix = t.tileCenterX(bc);
-      const iy = t.tileCenterY(br);
-      const ang = Math.atan2(iy - b.y, ix - b.x);
-      this.onBorderHit(b, bc, br, ang);
-    }
-    if (wallHit) this.onWallBounce(b);
-
-    // Visual facing: weapon aims at the impact briefly, then follows the heading.
-    b.angle = b.heading;
-    if (b.aimTimer <= 0) b.weaponAngle = damp(b.weaponAngle, b.heading, 18, dt);
-    // Snap angle wrap for damping across the +-PI seam.
-    if (Math.abs(b.weaponAngle - b.heading) > Math.PI) b.weaponAngle = b.heading;
-
-    b.vx = Math.cos(b.heading) * spd;
-    b.vy = Math.sin(b.heading) * spd;
-    this.maxSpeedSeen = Math.max(this.maxSpeedSeen, spd);
-    this.minSpeedSeen = Math.min(this.minSpeedSeen, spd);
-    void arch;
+    b.angle=b.heading;
+    if(b.aimTimer<=0)b.weaponAngle=b.heading;
+    b.vx=Math.cos(b.heading)*speed; b.vy=Math.sin(b.heading)*speed;
+    this.maxSpeedSeen=Math.max(this.maxSpeedSeen,speed);
+    this.minSpeedSeen=Math.min(this.minSpeedSeen,speed);
   }
 
   private onWallBounce(b: FighterBody): void {
-    if (b.role !== 'primary') return;
+    if (b.role !== 'primary') {this.emit({type:'wall_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});return;}
     const arch = this.effectiveArchetype(b);
     if (arch === 'bow') {
       b.kit.bounces++;
@@ -1214,34 +1141,23 @@ export class MatchEngine {
   }
 
   private onBorderHit(b: FighterBody, bc: number, br: number, ang: number): void {
-    const t = this.territory;
-    if (b.borderCooldown > 0) return;
-    const ix = t.tileCenterX(bc);
-    const iy = t.tileCenterY(br);
-    if (b.role === 'clone') {
-      const primary = this.primaryOf(b.side);
-      if (!primary) return;
-      b.borderCooldown = 0.34;
-      b.weaponAngle = ang;
-      b.aimTimer = 0.26;
-      b.actionKind = 'stab';
-      b.actionT = 0;
-      b.actionDur = 0.22;
-      const n = primary.kit.hitCount > 12 ? 2 : 1;
-      t.claimNearestEnemy(ix, iy, 1, n, b.side);
-      this.addFx({ kind: 'spark', x: ix, y: iy, angle: ang, life: 0.26, size: 0.9, color: b.color, accent: '#ffffff', side: b.side });
+    const t=this.territory;
+    const p=CELLS[br*t.cols+bc].center;
+    b.weaponAngle=ang; b.aimTimer=0.24;
+    if(b.role==='clone'){
+      const primary=this.primaryOf(b.side);
+      if(!primary)return;
+      const weight=1+b.megaStacks;
+      t.claimNearestEnemy(p.x,p.y,0,weight,b.side);
+      const before=primary.kit.hitCount;
       primary.kit.hitCount++;
-      this.noteHit(b.side, primary);
-      this.emit({ type: 'hit', side: b.side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
-      if (primary.kit.hitCount % 5 === 0 && this.effectiveArchetype(primary) === 'clone') {
-        this.splitColony(primary);
-      }
+      this.noteHit(b.side,primary);
+      this.emit({type:'hit',side:b.side,uid:b.uid,x:p.x,y:p.y,kind:'melee'});
+      const add=Math.floor(primary.kit.hitCount/2)-Math.floor(before/2);
+      if(add>0)this.splitColony(primary,add);
       return;
     }
-    b.borderCooldown = 0.16;
-    b.weaponAngle = ang;
-    b.aimTimer = 0.3;
-    this.dispatchAttack(b, ix, iy, ang, bc, br);
+    this.dispatchAttack(b,p.x,p.y,ang,bc,br);
   }
 
   /* --------------------------- Attack dispatch --------------------- */
@@ -1263,7 +1179,7 @@ export class MatchEngine {
       case 'hammer': {
         const rawTier = Math.floor(kit.hitCount / 3);
         const tier = rawTier;
-        const power = Math.pow(2, rawTier);
+        const power = 1 + 2 * rawTier;
         // Uncapped: 0 -> 1x1, 1 -> 3x3, 2 -> 5x5, 3 -> 7x7, 4 -> 9x9 ... until the board is wiped.
         const half = rawTier;
         b.tierPulse = 0.5;
@@ -1290,7 +1206,7 @@ export class MatchEngine {
           if (this.finished) return;
           // The shockwave ring at the impact flips the nearest (2*half+1)^2 enemy tiles,
           // so its yield never drops as the target pocket shrinks.
-          t.claimNearestEnemy(ix, iy, 1, (2 * half + 1) * (2 * half + 1), side);
+          t.claimCircle(ix, iy, half * Math.max(tw,th) + Math.min(tw,th)*0.45, side);
           this.addFx({ kind: 'crack', x: ix, y: iy, angle: ang, life: 0.5, size: 1 + half * 0.7, value: power, side, color: b.color, accent: '#ffb020' });
           this.addFx({
             kind: 'ring',
@@ -1304,31 +1220,6 @@ export class MatchEngine {
             accent: '#fff6cf',
           });
         });
-        if (tier >= 3) {
-          // Twin ghost-hammer double strike: BAM-BAM on a perpendicular crater.
-          const px = ix - dy * tw * 2.2;
-          const py = iy + dx * th * 2.2;
-          this.schedule(0.27, () => {
-            if (this.finished) return;
-            t.claimNearestEnemy(px, py, 1, (2 * half + 1) * (2 * half + 1), side);
-            this.addFx({
-              kind: 'slam',
-              x: px,
-              y: py,
-              angle: ang,
-              side,
-              life: 0.42,
-              delay: 0.07,
-              size: 1.1,
-              value: power,
-              tier,
-              color: '#ffd27a',
-              accent: '#ffffff',
-            });
-            this.addFx({ kind: 'ring', x: px, y: py, side, life: 0.32, size: 2.2, value: power, color: '#ffb020', accent: '#ffffff' });
-            this.hitstopFrames = Math.max(this.hitstopFrames, 1);
-          });
-        }
         break;
       }
 
@@ -1337,8 +1228,8 @@ export class MatchEngine {
         b.actionT = 0;
         b.actionDur = 0.26;
         this.addFx({ kind: 'scythe', x: ix, y: iy, angle: ang, side, life: 0.36, size: 1, color: b.color, accent: '#ff6b6b' });
-        t.claimNearestEnemy(ix, iy, 1, 4, side);
-        if (kit.hitCount % 3 === 0) this.spawnBat(b);
+        if (kit.hitCount % 3 === 0) kit.batCount++;
+        this.spawnBat(b,kit.batCount);
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'scythe' });
         break;
       }
@@ -1362,34 +1253,23 @@ export class MatchEngine {
           color: b.color,
           accent: '#fff1f1',
         });
-        if (depth <= 12) {
-          for (let k = 1; k <= depth; k++) {
-            t.claimNearestEnemy(ix + dx * tw * k, iy + dy * th * k, 1, 2, side);
-          }
-        } else {
-          t.claimNearestEnemy(ix, iy, 1, depth * 2, side);
-        }
+        const length=Math.min(Math.hypot(ARENA.w,ARENA.h),depth*Math.max(tw,th));
+        t.claimRay(ix,iy,ix+dx*length,iy+dy*length,side,depth);
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee', heavy: depth >= 6 });
         break;
       }
 
       case 'laser': {
-        // Piercing beam every 2nd border hit; every 3 hits adds +1 beam.
-        if (kit.hitCount % 2 !== 0) {
-          this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
-          break;
-        }
         const beams = 1 + Math.floor(kit.hitCount / 3);
         kit.laserShots++;
-        const centroid = t.findEnemyCentroid(side);
-        const baseAng = centroid.count > 0 ? Math.atan2(centroid.y - b.y, centroid.x - b.x) : ang;
+        const baseAng = ang;
         b.weaponAngle = baseAng;
         b.aimTimer = 0.4;
         b.actionKind = 'recoil';
         b.actionT = 0;
         b.actionDur = 0.24;
-        const ox = b.x + Math.cos(baseAng) * (b.radius + 10);
-        const oy = b.y + Math.sin(baseAng) * (b.radius + 10);
+        const ox = ix;
+        const oy = iy;
         this.addFx({ kind: 'beamCharge', x: ox, y: oy, angle: baseAng, side, life: 0.2, size: 1, color: '#f0abfc', accent: '#ffffff' });
         this.emit({ type: 'shoot', side, uid: b.uid, x: ox, y: oy, kind: 'laser', heavy: beams >= 4 });
         this.schedule(0.09, () => {
@@ -1400,13 +1280,13 @@ export class MatchEngine {
       }
 
       case 'clone': {
-        t.claimNearestEnemy(ix, iy, 1, Math.max(1, b.megaStacks + 1), side);
+        t.claimNearestEnemy(ix, iy, 0, Math.max(1, b.megaStacks + 1), side);
         b.actionKind = 'pulse';
         b.actionT = 0;
         b.actionDur = 0.2;
         this.addFx({ kind: 'ring', x: ix, y: iy, side, life: 0.28, size: 0.9, color: b.color, accent: '#ffffff' });
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
-        if (kit.hitCount % 5 === 0) this.splitColony(b);
+        if (kit.hitCount % 2 === 0) this.splitColony(b);
         break;
       }
 
@@ -1415,19 +1295,16 @@ export class MatchEngine {
         const perpX = -dy;
         const perpY = dx;
         // Uncapped phalanx width: every 4th hit widens the wall by a tile on each side.
-        const span = wave ? 4 + Math.floor(kit.hitCount / 4) : 1;
-        b.actionKind = 'bash';
-        b.actionT = 0;
-        b.actionDur = wave ? 0.32 : 0.22;
-        if (span > 12) {
-          t.claimNearestEnemy(ix, iy, 1, (2 * span + 1) * (wave ? 2 : 1), side, { armor: 2 });
-        } else {
-          for (let off = -span; off <= span; off++) {
-            const ox = ix + perpX * tw * off;
-            const oy = iy + perpY * th * off;
-            t.claimNearestEnemy(ox, oy, 1, wave ? 2 : 1, side, { armor: 2 });
+        const span = wave ? 1+Math.floor(kit.hitCount/4) : 0;
+        b.actionKind='bash'; b.actionT=0; b.actionDur=wave?0.32:0.22;
+        if(wave){
+          const reach=Math.min(span*Math.max(tw,th),Math.hypot(ARENA.w,ARENA.h));
+          // Each polygon intersects the flat wave at most once.
+          for(let i=0;i<t.total;i++){
+            const p=CELLS[i].center, rx=p.x-ix, ry=p.y-iy;
+            if(Math.abs(rx*perpX+ry*perpY)<=reach && Math.abs(rx*dx+ry*dy)<=Math.max(tw,th)*0.65)t.tryClaim(i,side,{armor:2});
           }
-        }
+        }else t.tryClaim(_br*t.cols+_bc,side,{armor:2});
         if (wave) {
           this.addFx({
             kind: 'shieldWave',
@@ -1454,7 +1331,7 @@ export class MatchEngine {
         kit.poisonLevel = level;
         const radTiles = 2.1 + level * 0.35;
         this.infectArea(ix, iy, radTiles, side);
-        t.claimNearestEnemy(ix, iy, 1, 2 + level, side, { ignoreArmor: true });
+        t.tryClaim(_br*t.cols+_bc,side);
         t.addToxicPool(side, ix, iy, tw * 1.45, 10);
         b.actionKind = 'bite';
         b.actionT = 0;
@@ -1474,7 +1351,8 @@ export class MatchEngine {
       }
 
       case 'boomerang': {
-        if (kit.fireTimer <= 0) this.throwGlaive(b, ix, iy);
+        const available=this.availableGlaives(b);
+        if(available>0)this.throwGlaive(b,ix,iy,available);
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
         break;
       }
@@ -1482,23 +1360,11 @@ export class MatchEngine {
       case 'dagger': {
         const flurry = daggerFlurry(kit.hitCount);
         kit.flurry = flurry;
-        b.speedMult = Math.min(1.6, 1 + kit.hitCount * 0.045);
+        b.speedMult = 1 + Math.log1p(kit.hitCount) * 0.16;
         b.actionKind = 'flurry';
         b.actionT = 0;
         b.actionDur = 0.2;
-        const perpX = -dy;
-        const perpY = dx;
-        if (flurry <= 12) {
-          for (let k = 0; k < flurry; k++) {
-            const off = (k - (flurry - 1) / 2) * 0.9;
-            const depth = 0.6 + (k % 2) * 1.3;
-            const px = ix + perpX * off * tw + dx * depth * tw;
-            const py = iy + perpY * off * th + dy * depth * th;
-            t.claimNearestEnemy(px, py, 1, 1, side);
-          }
-        } else {
-          t.claimNearestEnemy(ix, iy, 1, flurry, side);
-        }
+        t.claimNearestEnemy(ix,iy,0,flurry,side);
         this.addFx({
           kind: 'flurry',
           x: ix,
@@ -1543,8 +1409,8 @@ export class MatchEngine {
       }
 
       default: {
-        // Wildcard before its first roll: small baseline strike.
-        t.claimNearestEnemy(ix, iy, 1, 2, side);
+        kit.wildRoll=1+Math.floor(this.rng.next()*rollMax(kit.hitCount));
+        t.claimNearestEnemy(ix, iy, 0, kit.wildRoll, side);
         this.addFx({ kind: 'spark', x: ix, y: iy, angle: ang, side, life: 0.26, size: 1, color: b.color, accent: b.accent });
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
         break;
@@ -1578,9 +1444,9 @@ export class MatchEngine {
     for (let r = Math.max(0, cr - rad); r <= Math.min(t.rows - 1, cr + rad); r++) {
       for (let c = Math.max(0, cc - rad); c <= Math.min(t.cols - 1, cc + rad); c++) {
         const idx = r * t.cols + c;
-        if (t.owners[idx] === side || t.owners[idx] >= t.sideCount) continue;
-        const dx = t.tileCenterX(c) - wx;
-        const dy = t.tileCenterY(r) - wy;
+        if (t.owners[idx] === side || t.owners[idx] >= t.sideCount || t.locked[idx]) continue;
+        const dx=CELLS[idx].center.x-wx;
+        const dy=CELLS[idx].center.y-wy;
         const d = Math.hypot(dx, dy);
         if (d > fieldR) continue;
         cand.push({ idx, d });
@@ -1600,100 +1466,30 @@ export class MatchEngine {
     if (ripped > 0) this.addFx({ kind: 'lightning', x: wx, y: wy, tx: wx, ty: wy, side, life: 0.2, size: ripped, value: ripped, color: '#38bdf8', accent: '#fca5a5' });
   }
 
-  private rollWildcard(b: FighterBody): void {
-    const kit = b.kit;
-    const forms = WILD_FORMS.filter((f) => f !== kit.wildForm);
-    const next = this.rng.pick(forms);
-    kit.wildForm = next;
-    kit.archetype = next;
-    kit.behavior = behaviorForArch(next);
-    kit.wildTimer = DOUBLE_INTERVAL_SECONDS;
-    kit.wildSwaps++;
-    kit.hitCount = 0;
-    kit.bounces = 0;
-    kit.boomCatches = 0;
-    kit.boomGlaives = 0;
-    kit.flurry = 2;
-    kit.cleaveDepth = 2;
-    kit.bladeGrow = 1;
-    kit.magnetRadius = 0;
-    b.emblem = next;
-    const def = getFighter(next);
-    if (def) {
-      b.color = def.color;
-      b.accent = def.accent;
-      kit.weapon = def.weapon;
-      kit.tuning = def.tuning;
+  private splitColony(primary: FighterBody, add=1): void {
+    const side=primary.side,t=this.territory;
+    if(!t.counts[side])return;
+    primary.kit.cloneCount+=add;
+    this.clonesSpawned+=add;
+    const living=this.bodies.filter(b=>b.alive&&b.side===side&&b.role==='clone');
+    const real=Math.min(add,Math.max(0,CLONE_MERGE_LIMIT-living.length));
+    for(let i=0;i<real;i++){
+      const home=t.findNearestOwn(side,primary.x+this.rng.range(-110,110),primary.y+this.rng.range(-110,110));
+      const clone=this.spawnBody(side,primary.defId,'clone',home.x,home.y);
+      this.rescueBody(clone); clone.color=primary.accent; clone.accent='#fff';
+      this.bodies.push(clone); living.push(clone);
     }
-    b.flashFrames = 6;
-    b.tierPulse = 0.5;
-    b.weaponAngle = b.heading;
-    this.addFx({ kind: 'morph', x: b.x, y: b.y, side: b.side, life: 0.6, size: 1.4, color: b.color, accent: '#ffffff' });
-    this.addFx({ kind: 'ring', x: b.x, y: b.y, side: b.side, life: 0.45, size: 1.8, color: '#ffffff', accent: b.accent });
-    this.emit({ type: 'weapon_swap', side: b.side, uid: b.uid, x: b.x, y: b.y, value: next, label: MODE_LABEL[next] });
-  }
-
-  private splitColony(primary: FighterBody): void {
-    const side = primary.side;
-    const t = this.territory;
-    const living = this.bodies.filter((b) => b.alive && b.side === side && b.role === 'clone');
-    const total = living.length + 1;
-    const want = total * 2;
-    const add = want - total;
-    if (add <= 0) return;
-    primary.kit.cloneCount = want;
-    const ac = primary.accent;
-    // Above the merge limit, excess clones stack into existing Mega clones (combined power stays uncapped).
-    if (living.length >= CLONE_MERGE_LIMIT) {
-      const sorted = living.slice().sort((a, b) => a.megaStacks - b.megaStacks);
-      for (let i = 0; i < add; i++) {
-        const host = sorted[i % sorted.length];
-        host.megaStacks++;
-        host.sizeMult = Math.min(2.4, host.sizeMult * 1.03 + 0.01);
-        host.tierPulse = 0.5;
+    const excess=add-real;
+    if(excess>0 && living.length){
+      const sorted=living.slice().sort((a,b)=>a.megaStacks-b.megaStacks);
+      for(let i=0;i<sorted.length;i++){
+        const n=Math.floor(excess/sorted.length)+(i<excess%sorted.length?1:0);
+        if(!n)continue;
+        const host=sorted[i];host.megaStacks+=n;
+        host.sizeMult=0.72+Math.log1p(host.megaStacks)*0.16;host.tierPulse=0.5;
       }
-      this.addFx({ kind: 'ring', x: primary.x, y: primary.y, side, life: 0.4, size: 2.2, color: ac, accent: '#ffffff' });
-      this.emit({ type: 'clone_spawn', side, uid: primary.uid, x: primary.x, y: primary.y, damage: want });
-      return;
     }
-    for (let i = 0; i < add; i++) {
-      if (this.bodies.filter((b) => b.alive && b.side === side && b.role === 'clone').length >= CLONE_MERGE_LIMIT) {
-        const host = this.bodies.find((b) => b.alive && b.side === side && b.role === 'clone');
-        if (host) {
-          host.megaStacks++;
-          host.sizeMult = Math.min(2.4, host.sizeMult * 1.03 + 0.01);
-          host.tierPulse = 0.5;
-        }
-        this.clonesSpawned++;
-        continue;
-      }
-      // Find an own tile near the primary to pop out of.
-      let sx = primary.x + this.rng.range(-40, 40);
-      let sy = primary.y + this.rng.range(-40, 40);
-      for (let tries = 0; tries < 8; tries++) {
-        const tx = primary.x + this.rng.range(-110, 110);
-        const ty = primary.y + this.rng.range(-110, 110);
-        if (t.ownerAtPoint(tx, ty) === side) {
-          sx = tx;
-          sy = ty;
-          break;
-        }
-      }
-      if (t.ownerAtPoint(sx, sy) !== side) {
-        sx = primary.x;
-        sy = primary.y;
-      }
-      const clone = this.spawnBody(side, primary.defId, 'clone', sx, sy);
-      clone.color = ac;
-      clone.accent = '#ffffff';
-      clone.heading = this.rng.range(0, Math.PI * 2);
-      clone.speedMult = 1;
-      this.addFx({ kind: 'split', x: sx, y: sy, side, life: 0.36, size: 0.8, color: ac, accent: '#ffffff' });
-      this.bodies.push(clone);
-      this.clonesSpawned++;
-    }
-    this.addFx({ kind: 'ring', x: primary.x, y: primary.y, side, life: 0.4, size: 2.2, color: ac, accent: '#ffffff' });
-    this.emit({ type: 'clone_spawn', side, uid: primary.uid, x: primary.x, y: primary.y, damage: want });
+    this.emit({type:'clone_spawn',side,uid:primary.uid,x:primary.x,y:primary.y,damage:primary.kit.cloneCount});
   }
 
   /* ------------------------------ Bats ----------------------------- */
@@ -1707,7 +1503,7 @@ export class MatchEngine {
     for (let r = Math.max(0, cr - rad); r <= Math.min(t.rows - 1, cr + rad); r++) {
       for (let c = Math.max(0, cc - rad); c <= Math.min(t.cols - 1, cc + rad); c++) {
         const idx = r * t.cols + c;
-        if (t.owners[idx] === side || t.owners[idx] >= t.sideCount) continue;
+        if (t.owners[idx] === side || t.owners[idx] >= t.sideCount || t.locked[idx]) continue;
         const d = Math.hypot(c - cc, r - cr);
         if (d < minTiles || d > maxTiles) continue;
         cand.push(idx);
@@ -1718,15 +1514,13 @@ export class MatchEngine {
       for (let r = 0; r < t.rows; r++) {
         for (let c = 0; c < t.cols; c++) {
           const idx = r * t.cols + c;
-          if (t.owners[idx] !== side && t.owners[idx] < t.sideCount) cand.push(idx);
+          if (t.owners[idx] !== side && t.owners[idx] < t.sideCount && !t.locked[idx]) cand.push(idx);
         }
       }
     }
     if (cand.length === 0) return null;
     const idx = cand[Math.floor(this.rng.next() * cand.length)];
-    const col = idx % t.cols;
-    const row = (idx / t.cols) | 0;
-    return { x: t.tileCenterX(col), y: t.tileCenterY(row), idx };
+    return {...CELLS[idx].center,idx};
   }
 
   /* ---------------------- Summon pool & merging -------------------- */
@@ -1751,32 +1545,34 @@ export class MatchEngine {
   }
 
   /** Merge one more unit into the smallest active Mega candidate of the same kind/side. */
-  private mergeIntoMega(side: number, kind: SummonKind): Summon | null {
+  private mergeIntoMega(side: number, kind: SummonKind, weight=1): Summon | null {
     let host: Summon | null = null;
     for (const s of this.summons) {
       if (s.kind !== kind || s.side !== side) continue;
       if (!host || s.mega < host.mega) host = s;
     }
     if (!host) return null;
-    host.mega += 1;
+    host.mega += weight;
     host.life = Math.max(host.life, 3);
     return host;
   }
 
-  private spawnBat(owner: FighterBody): void {
+  private spawnBat(owner: FighterBody, count=1): void {
     const side = owner.side;
-    owner.kit.batCount++;
+    const visual=Math.min(count,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount()));
+    for(let v=0;v<visual;v++){
+    const weight=Math.floor(count/visual)+(v<count%visual?1:0);
     const target = this.pickEnemyTileNear(owner.x, owner.y, side, 2.5, 7.5);
     if (!target) return;
     const dx = target.x - owner.x;
     const dy = target.y - owner.y;
     const len = Math.hypot(dx, dy) || 1;
     if (this.activeSummonsCount() >= SQUADRON_MERGE_LIMIT) {
-      const mega = this.mergeIntoMega(side, 'bat');
+      const mega = this.mergeIntoMega(side, 'bat',weight);
       if (mega) {
         this.addFx({ kind: 'spark', x: mega.x, y: mega.y, side, life: 0.22, size: 0.8, color: '#ef4444', accent: '#ffffff' });
         this.emit({ type: 'shoot', side, uid: owner.uid, x: owner.x, y: owner.y, kind: 'bat' });
-        return;
+        continue;
       }
     }
     const curve = this.rng.sign() * this.rng.range(0.18, 0.42) * len;
@@ -1806,12 +1602,13 @@ export class MatchEngine {
       flips: 0,
       lastIdx: -1,
       hijacked: false,
-      mega: 1,
+      mega: weight,
       color: '#b91c1c',
       accent: '#ff6b6b',
     });
     this.addFx({ kind: 'spark', x: owner.x, y: owner.y, angle: Math.atan2(dy, dx), side, life: 0.22, size: 0.8, color: '#ef4444', accent: '#ffffff' });
     this.emit({ type: 'shoot', side, uid: owner.uid, x: owner.x, y: owner.y, kind: 'bat' });
+    }
   }
 
   /* ------------------------------ Bow ------------------------------ */
@@ -1827,11 +1624,13 @@ export class MatchEngine {
     b.aimTimer = 0.35;
     const ox = b.x + Math.cos(baseAng) * (b.radius + 8);
     const oy = b.y + Math.sin(baseAng) * (b.radius + 8);
-    for (let k = 0; k < arrows; k++) {
-      const ang = baseAng + (k - (arrows - 1) / 2) * 0.1;
+    const visual=Math.min(arrows,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount()));
+    for (let k = 0; k < visual; k++) {
+      const weight=Math.floor(arrows/visual)+(k<arrows%visual?1:0);
+      const ang = baseAng + (visual===1?0:(k/(visual-1)-0.5)*Math.min(1.7,0.1*(arrows-1)));
       const sp = 920;
       if (this.activeSummonsCount() >= SQUADRON_MERGE_LIMIT) {
-        const mega = this.mergeIntoMega(side, 'arrow');
+        const mega = this.mergeIntoMega(side, 'arrow',weight);
         if (mega) continue;
       }
       this.spawnSummon({
@@ -1860,7 +1659,7 @@ export class MatchEngine {
         flips: 0,
         lastIdx: -1,
         hijacked: false,
-        mega: 1,
+        mega: weight,
         color: '#f59e0b',
         accent: '#fef3c7',
       });
@@ -1871,20 +1670,27 @@ export class MatchEngine {
 
   /* --------------------------- Boomerang --------------------------- */
 
+  private availableGlaives(b:FighterBody): number {
+    return Math.max(0,glaiveCount(b.kit.boomCatches)-this.summons.reduce((n,s)=>n+(s.kind==='glaive'&&s.ownerUid===b.uid&&s.side===b.side?s.mega:0),0));
+  }
+
   private maybeThrowGlaive(b: FighterBody): void {
     if (b.kit.fireTimer > 0) return;
-    if (this.activeSummonsCount() >= SQUADRON_MERGE_LIMIT) {
-      const mega = this.mergeIntoMega(b.side, 'glaive');
-      if (mega) return;
-    }
+    const available=this.availableGlaives(b);
+    if(!available)return;
     // Throw toward enemy territory near the body.
     const target = this.pickEnemyTileNear(b.x, b.y, b.side, 4, 10);
     if (!target) return;
-    this.throwGlaive(b, target.x, target.y);
+    this.throwGlaive(b,target.x,target.y,available);
   }
 
-  private throwGlaive(b: FighterBody, tx: number, ty: number): void {
+  private throwGlaive(b: FighterBody, tx: number, ty: number,count=1): void {
     const side = b.side;
+    b.kit.fireTimer=0.72;
+    const available=Math.min(count,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount()));
+    for(let k=0;k<available;k++){
+    const weight=Math.floor(count/available)+(k<count%available?1:0);
+    if(this.activeSummonsCount()>=SQUADRON_MERGE_LIMIT && this.mergeIntoMega(side,'glaive',weight)){b.kit.boomGlaives+=weight;continue;}
     const dx = tx - b.x;
     const dy = ty - b.y;
     const len = Math.hypot(dx, dy) || 1;
@@ -1896,7 +1702,7 @@ export class MatchEngine {
     b.actionKind = 'fling';
     b.actionT = 0;
     b.actionDur = 0.24;
-    b.kit.boomGlaives++;
+    b.kit.boomGlaives+=weight;
     b.weaponAngle = Math.atan2(dy, dx);
     b.aimTimer = 0.3;
     this.spawnSummon({
@@ -1925,74 +1731,23 @@ export class MatchEngine {
       flips: 0,
       lastIdx: -1,
       hijacked: false,
-      mega: 1,
+      mega: weight,
       color: '#fbbf24',
       accent: '#fff7d6',
     });
     this.emit({ type: 'shoot', side, uid: b.uid, x: b.x, y: b.y, kind: 'boomerang' });
+    }
   }
 
   /* ------------------------------ Laser ---------------------------- */
 
   private fireBeamVolley(b: FighterBody, ox: number, oy: number, baseAng: number, beams: number): void {
-    const spread = 0.11;
-    for (let k = 0; k < beams; k++) {
-      const ang = baseAng + (k - (beams - 1) / 2) * spread;
-      this.fireBeam(b, ox, oy, ang, beams >= 4 ? 1 : 0, 2 + beams);
-    }
-    this.addFx({ kind: 'ring', x: ox, y: oy, angle: baseAng, side: b.side, life: 0.28, size: 1.5, value: beams, color: '#f0abfc', accent: '#ffffff' });
-  }
-
-  private fireBeam(b: FighterBody, x: number, y: number, ang: number, ricochetsLeft: number, tiles: number): void {
-    const side = b.side;
-    const [dist, nx, ny] = this.rayToBound(x, y, ang);
-    const ex = x + Math.cos(ang) * dist;
-    const ey = y + Math.sin(ang) * dist;
-    this.beamClaim(x, y, ex, ey, side, tiles);
-    this.beams.push({
-      uid: this.nextBeamUid++,
-      side,
-      ownerUid: b.uid,
-      x,
-      y,
-      angle: ang,
-      width: 13,
-      range: dist,
-      life: FLIP_TIME,
-      maxLife: FLIP_TIME,
-      color: '#e879f9',
-      accent: '#ffffff',
-    });
-    this.addFx({ kind: 'muzzle', x, y, angle: ang, side, life: 0.2, size: 1, color: '#f0abfc', accent: '#ffffff' });
-    if (ricochetsLeft > 0) {
-      // Reflect off the far arena wall back through enemy land.
-      const rx = nx !== 0 ? -Math.cos(ang) : Math.cos(ang);
-      const ry = ny !== 0 ? -Math.sin(ang) : Math.sin(ang);
-      const a2 = Math.atan2(ry, rx);
-      const sx = ex - Math.cos(ang) * 2;
-      const sy = ey - Math.sin(ang) * 2;
-      const [dist2] = this.rayToBound(clamp(sx, ARENA.x + 1, ARENA.x + ARENA.w - 1), clamp(sy, ARENA.y + 1, ARENA.y + ARENA.h - 1), a2);
-      const ex2 = sx + Math.cos(a2) * dist2;
-      const ey2 = sy + Math.sin(a2) * dist2;
-      this.schedule(0.05, () => {
-        if (this.finished) return;
-        this.beamClaim(sx, sy, ex2, ey2, side, tiles);
-        this.beams.push({
-          uid: this.nextBeamUid++,
-          side,
-          ownerUid: b.uid,
-          x: sx,
-          y: sy,
-          angle: a2,
-          width: 12,
-          range: dist2,
-          life: FLIP_TIME * 1.2,
-          maxLife: FLIP_TIME * 1.2,
-          color: '#e879f9',
-          accent: '#ffffff',
-        });
-        this.addFx({ kind: 'ring', x: sx, y: sy, angle: a2, side, life: 0.24, size: 1.2, color: '#f0abfc', accent: '#ffffff' });
-      });
+    for(let k=0;k<beams;k++){
+      const ang=baseAng+(beams===1?0:(k/(beams-1)-0.5)*Math.min(1.5,(beams-1)*0.13));
+      const [dist]=this.rayToBound(ox,oy,ang);
+      const ex=ox+Math.cos(ang)*dist, ey=oy+Math.sin(ang)*dist;
+      this.territory.claimRay(ox,oy,ex,ey,b.side);
+      this.beams.push({uid:this.nextBeamUid++,side:b.side,ownerUid:b.uid,x:ox,y:oy,angle:ang,width:13,range:dist,life:FLIP_TIME,maxLife:FLIP_TIME,color:'#e879f9',accent:'#ffffff'});
     }
   }
 
@@ -2048,7 +1803,7 @@ export class MatchEngine {
       kit.poisonTimer -= DT;
       if (kit.poisonTimer > 0) continue;
       const level = kit.poisonLevel;
-      kit.poisonTimer = Math.max(0.06, 1.2 - 0.18 * level);
+      kit.poisonTimer = 1.2 / (1 + level * 0.35);
       this.contagionTick(b, level, t);
     }
   }
@@ -2057,7 +1812,7 @@ export class MatchEngine {
     const side = b.side;
     const infectedIdx: number[] = [];
     for (let i = 0; i < t.total; i++) {
-      if (t.infected[i] && t.owners[i] !== side && t.owners[i] < t.sideCount) infectedIdx.push(i);
+      if (t.infected[i] === side+1 && t.owners[i] !== side && t.owners[i] < t.sideCount) infectedIdx.push(i);
     }
     if (infectedIdx.length === 0) return;
     // 1. Convert infected tiles (uncapped: the virus eats more cells as it levels).
@@ -2066,11 +1821,11 @@ export class MatchEngine {
     for (let k = 0; k < infectedIdx.length && flipped < flipCap; k++) {
       const idx = infectedIdx[k];
       if (this.rng.chance(0.62)) {
-        if (t.tryClaim(idx, side, { ignoreArmor: true }) === 'flip') flipped++;
+        if (t.tryClaim(idx, side) === 'flip') flipped++;
       }
     }
     // 2. Spread outward in rings (uncapped radius, O(tiles) BFS so huge levels stay fast).
-    const rings = 1 + Math.floor(level / 2);
+    const rings = 1 + level;
     const frontier: number[] = [];
     const seen = new Set<number>();
     for (const idx of infectedIdx) {
@@ -2082,15 +1837,9 @@ export class MatchEngine {
     for (let step = 0; step < rings && frontier.length > 0; step++) {
       const next: number[] = [];
       for (const idx of frontier) {
-        const col = idx % t.cols;
-        const row = (idx / t.cols) | 0;
-        for (let d = 0; d < 4; d++) {
-          const c = col + (d === 0 ? 1 : d === 1 ? -1 : 0);
-          const r = row + (d === 2 ? 1 : d === 3 ? -1 : 0);
-          if (!t.inGrid(c, r)) continue;
-          const nidx = r * t.cols + c;
+        for (const nidx of CELLS[idx].neighbors) {
           if (seen.has(nidx)) continue;
-          if (t.owners[nidx] === side || t.owners[nidx] >= t.sideCount) continue;
+          if (t.owners[nidx] === side || t.owners[nidx] >= t.sideCount || t.locked[nidx]) continue;
           seen.add(nidx);
           next.push(nidx);
           if (!t.infected[nidx]) newInfect.push(nidx);
@@ -2119,7 +1868,7 @@ export class MatchEngine {
       if (!m.alive || m.role !== 'primary') continue;
       if (this.effectiveArchetype(m) !== 'magnet') continue;
       const r = m.kit.magnetRadius;
-      if (r <= 0) continue;
+      if (r <= 0 || m.kit.magnetTimer<=0) continue;
       for (const s of this.summons) {
         if (s.side === m.side || s.kind === 'orb') continue;
         const d = Math.hypot(s.x - m.x, s.y - m.y);
@@ -2160,7 +1909,7 @@ export class MatchEngine {
     s.side = magnet.side;
     s.ownerUid = magnet.uid;
     s.hijacked = true;
-    magnet.kit.hijacks++;
+    magnet.kit.hijacks+=s.mega;
     this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: '#38bdf8', accent: '#fca5a5' });
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
     if (s.kind === 'arrow') {
@@ -2225,15 +1974,13 @@ export class MatchEngine {
     if (u < 1) return;
     // Bite: flip the target tile (armor absorbs it if present).
     const idx = s.targetIdx;
-    const res = t.tryClaim(idx, s.side);
-    const col = idx % t.cols;
-    const row = (idx / t.cols) | 0;
-    const bx = t.tileCenterX(col);
-    const by = t.tileCenterY(row);
+    const beforeBite=t.counts[s.side];
+    t.tryClaim(idx, s.side);
+    const {x:bx,y:by}=CELLS[idx].center;
     // A Mega bat carries the combined power of its merged squadron.
     if (s.mega > 1) {
       const before = t.counts[s.side];
-      t.claimNearestEnemy(bx, by, 2, s.mega - 1, s.side);
+      t.claimNearestEnemy(bx, by, 0, s.mega - 1, s.side);
       const gained = t.counts[s.side] - before;
       if (gained > 0) this.hits[s.side] = (this.hits[s.side] ?? 0) + gained;
     }
@@ -2249,13 +1996,16 @@ export class MatchEngine {
     });
     this.addFx({ kind: 'spark', x: bx, y: by, side: s.side, life: 0.22, size: 0.8, color: s.color, accent: '#ffffff' });
     const biteOwner = owner ?? this.bodies.find((b) => b.uid === s.ownerUid) ?? null;
-    if (res !== 'none' && biteOwner) {
+    const bitten=t.counts[s.side]-beforeBite;
+    if (bitten>0 && biteOwner) {
       this.hits[s.side] = (this.hits[s.side] ?? 0) + 1;
       const arch = this.effectiveArchetype(biteOwner);
       if (arch === 'vampire') {
-        biteOwner.kit.bitten++;
-        if (biteOwner.kit.bitten % 6 === 0) {
-          this.spawnBat(biteOwner);
+        const old=biteOwner.kit.bitten;
+        biteOwner.kit.bitten+=bitten;
+        const add=Math.floor(biteOwner.kit.bitten/6)-Math.floor(old/6);
+        if (add>0) {
+          biteOwner.kit.batCount+=add; this.spawnBat(biteOwner,add);
           this.addFx({ kind: 'scythe', x: bx, y: by, angle: this.rng.range(0, 6.28), side: s.side, life: 0.26, size: 0.6, color: '#b91c1c', accent: '#ff6b6b' });
         }
       }
@@ -2338,9 +2088,9 @@ export class MatchEngine {
       s.life = 0;
       return;
     }
-    const col = t.colAt(s.x);
-    const row = t.rowAt(s.y);
-    const idx = row * t.cols + col;
+    const idx=cellAt(s.x,s.y);
+    if(idx<0)return;
+    const col=idx%t.cols,row=Math.floor(idx/t.cols);
     if (idx === s.lastIdx) return;
     if (t.owners[idx] === s.side || t.owners[idx] >= t.sideCount) return;
     s.lastIdx = idx;
@@ -2351,39 +2101,9 @@ export class MatchEngine {
     this.addFx({ kind: 'spark', x: t.tileCenterX(col), y: t.tileCenterY(row), side: s.side, life: 0.2, size: 0.7, color: '#fbbf24', accent: '#ffffff' });
     if (s.mega > 1) {
       const before = t.counts[s.side];
-      t.claimNearestEnemy(t.tileCenterX(col), t.tileCenterY(row), 1.2, s.mega - 1, s.side);
+      t.claimNearestEnemy(CELLS[idx].center.x,CELLS[idx].center.y,0,s.mega-1,s.side);
       const gained = t.counts[s.side] - before;
       if (gained > 0) this.hits[s.side] = (this.hits[s.side] ?? 0) + gained;
-    }
-  }
-
-  /** A beam flips `tiles` enemy tiles spread along the part of the ray that crosses enemy land. */
-  private beamClaim(x0: number, y0: number, x1: number, y1: number, side: number, tiles: number): void {
-    const t = this.territory;
-    const d = Math.hypot(x1 - x0, y1 - y0);
-    const steps = Math.max(1, Math.ceil(d / (t.tileW * 0.5)));
-    let startU = -1;
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      if (t.ownerAtPoint(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u) !== side) {
-        startU = u;
-        break;
-      }
-    }
-    if (startU < 0) return;
-    if (tiles <= 16) {
-      for (let i = 0; i < tiles; i++) {
-        const u = startU + (1 - startU) * ((i + 0.5) / tiles) * 0.92;
-        t.claimNearestEnemy(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, 2.4, 1, side);
-      }
-    } else {
-      // Uncapped beam power: sample 16 points along the ray, each claiming its share in one O(1) lookup.
-      const pts = 16;
-      const per = Math.ceil(tiles / pts);
-      for (let i = 0; i < pts; i++) {
-        const u = startU + (1 - startU) * ((i + 0.5) / pts) * 0.92;
-        t.claimNearestEnemy(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, 2.4, per, side);
-      }
     }
   }
 
@@ -2401,7 +2121,7 @@ export class MatchEngine {
     if (s.tileTimer <= 0) {
       s.tileTimer = 0.055;
       const before = t.counts[s.side];
-      t.claimNearestEnemy(s.x, s.y, 1.15, Math.max(1, s.mega), s.side);
+      if(t.ownerAtPoint(s.x,s.y)>=0 && t.ownerAtPoint(s.x,s.y)!==s.side)t.claimNearestEnemy(s.x,s.y,0,s.mega,s.side);
       const gained = t.counts[s.side] - before;
       if (gained > 0) this.hits[s.side] = (this.hits[s.side] ?? 0) + gained;
     }
@@ -2434,8 +2154,8 @@ export class MatchEngine {
         m.kit.hijacks++;
       }
     } else if (owner) {
-      owner.kit.boomCatches++;
-      owner.kit.boomGlaives = Math.max(0, owner.kit.boomGlaives - 1);
+      owner.kit.boomCatches+=s.mega;
+      owner.kit.boomGlaives = Math.max(0, owner.kit.boomGlaives - s.mega);
       this.addFx({
         kind: 'glaiveCatch',
         x: owner.x,
@@ -2502,7 +2222,7 @@ export class MatchEngine {
       firstHitName: this.firstHitName,
       firstHitScaleLabel: this.firstHitScaleLabel,
       overtimeTriggered: this.sawOvertime,
-      overtimeTime: this.sawOvertime ? 30 : null,
+      overtimeTime: this.sawOvertime ? 25 : null,
       crateWinnerSide: null,
       crateWinAuto: false,
       crateWinBoth: false,

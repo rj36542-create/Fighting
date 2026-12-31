@@ -404,20 +404,7 @@ export function drawFighter(ctx: CanvasRenderingContext2D, body: FighterBody, ti
     ctx.restore();
   }
 
-  const size = r * 3.0 * (body.isMini ? 0.86 : 1);
-
-  const escalated = body.speedMult >= 1.5 || body.kit.bonusDamage >= 3 || body.buffs.includes('berserk') || body.buffs.includes('giant');
-  if (escalated && body.alive) {
-    ctx.save();
-    for (let i = 1; i <= 3; i++) {
-      ctx.globalAlpha = 0.18 - i * 0.04;
-      const gx = body.x - body.vx * 0.018 * i;
-      const gy = body.y - r * 0.35 - body.vy * 0.018 * i;
-      const gs = size * (1 - i * 0.05);
-      ctx.drawImage(spr, gx - gs / 2, gy - gs / 2, gs, gs);
-    }
-    ctx.restore();
-  }
+  const size = r * 3.0 * (body.isMini ? 0.86 * Math.min(2.2,1+Math.log1p(body.megaStacks)*.22) : 1);
 
   ctx.save();
   ctx.translate(body.x, body.y - r * 0.35);

@@ -41,11 +41,11 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#ef4444',
     accent: '#ffc4bd',
     hook: 'CRIMSON CLEAVE',
-    powerLine: 'every 2 border hits: +1 cleave depth (2 → 3 → 4 → 6 → 8 tiles)',
-    escalationLine: 'Lunge + broadsword sweep carves a straight trench deep into enemy land',
-    overdriveLine: 'Cleave depth grows every 2 border hits (2 → 3 → 4 → 6 → 8)',
+    powerLine: '+2 CLEAVE CELLS / 2 HITS',
+    escalationLine: 'Cuts a straight trench through enemy cells',
+    overdriveLine: '+2 CLEAVE CELLS / 2 HITS',
     directionStyle: 'CRIMSON BLADE',
-    doublingLine: 'Cleave depth grows every 2 border hits (2 → 3 → 4 → 6 → 8)',
+    doublingLine: '+2 CLEAVE CELLS / 2 HITS',
     fanComment: 'SWORD DASH',
     hp: 285,
     radius: 40,
@@ -64,11 +64,11 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#a3e635',
     accent: '#f0ffc2',
     hook: 'NEON FLURRY',
-    powerLine: 'every border hit: +1 flurry stab (2 → 3 → 5 → 8 strikes) and a small bounce speed ramp',
-    escalationLine: 'Neon afterimages + 0.2s crisscrossing twin-blade burst',
-    overdriveLine: 'Flurry grows every border hit (2 → 3 → 5 → 8)',
+    powerLine: '+1 FLURRY STRIKE / HIT',
+    escalationLine: 'Rapid edge strikes with accelerating rebounds',
+    overdriveLine: '+1 FLURRY STRIKE / HIT',
     directionStyle: 'NEON TWIN',
-    doublingLine: 'Flurry grows every border hit (2 → 3 → 5 → 8)',
+    doublingLine: '+1 FLURRY STRIKE / HIT',
     fanComment: 'DAGGER BLITZ',
     hp: 265,
     radius: 38,
@@ -87,11 +87,11 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#f59e0b',
     accent: '#ffe3ad',
     hook: 'TITAN CRUSHER',
-    powerLine: 'every 3 border slams doubles slam force and widens the crater (1×1 → 3×3 → 5×5 → 7×7)',
-    escalationLine: 'Wind-up slam + molten cracks + shockwave; twin ghost-hammers at tier 3+',
-    overdriveLine: 'Slam crater grows every 3 border hits (1×1 → 7×7 + twin slams)',
+    powerLine: '+1 SLAM RING / 3 HITS',
+    escalationLine: 'Expanding circular crater at the border',
+    overdriveLine: '+1 SLAM RING / 3 HITS',
     directionStyle: 'TITAN CRUSHER',
-    doublingLine: 'Slam crater grows every 3 border hits (1×1 → 7×7 + twin slams)',
+    doublingLine: '+1 SLAM RING / 3 HITS',
     fanComment: 'HAMMER CRATER',
     hp: 300,
     radius: 44,
@@ -110,18 +110,18 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#22c55e',
     accent: '#c3f9d6',
     hook: 'VOLLEY ARCHER',
-    powerLine: 'every 3 wall or border bounces: +1 arrow per fan volley (1 → 2 → 3 → 5 → 8 → 12)',
-    escalationLine: 'Bowstring draw + snapping fan of streaking golden arrows',
-    overdriveLine: '+1 arrow per volley every 3 bounces (1 → 2 → 3 → 5 → 8 → 12)',
+    powerLine: '+1 ARROW / 3 BOUNCES',
+    escalationLine: 'Fan volley on every wall or border rebound',
+    overdriveLine: '+1 ARROW / 3 BOUNCES',
     directionStyle: 'VOLLEY ARCHER',
-    doublingLine: '+1 arrow per volley every 3 bounces (1 → 2 → 3 → 5 → 8 → 12)',
+    doublingLine: '+1 ARROW / 3 BOUNCES',
     fanComment: 'BOW VOLLEY',
     hp: 265,
     radius: 39,
     baseSpeed: 375,
     weapon: { orbit: 42, reach: 44, hitRadius: 16, spin: 2.8, damage: 6.5, hitInterval: 0.5, knockback: 160, fireInterval: 1.25, projectileSpeed: 840 },
     scaling: { type: 'none', perHit: 0, label: 'VOLLEY' },
-    tuning: { arrowDamage: 6.6, arrowsEvery: 3, arrowCap: 9, arrowBounces: 1 },
+    tuning: { arrowDamage: 6.6, arrowsEvery: 3, arrowBounces: 1 },
   }),
   makeDef({
     id: 'clone',
@@ -133,18 +133,18 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#38bdf8',
     accent: '#c8ecff',
     hook: 'MITOSIS ORB',
-    powerLine: 'every 5 border hits splits every clone in two (1 → 2 → 4 → 8 → 16 → 24)',
-    escalationLine: 'Jelly-stretch split with cyan pop ring; clones bounce and hit the border everywhere',
-    overdriveLine: 'Clone count doubles every 5 border hits (cap 24)',
+    powerLine: '+1 CLONE / 2 HITS',
+    escalationLine: 'Permanent independent friendly-territory mini-clones',
+    overdriveLine: '+1 CLONE / 2 HITS',
     directionStyle: 'MITOSIS ORB',
-    doublingLine: 'Clone count doubles every 5 border hits (cap 24)',
+    doublingLine: '+1 CLONE / 2 HITS',
     fanComment: 'CLONE SWARM',
     hp: 275,
     radius: 40,
     baseSpeed: 430,
     weapon: { orbit: 44, reach: 46, hitRadius: 20, spin: 7.2, damage: 10.0, hitInterval: 0.27, knockback: 190 },
     scaling: { type: 'none', perHit: 0, label: 'CLONES' },
-    tuning: { cloneEvery: 3, cloneCap: 10, cloneHp: 96, cloneDamage: 12.0, cloneInterval: 0.22 },
+    tuning: { cloneEvery: 3, cloneHp: 96, cloneDamage: 12.0, cloneInterval: 0.22 },
   }),
   makeDef({
     id: 'shield',
@@ -156,18 +156,18 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#818cf8',
     accent: '#e0e5ff',
     hook: 'AEGIS PHALANX',
-    powerLine: 'captured tiles gain 2-hit armor; every 4 border hits fires a wide Phalanx Bulldozer Wave',
-    escalationLine: 'Gong flash + wide cyan hex energy wall shoving the frontline',
-    overdriveLine: 'Every 4th hit: Phalanx wave across 9 lanes; every capture gains 2-hit armor',
+    powerLine: '+1 PUSH WAVE / 4 HITS',
+    escalationLine: 'Captured cells absorb two enemy hits before flipping',
+    overdriveLine: '+1 PUSH WAVE / 4 HITS',
     directionStyle: 'AEGIS PHALANX',
-    doublingLine: 'Every 4th hit: Phalanx wave across 9 lanes; every capture gains 2-hit armor',
+    doublingLine: '+1 PUSH WAVE / 4 HITS',
     fanComment: 'SHIELD PHALANX',
     hp: 295,
     radius: 42,
     baseSpeed: 410,
     weapon: { orbit: 48, reach: 44, hitRadius: 23, spin: 2.8, damage: 8.0, hitInterval: 0.6, knockback: 360 },
     scaling: { type: 'none', perHit: 0, label: 'ARMOR' },
-    tuning: { parryHeal: 3, parryShock: 6.0, parryCooldown: 0.85, shieldArc: 1.15, parryChargeMax: 24, counterMult: 0.85 },
+    tuning: { parryHeal: 3, parryShock: 6.0, parryCooldown: 0.85, shieldArc: 1.15, counterMult: 0.85 },
   }),
   makeDef({
     id: 'boomerang',
@@ -179,18 +179,18 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#fb923c',
     accent: '#ffe3c7',
     hook: 'ORBIT CUTTER',
-    powerLine: 'every 3 caught glaives: +1 active glaive (1 → 2 → 3 → 4 → 6)',
-    escalationLine: 'Curved return loops with ribbon trails; slices on the way out and back',
-    overdriveLine: '+1 glaive every 3 catches (1 → 2 → 3 → 4 → 6)',
+    powerLine: '+1 GLAIVE / 3 RETURNS',
+    escalationLine: 'Glaives capture cells on their outward and return arcs',
+    overdriveLine: '+1 GLAIVE / 3 RETURNS',
     directionStyle: 'ORBIT CUTTER',
-    doublingLine: '+1 glaive every 3 catches (1 → 2 → 3 → 4 → 6)',
+    doublingLine: '+1 GLAIVE / 3 RETURNS',
     fanComment: 'GLAIVE ARC',
     hp: 275,
     radius: 40,
     baseSpeed: 440,
     weapon: { orbit: 44, reach: 48, hitRadius: 20, spin: 3.8, damage: 7.0, hitInterval: 0.52, knockback: 220, fireInterval: 1.3, projectileSpeed: 720 },
     scaling: { type: 'size', perHit: 0.08, label: 'GLAIVES' },
-    tuning: { boomGrow: 0.07, boomCap: 2.2, boomActiveCap: 4, boomHomingDelay: 0.45, boomReturnSpeed: 880 },
+    tuning: { boomGrow: 0.07, boomHomingDelay: 0.45, boomReturnSpeed: 880 },
   }),
   makeDef({
     id: 'laser',
@@ -202,11 +202,11 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#e879f9',
     accent: '#fbe0ff',
     hook: 'PRISM RAIL-CANNON',
-    powerLine: 'piercing beam every 2 hits; every 3 hits adds +1 beam (wall ricochet at 4+ beams)',
-    escalationLine: 'Charge ring + recoil + thick magenta-white beams with sparks',
-    overdriveLine: '+1 parallel beam every 3 border hits (up to 5, ricochets at 4+)',
+    powerLine: '+1 BEAM / 3 HITS',
+    escalationLine: 'Piercing beams claim every enemy cell along their path',
+    overdriveLine: '+1 BEAM / 3 HITS',
     directionStyle: 'PRISM RAIL-CANNON',
-    doublingLine: '+1 parallel beam every 3 border hits (up to 5, ricochets at 4+)',
+    doublingLine: '+1 BEAM / 3 HITS',
     fanComment: 'LASER SWEEP',
     hp: 265,
     radius: 39,
@@ -225,11 +225,11 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#2dd4bf',
     accent: '#c4fff5',
     hook: 'GRAVITY CORE',
-    powerLine: 'border pulse rips enemy tiles inward (+2 per 3 hits) and hijacks enemy projectiles',
-    escalationLine: 'Coil crackles with blue-red arcs; hijacked summons turn electric blue and attack their owner',
-    overdriveLine: 'Every 3 hits: +2 tiles ripped and wider hijack field',
+    powerLine: '+2 RIPPED CELLS / 3 HITS',
+    escalationLine: 'Growing pulse converts enemy projectiles',
+    overdriveLine: '+2 RIPPED CELLS / 3 HITS',
     directionStyle: 'GRAVITY CORE',
-    doublingLine: 'Every 3 hits: +2 tiles ripped and wider hijack field',
+    doublingLine: '+2 RIPPED CELLS / 3 HITS',
     fanComment: 'MAGNET PULSE',
     hp: 285,
     radius: 42,
@@ -248,18 +248,18 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#84cc16',
     accent: '#e8ffbe',
     hook: 'VENOM FANG',
-    powerLine: 'border hits infect enemy tiles; infected tiles spread to neighbors every 1.2s',
-    escalationLine: 'Twin fangs snap emerald droplets; contagion creeps tile by tile',
-    overdriveLine: 'Every 3 hits: faster contagion ticks and wider spread radius',
+    powerLine: '+1 VIRUS SPREAD / 3 HITS',
+    escalationLine: 'Contagion spreads faster and farther on each upgrade',
+    overdriveLine: '+1 VIRUS SPREAD / 3 HITS',
     directionStyle: 'VENOM FANG',
-    doublingLine: 'Every 3 hits: faster contagion ticks and wider spread radius',
+    doublingLine: '+1 VIRUS SPREAD / 3 HITS',
     fanComment: 'POISON BLEED',
     hp: 270,
     radius: 40,
     baseSpeed: 445,
     weapon: { orbit: 42, reach: 54, hitRadius: 19, spin: 4.6, damage: 6.4, hitInterval: 0.48, knockback: 185 },
     scaling: { type: 'none', perHit: 0, label: 'SPREAD' },
-    tuning: { poisonDps: 0.74, poisonCap: 12 },
+    tuning: { poisonDps: 0.74, },
   }),
   makeDef({
     id: 'vampire',
@@ -271,11 +271,11 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#b91c1c',
     accent: '#ffc9c9',
     hook: 'BLOOD SCYTHE',
-    powerLine: 'every 3 border slashes spawns 1 blood bat; every 6 tiles bitten spawns +1 bat (cap 12)',
-    escalationLine: 'Crimson scythe smear + flapping bats dive-biting enemy tiles',
-    overdriveLine: 'Bats spawn from border slashes and from every 6 tiles they bite',
+    powerLine: '+1 BAT / 3 HITS OR 6 BITES',
+    escalationLine: 'Bats fly across the frontline and claim enemy cells',
+    overdriveLine: '+1 BAT / 3 HITS OR 6 BITES',
     directionStyle: 'BLOOD SCYTHE',
-    doublingLine: 'Bats spawn from border slashes and from every 6 tiles they bite',
+    doublingLine: '+1 BAT / 3 HITS OR 6 BITES',
     fanComment: 'VAMPIRE SIPHON',
     hp: 280,
     radius: 41,
@@ -286,7 +286,7 @@ const BASE_STARTERS: FighterDef[] = [
   }),
 ];
 
-const WILDCARD_LINE = 'Shifts between Dash, Sniper, Bulldozer & Swarm every 5s while morphing weapons and doubling power';
+const WILDCARD_LINE = '+5 MAX ROLL / 5 HITS';
 
 const WILDCARD_FALLBACK: CustomFighterJson = {
   id: 'wildcard',
@@ -298,10 +298,10 @@ const WILDCARD_FALLBACK: CustomFighterJson = {
   weaponName: 'Chaos D20',
   color: '#facc15',
   accent: '#fff4b8',
-  hook: 'CHAOS SHIFTER',
+  hook: 'CHAOS ROLL',
   powerLine: WILDCARD_LINE,
-  escalationLine: 'Rolls a new fighter identity every 5s with its real power, math and animation',
-  overdriveLine: 'Rolls a new identity every 5s (keeps live summons and viruses)',
+  escalationLine: 'Rolls a number on every border hit and captures connected enemy cells',
+  overdriveLine: '+5 MAX ROLL / 5 HITS',
   fanComment: 'WILDCARD CHAOS',
 };
 
@@ -346,7 +346,7 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
     archetype = 'wildcard';
     behavior = 'bow';
     weapon = { orbit: 42, reach: 44, hitRadius: 16, spin: 3.2, damage: 6.5, hitInterval: 0.3, knockback: 150, fireInterval: 1.0, projectileSpeed: 800 };
-    tuning = { arrowDamage: 6.5, arrowsEvery: 3, arrowCap: 9, arrowBounces: 1 };
+    tuning = { arrowDamage: 6.5, arrowsEvery: 3, arrowBounces: 1 };
     scalingLabel = 'VOLLEY';
     powerLine ??= 'fires scaling arrow lanes across the arena';
   } else if (raw === 'scythe') {
@@ -373,7 +373,7 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
     archetype = 'wildcard';
     behavior = 'poison';
     weapon = { orbit: 42, reach: 54, hitRadius: 19, spin: 6.2, damage: 6.6, hitInterval: 0.3, knockback: 170 };
-    tuning = { poisonDps: 1.1, poisonCap: 12 };
+    tuning = { poisonDps: 1.1 };
     scalingLabel = 'SPREAD';
     powerLine ??= 'drops toxic bio-pools that bleed across enemy tiles';
   } else if (raw === 'melee') {
@@ -400,16 +400,16 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
   if (!powerLine) {
     powerLine =
       scalingType === 'damage'
-        ? `doubles territory capture power every 5s`
+        ? `scales territory capture on border hits`
         : scalingType === 'speed'
-          ? `gains +${Math.round(perHit * 100)}% speed and doubles every 5s`
+          ? `gains +${Math.round(perHit * 100)}% rebound speed`
           : scalingType === 'size'
-            ? `grows weapon reach by ${Math.round(perHit * 100)}% and doubles every 5s`
+            ? `grows weapon reach by ${Math.round(perHit * 100)}% on each hit`
             : 'fights with a custom fan-made weapon';
   }
 
   const scaling: ScalingSpec = wildcardSlot
-    ? { type: 'none', perHit: 0, label: 'FORM' }
+    ? { type: 'none', perHit: 0, label: 'ROLL' }
     : { type: scalingType, perHit, label: scalingLabel };
   if (!wildcardSlot) {
     if (behavior === 'bow') {
@@ -429,11 +429,11 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
     kind: isWildcardSlot ? 'starter' : 'custom',
     color,
     accent,
-    hook: (json.hook || (wildcardSlot ? 'CHAOS SHIFTER' : 'TERRITORY')).replace(/\s*·\s*2x.*$/i, '').toUpperCase(),
+    hook: (json.hook || (wildcardSlot ? 'CHAOS ROLL' : 'TERRITORY')).replace(/\s*·\s*2x.*$/i, '').toUpperCase(),
     powerLine,
-    escalationLine: json.escalationLine ?? (wildcardSlot ? WILDCARD_LINE : `Scales every 5s: ${json.hook || `+${perHit} ${scaling.label}`}`),
+    escalationLine: wildcardSlot ? 'Rolls connected enemy cells on every border hit' : (json.escalationLine ?? 'Scales on border hits'),
     overdriveLine: json.overdriveLine ?? 'Custom territory scaling',
-    directionStyle: wildcardSlot ? 'CHAOS SHIFTER' : 'DIRECTIONAL BRAWLER',
+    directionStyle: wildcardSlot ? 'CHAOS ROLL' : 'DIRECTIONAL BRAWLER',
     doublingLine: json.overdriveLine ?? 'Custom territory scaling',
     fanComment: json.fanComment || `${name} V3`.toUpperCase(),
     hp,

@@ -6,8 +6,9 @@ import { ArenaArt } from './arenas';
 import { CAMERA_CENTER, Camera } from './camera';
 import { JuiceSystem } from './juice';
 import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './spriteStack';
-import { TileSpriteCache, drawBeveledTile, drawPowerTile, rgbaHex } from './territoryTiles';
-import { roundRectPath } from './text';
+import { FLIP_TIME } from '../physics/territory';
+import { drawPowerTile, rgbaHex, shadeHex } from './territoryTiles';
+import { drawText } from './text';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 
 export interface CameraFocus {
@@ -24,7 +25,7 @@ export interface CameraFocus {
 }
 
 /**
- * Full 2.5D battle pass: cached tabletop arena → 24x28 territory grid →
+ * Full 2.5D battle pass: cached tabletop arena → 224-cell Voronoi territory grid →
  * power tiles & hazards → pillars → fighters & telegraphs → projectiles → beams → juice.
  */
 export class WorldRenderer {
@@ -33,7 +34,7 @@ export class WorldRenderer {
   readonly arenaArt: ArenaArt;
   readonly theme: ArenaTheme;
   private readonly seed: number;
-  private readonly tileCache = new TileSpriteCache();
+  private boardPaths: Path2D[] | null = null;
 
   constructor(theme: ArenaTheme, seed: number) {
     this.theme = theme;
@@ -45,7 +46,7 @@ export class WorldRenderer {
   updateCamera(engine: MatchEngine, _dt: number, focus: CameraFocus = {}): void {
     // Camera is locked to the arena center (540, 895) and micro-zooms 1.00 → 1.08.
     const zoomBias = clamp(focus.zoomBias ?? 0, 0, 0.08);
-    let zoom = 1.0 + zoomBias;
+    let zoom = 1.0 + Math.min(zoomBias, 0.012);
     if (focus.intro) {
       zoom = 1.03 + 0.02 * clamp((focus.introT ?? 0) / 4, 0, 1);
     } else if (!engine.finished && engine.escalation.suddenDeath) {
@@ -77,7 +78,7 @@ export class WorldRenderer {
 
     const outer = engine.arena;
 
-    // 2. V3 24x28 Territory Grid clipped to the arena floor.
+    // 2. Voronoi Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine, time);
     this.drawTrails(ctx, engine, time);
 
@@ -122,7 +123,10 @@ export class WorldRenderer {
       ctx.stroke();
       ctx.restore();
     }
-    for (const b of bodies) drawFighter(ctx, b, time);
+    for (const b of bodies) {
+      drawFighter(ctx,b,time);
+      if(b.kit.wildIs)drawText(ctx,String(b.kit.wildRoll),b.x,b.y,{size:27,role:'mono',weight:800,fill:'#ffffff',stroke:'#10121c',strokeWidth:5,shadow:null});
+    }
 
     // 7. Projectiles (arrows, homing boomerangs).
     for (const p of engine.projectiles) drawProjectile(ctx, p, time);
@@ -150,29 +154,26 @@ export class WorldRenderer {
 
   /** Clean geometric neon bounce trail behind each fighter (own tiles are never painted). */
   private drawTrails(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const b of engine.bodies) {
-      if (!b.alive || b.trail.length < 2) continue;
-      ctx.strokeStyle = b.accent;
-      ctx.shadowColor = b.accent;
-      for (let i = 1; i < b.trail.length; i++) {
-        const p0 = b.trail[i - 1];
-        const p1 = b.trail[i];
-        const age = time - p1.t;
-        const a = Math.max(0, 1 - age / 0.34) * (i / b.trail.length);
-        if (a <= 0.02) continue;
-        ctx.globalAlpha = a * 0.55;
-        ctx.shadowBlur = 0;
-        ctx.lineWidth = 3 + 10 * a * (b.kit.behavior === 'melee' ? 1.25 : 1);
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.stroke();
+    const t=engine.territory;
+    for(let side=0;side<engine.sideCount;side++){
+      ctx.save();
+      const clip=new Path2D();
+      for(let i=0;i<t.total;i++)if(t.owners[i]===side && this.boardPaths)clip.addPath(this.boardPaths[i]);
+      ctx.clip(clip);
+      ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowBlur=0;
+      for(const b of engine.bodies){
+        if(!b.alive||b.side!==side||b.trail.length<2)continue;
+        ctx.strokeStyle=b.accent;
+        for(let i=1;i<b.trail.length;i++){
+          const p0=b.trail[i-1],p1=b.trail[i];
+          const alpha=Math.max(0,1-(time-p1.t)/0.34)*(i/b.trail.length);
+          if(alpha<=0.02)continue;
+          ctx.globalAlpha=alpha*0.65;ctx.lineWidth=3+alpha*7;
+          ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
+        }
       }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   /** Animated summons: flapping blood bats, streaking arrows, ribbon-trailed glaives, blood orbs. */
@@ -811,183 +812,72 @@ export class WorldRenderer {
   }
 
   private drawTerritoryGrid(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
-    const t = engine.territory;
-    const a = engine.arena;
-    const tw = t.tileW;
-    const th = t.tileH;
-    const cols = t.cols;
-    const rows = t.rows;
-    const colors = engine.sideColors;
-    const accents = engine.sideAccents;
-    const sprites: Array<CanvasImageSource | null> = [];
-    for (let i = 0; i < 3; i++) {
-      sprites.push(this.tileCache.getSprite(tw, th, colors[i] ?? '#333333', accents[i] ?? '#ffffff'));
-    }
-    const col = (o: number) => colors[o] ?? '#333333';
-    const acc = (o: number) => accents[o] ?? '#ffffff';
-
+    const t=engine.territory, a=engine.arena, tw=t.tileW, th=t.tileH;
+    if(!this.boardPaths)this.boardPaths=t.cells.map(cell=>{
+      const path=new Path2D();
+      cell.polygon.forEach((p,i)=>i===0?path.moveTo(p.x,p.y):path.lineTo(p.x,p.y));
+      path.closePath();return path;
+    });
+    const paths=this.boardPaths;
     ctx.save();
-    roundRectPath(ctx, a.x, a.y, a.w, a.h, 24);
-    ctx.clip();
-
-    // Base pass: steady cached 2.5D tiles for every side.
-    const animated: number[] = [];
-    for (let r = 0; r < rows; r++) {
-      const ty = a.y + r * th;
-      for (let c = 0; c < cols; c++) {
-        const idx = r * cols + c;
-        const flip = t.flipTimers[idx];
-        if (flip > 0.002) {
-          animated.push(idx);
-          continue;
-        }
-        const owner = Math.min(2, t.owners[idx]);
-        const tx = a.x + c * tw;
-        const sp = sprites[owner];
-        if (sp) ctx.drawImage(sp, tx, ty, tw, th);
-        else drawBeveledTile(ctx, tx, ty, tw, th, col(owner), acc(owner));
-
-        // Poison contagion: pulsing neon-green overlay + rising bubbles.
-        if (t.infected[idx]) {
-          const pulse = 0.5 + 0.5 * Math.sin(time * 7 + idx * 0.73);
-          ctx.fillStyle = `rgba(132, 204, 22, ${0.22 + 0.32 * pulse})`;
-          ctx.fillRect(tx + 1, ty + 1, tw - 2, th - 2);
-          ctx.strokeStyle = `rgba(236, 252, 203, ${0.35 + 0.5 * pulse})`;
-          ctx.lineWidth = 1.6;
-          ctx.strokeRect(tx + 2.5, ty + 2.5, tw - 5, th - 5);
-          const bx = tx + tw * (0.3 + 0.4 * ((idx * 37 + Math.floor(time * 2)) % 10) / 10);
-          const by = ty + th * (0.65 - 0.35 * ((time * 0.9 + idx * 0.17) % 1));
-          ctx.fillStyle = `rgba(236, 252, 203, ${0.55 + 0.35 * pulse})`;
-          ctx.beginPath(); ctx.arc(bx, by, 2.2 + pulse * 1.2, 0, 6.283); ctx.fill();
-        }
-
-        // Shield armor: glowing blue hex-rune rim (brighter with 2 armor points).
-        const arm = t.armor[idx];
-        if (arm > 0) {
-          const pulse = 0.6 + 0.4 * Math.sin(time * 5 + idx * 0.5);
-          const cx = tx + tw / 2;
-          const cy = ty + th / 2;
-          const hr = Math.min(tw, th) * (arm >= 2 ? 0.4 : 0.31);
-          ctx.save();
-          ctx.globalAlpha = (arm >= 2 ? 0.95 : 0.65) * pulse;
-          ctx.strokeStyle = '#67e8f9';
-          ctx.shadowColor = '#22d3ee';
-          ctx.shadowBlur = 0;
-          ctx.lineWidth = arm >= 2 ? 2.6 : 1.8;
-          ctx.beginPath();
-          for (let k = 0; k <= 6; k++) {
-            const ang = (k * Math.PI) / 3 + Math.PI / 6;
-            const hx = cx + Math.cos(ang) * hr;
-            const hy = cy + Math.sin(ang) * hr;
-            if (k === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
-          }
-          ctx.closePath();
-          ctx.stroke();
-          if (arm >= 2) {
-            ctx.beginPath();
-            ctx.moveTo(cx, cy - hr * 0.5);
-            ctx.lineTo(cx, cy + hr * 0.5);
-            ctx.moveTo(cx - hr * 0.42, cy);
-            ctx.lineTo(cx + hr * 0.42, cy);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-      }
-    }
-
-    // Pop pass: mid-flip tiles pop 0.35 → 1.12 → 1.0 with a white flash + ripple (130 ms).
-    for (let i = 0; i < animated.length; i++) {
-      const idx = animated[i];
-      const r = (idx / cols) | 0;
-      const c = idx % cols;
-      const tx = a.x + c * tw;
-      const ty = a.y + r * th;
-      const owner = Math.min(2, t.owners[idx]);
-      const u = Math.min(1, Math.max(0, 1 - t.flipTimers[idx] / 0.13));
-      const scale = u < 0.4 ? 1 - (u / 0.4) * 0.65 : u < 0.75 ? 0.35 + ((u - 0.4) / 0.35) * 0.77 : 1.12 - ((u - 0.75) / 0.25) * 0.12;
-      const flash = 1 - u;
-      // Shockwave ripple ring expanding past the tile footprint.
-      const cx = tx + tw / 2;
-      const cy = ty + th / 2;
-      ctx.save();
-      ctx.globalAlpha = flash * 0.85;
-      ctx.strokeStyle = acc(owner);
-      ctx.lineWidth = 3.5 * flash + 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 8 + 34 * u, 0, 6.283);
-      ctx.stroke();
-      ctx.restore();
-      const sp = sprites[owner];
-      if (sp) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(scale, scale);
-        ctx.globalAlpha = 1;
-        ctx.drawImage(sp, -tw / 2, -th / 2, tw, th);
-        if (flash > 0.02) {
-          ctx.fillStyle = `rgba(255,255,255,${flash * 0.8})`;
-          ctx.fillRect(-tw / 2 + 2, -th / 2 + 2, tw - 4, th - 4);
-        }
+    ctx.beginPath();ctx.rect(a.x,a.y,a.w,a.h);ctx.clip();
+    ctx.shadowBlur=0;
+    ctx.fillStyle='#090c16';ctx.fillRect(a.x,a.y,a.w,a.h);
+    const base=engine.sideColors.map(color=>shadeHex(color,0.29));
+    const locked=engine.sideColors.map(color=>shadeHex(color,0.58));
+    const accents=engine.sideColors.map(color=>rgbaHex(color,0.38));
+    for(let idx=0;idx<t.total;idx++){
+      const path=paths[idx], owner=t.owners[idx], p=t.cells[idx].center;
+      ctx.fillStyle=t.locked[idx]?locked[owner]:base[owner];
+      ctx.fill(path);
+      ctx.lineWidth=1.6;ctx.strokeStyle='#111523';ctx.stroke(path);
+      ctx.save();ctx.clip(path);
+      // Soft color wash and an inset facet follow the actual polygon.
+      ctx.globalAlpha=0.25;ctx.fillStyle=accents[owner];
+      ctx.translate(p.x,p.y);ctx.scale(0.82,0.82);ctx.translate(-p.x,-p.y);
+      ctx.fill(path);ctx.restore();
+      if(t.locked[idx]){
+        ctx.save();ctx.translate(p.x,p.y);ctx.scale(.82,.82);ctx.translate(-p.x,-p.y);
+        ctx.strokeStyle=rgbaHex(engine.sideAccents[owner],0.88);ctx.lineWidth=2.7;ctx.stroke(path);
         ctx.restore();
-      } else {
-        drawBeveledTile(ctx, tx, ty, tw, th, col(owner), acc(owner), { scale, flash: Math.min(1, flash) });
+        ctx.strokeStyle='rgba(255,255,255,.78)';ctx.lineWidth=2.4;
+        ctx.beginPath();ctx.moveTo(p.x-6,p.y);ctx.lineTo(p.x-1,p.y+5);ctx.lineTo(p.x+8,p.y-6);ctx.stroke();
+      } else if(t.armor[idx]){
+        ctx.save();ctx.translate(p.x,p.y);ctx.scale(.85,.85);ctx.translate(-p.x,-p.y);
+        ctx.strokeStyle=t.armor[idx]>1?'#67e8f9':'#528b9e';ctx.lineWidth=2;ctx.stroke(path);ctx.restore();
+      }
+      if(t.infected[idx]){
+        ctx.fillStyle=`rgba(132,204,22,${0.2+0.14*Math.sin(time*8+idx)})`;ctx.fill(path);
+      }
+      const flash=t.flipTimers[idx]/FLIP_TIME;
+      if(flash>0){
+        ctx.save();ctx.clip(path);ctx.translate(p.x,p.y);ctx.scale(0.9+0.2*flash,0.9+0.2*flash);ctx.translate(-p.x,-p.y);
+        ctx.fillStyle=`rgba(255,255,255,${0.55*flash})`;ctx.fill(path);ctx.restore();
       }
     }
-
-    // Frontline: sharp glowing white contour tracing every boundary between opposing territories.
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (let pass = 0; pass < 2; pass++) {
+    // Draw each shared edge exactly once. No outline on the external wall.
+    const border=new Path2D();
+    const frontier: {a:{x:number,y:number},b:{x:number,y:number}}[]=[];
+    for(let i=0;i<t.total;i++)for(const edge of t.cells[i].edges){
+      if(edge.neighbor<=i || t.owners[edge.neighbor]===t.owners[i])continue;
+      border.moveTo(edge.a.x,edge.a.y);border.lineTo(edge.b.x,edge.b.y);frontier.push(edge);
+    }
+    ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=13;ctx.stroke(border);
+    ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=7;ctx.stroke(border);
+    ctx.strokeStyle='#fff';ctx.lineWidth=2.8;ctx.stroke(border);
+    // Electric pulse travels across nearby frontier segments, not outer walls.
+    for(const ripple of engine.ripples){
+      const u=(time-ripple.t)/.3;if(u<0||u>1)continue;
+      const radius=u*3.8*Math.max(tw,th);
       ctx.beginPath();
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const idx = r * cols + c;
-          const o = t.owners[idx];
-          const x = a.x + c * tw;
-          const y = a.y + r * th;
-          // Right neighbor differs → vertical segment.
-          if (c < cols - 1) {
-            const ro = t.owners[idx + 1];
-            if (ro !== o) {
-              // Split boundary between the two tiles for a crisp seam.
-              const sx = x + tw;
-              ctx.moveTo(sx, y);
-              ctx.lineTo(sx, y + th);
-            }
-          }
-          // Bottom neighbor differs → horizontal segment.
-          if (r < rows - 1) {
-            const bo = t.owners[idx + cols];
-            if (bo !== o) {
-              const sy = y + th;
-              ctx.moveTo(x, sy);
-              ctx.lineTo(x + tw, sy);
-            }
-          }
-        }
+      for(const e of frontier){
+        const d=Math.hypot((e.a.x+e.b.x)/2-ripple.x,(e.a.y+e.b.y)/2-ripple.y);
+        if(Math.abs(d-radius)>tw*.8)continue;
+        ctx.moveTo(e.a.x,e.a.y);ctx.lineTo(e.b.x,e.b.y);
       }
-      if (pass === 0) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-        ctx.lineWidth = 16;
-        ctx.shadowColor = '#ffffff';
-        ctx.shadowBlur = 26;
-      } else {
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-        ctx.lineWidth = 8;
-        ctx.shadowColor = '#ffffff';
-        ctx.shadowBlur = 0;
-      }
-      ctx.stroke();
+      ctx.strokeStyle=`rgba(170,235,255,${1-u})`;ctx.lineWidth=8*(1-u)+2;ctx.stroke();
     }
-    // Crisp pure-white core line with gentle energy pulse.
-    ctx.shadowColor = '#ffffff';
-    ctx.shadowBlur = 8;
-    ctx.strokeStyle = `rgba(255,255,255,${0.9 + 0.1 * Math.sin(time * 6)})`;
-    ctx.lineWidth = 3.4;
-    ctx.stroke();
-    ctx.restore();
 
     // Bubbling Toxic/Acid Pools left by Poison & Overclocked trails.
     for (const pool of t.toxicPools) {

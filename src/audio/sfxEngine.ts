@@ -42,7 +42,7 @@ export class SfxEngine {
       try {
         this.ctx = new Ctor();
         this.master = this.ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : 0.8;
+        this.master.gain.value = this.muted ? 0 : 0.62;
         const comp = this.ctx.createDynamicsCompressor();
         comp.threshold.value = -16;
         comp.knee.value = 20;
@@ -94,7 +94,7 @@ export class SfxEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.02);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.62, this.ctx.currentTime, 0.02);
   }
 
   resetLog(): void {
@@ -112,7 +112,7 @@ export class SfxEngine {
    * @param opts timeline time `t`, pan, gain, optional fixed pitch
    */
   play(type: SfxType, opts: PlayOptions = {}): SfxEvent {
-    const pitch = opts.pitch ?? 1 + this.pitchRng.range(-0.12, 0.12);
+    const pitch = opts.pitch ?? 1 + this.pitchRng.range(-0.08, 0.08);
     const ev: SfxEvent = {
       t: opts.t ?? this.liveClock,
       type,
@@ -151,6 +151,7 @@ export class SfxEngine {
     const p = this.ctx.createStereoPanner();
     p.pan.value = pan;
     p.connect(this.master);
+    setTimeout(()=>p.disconnect(),2500);
     return p;
   }
 
@@ -240,6 +241,27 @@ export class SfxEngine {
     const layers = SAMPLE_LAYERS[ev.type];
     if (layers) for (const [name, lvl] of layers) this.sampleLayer(dest, when, name, lvl * g, p);
     switch (ev.type) {
+      case 'border_pop':
+        this.tone(dest,when,.065,1180*p,480*p,.65*g,'triangle');
+        this.noise(dest,when,.025,.22*g,{hp:1600,lp:5500});
+        break;
+      case 'tile_tick':
+        this.tone(dest,when,.035,1500*p,900*p,.58*g,'sine');
+        break;
+      case 'lock_start_chime':
+        [440,660,880,1320].forEach((f,i)=>this.tone(dest,when+i*.065,.26,f*p,f*p,.35*g,'triangle'));
+        break;
+      case 'lock_click':
+        this.tone(dest,when,.075,830*p,310*p,.63*g,'triangle');
+        this.noise(dest,when,.04,.24*g,{hp:900,lp:3900});
+        break;
+      case 'countdown_tick':
+        this.tone(dest,when,.16,150*p,55*p,.8*g,'sine');
+        this.tone(dest,when,.07,1300*p,600*p,.3*g,'triangle');
+        break;
+      case 'victory_chord':
+        [523.25,659.25,783.99,1046.5].forEach((f,i)=>this.tone(dest,when+i*.025,.46,f*p,f*p,.25*g,'triangle'));
+        break;
       case 'card_drop_thud':
         this.tone(dest, when, 0.22, 150 * p, 52 * p, 0.8 * g, 'sine', { decay: 0.1 });
         this.noise(dest, when, 0.12, 0.45 * g, { lp: 400 });

@@ -7,6 +7,12 @@
 import { SAMPLE_BANK_B64 } from './sampleBank';
 
 export type SfxType =
+  | 'border_pop'
+  | 'tile_tick'
+  | 'lock_start_chime'
+  | 'lock_click'
+  | 'countdown_tick'
+  | 'victory_chord'
   | 'card_drop_thud'
   | 'bell_start'
   | 'weapon_clash'
@@ -54,6 +60,7 @@ export interface SfxEvent {
 }
 
 export const DEFAULT_GAINS: Record<SfxType, number> = {
+  border_pop: 0.42, tile_tick: 0.23, lock_start_chime: 0.68, lock_click: 0.43, countdown_tick: 0.62, victory_chord: 0.7,
   card_drop_thud: 0.85,
   bell_start: 0.7,
   weapon_clash: 0.5,
@@ -183,9 +190,9 @@ export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = 
   bell_start: [['bell_heavy_0', 0.55]],
   weapon_clash: [['metal_heavy_0', 0.62], ['metal_medium_0', 0.32]],
   parry_clang: [['metal_light_0', 0.72], ['metal_heavy_1', 0.4]],
-  flesh_hit_pop: [['punch_heavy_0', 0.42]],
+
   ko_shatter: [['glass_heavy_0', 0.7], ['punch_heavy_1', 0.4]],
-  hammer_slam: [['plate_heavy_0', 0.78]],
+  hammer_slam: [['plate_heavy_0', 0.22]],
   combo_hit: [['metal_light_1', 0.42]],
   last_stand: [['plate_heavy_1', 0.45]],
   sword_slash: [['metal_medium_0', 0.3]],
@@ -340,6 +347,27 @@ function playEvent(L: Float32Array, R: Float32Array, sr: number, ev: SfxEvent, r
     for (const [name, lvl] of layers) addSample(L, R, sr, t, name, lvl * g, pan, p);
   }
   switch (ev.type) {
+    case 'border_pop':
+      addTone(L,R,sr,t,.065,{f0:1180*p,f1:480*p,wave:'tri',gain:.65*g,pan,decay:34});
+      addNoise(L,R,sr,t,.025,rand,{gain:.22*g,pan,hp:1600,lp:5500,decay:64});
+      break;
+    case 'tile_tick':
+      addTone(L,R,sr,t,.035,{f0:1500*p,f1:900*p,wave:'sine',gain:.58*g,pan,decay:55});
+      break;
+    case 'lock_start_chime':
+      [440,660,880,1320].forEach((f,i)=>addTone(L,R,sr,t+i*.065,.26,{f0:f*p,f1:f*p,wave:'tri',gain:.35*g,pan,decay:14}));
+      break;
+    case 'lock_click':
+      addTone(L,R,sr,t,.075,{f0:830*p,f1:310*p,wave:'tri',gain:.63*g,pan,decay:38});
+      addNoise(L,R,sr,t,.04,rand,{gain:.24*g,pan,hp:900,lp:3900,decay:55});
+      break;
+    case 'countdown_tick':
+      addTone(L,R,sr,t,.16,{f0:150*p,f1:55*p,wave:'sine',gain:.8*g,pan,decay:20});
+      addTone(L,R,sr,t,.07,{f0:1300*p,f1:600*p,wave:'tri',gain:.3*g,pan,decay:40});
+      break;
+    case 'victory_chord':
+      [523.25,659.25,783.99,1046.5].forEach((f,i)=>addTone(L,R,sr,t+i*.025,.46,{f0:f*p,f1:f*p,wave:'tri',gain:.25*g,pan,decay:8}));
+      break;
     case 'card_drop_thud': {
       addTone(L, R, sr, t, 0.24, { f0: 150 * p, f1: 52 * p, wave: 'sine', gain: 0.75 * g, pan, decay: 12, glide: 0.8 });
       addNoise(L, R, sr, t, 0.12, rand, { gain: 0.3 * g, pan, lp: 420, decay: 22 });

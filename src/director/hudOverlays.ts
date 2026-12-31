@@ -258,12 +258,7 @@ export function commentBaitLine2Anchors(): WordAnchor[] {
 /* ------------------------------------------------------------------ */
 
 export class HudRenderer {
-  private lagHp: [number, number] = [0, 0];
-  private lagInit = false;
-  reset(): void {
-    this.lagHp = [0, 0];
-    this.lagInit = false;
-  }
+  reset(): void {}
 
   draw(ctx: CanvasRenderingContext2D, s: HudState): void {
     ctx.save();
@@ -513,244 +508,54 @@ export class HudRenderer {
   /* ------------------------------ fight ----------------------------- */
 
   private drawFightHud(ctx: CanvasRenderingContext2D, s: HudState): void {
-    const e = s.engine;
-    const pctA = e.territory.pct(0);
-    const pctB = e.territory.pct(1);
-    const targetFrac = e.territory.frac(0);
-    if (!this.lagInit) {
-      this.lagHp[0] = targetFrac;
-      this.lagInit = true;
-    } else {
-      const rate = 1 - Math.exp(-10 * s.dt);
-      this.lagHp[0] += (targetFrac - this.lagHp[0]) * rate;
+    const e=s.engine,t=e.territory;
+    const colors=e.sideColors;
+    const margin=36, width=1008;
+    const avg=e.averageCells;
+    const half=Math.ceil(t.total/2);
+    drawCard(ctx,margin,42,width,274,20,{fill:'#101520',stroke:'#353e50',strokeWidth:2,shadowY:0});
+    const columns=width/e.sideCount;
+    for(let side=0;side<e.sideCount;side++){
+      const def=e.defs[side], b=e.getPrimary(side), left=margin+side*columns;
+      const center=left+columns/2;
+      drawFighterBadge(ctx,left+42,82,22,colors[side],def.accent,{emblem:def.archetype});
+      drawText(ctx,def.name,left+76,82,{size:28,role:'display',align:'left',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-92,minSize:18});
+      drawText(ctx,def.powerLine.toUpperCase(),center,117,{size:23,role:'mono',weight:800,fill:colors[side],strokeWidth:0,shadow:null,maxWidth:columns-24,minSize:12});
+      drawText(ctx,b?e.liveStat(b):'',center,150,{size:27,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:columns-28,minSize:16});
+      drawText(ctx,`${t.counts[side]} CELLS  ·  AVG ${avg[side].toFixed(1)}`,center,235,{size:25,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-24,minSize:14});
+      const lock=t.lockActive?`LOCKED ${t.lockedCounts[side]} / ${half}`:'';
+      drawText(ctx,lock,center,264,{size:24,role:'mono',weight:800,fill:colors[side],strokeWidth:0,shadow:null,maxWidth:columns-20});
     }
-    const smoothFrac = clamp(this.lagHp[0], 0.02, 0.98);
-
-    // 1. Subtle top Chaos pill.
-    const chaosLabel = `CHAOS: ${s.chaos.name}`;
-    const cw = Math.min(820, measureText(ctx, chaosLabel, { size: 20, role: 'mono', weight: 800 }) + 58);
-    const sd = e.escalation.suddenDeath;
-    drawCard(ctx, OUTRO_GEOM.cx - cw / 2, 52, cw, 38, 19, { fill: 'rgba(20,24,36,0.9)', stroke: sd ? PALETTE.red : withAlpha(PALETTE.gold, 0.65), strokeWidth: 3, shadowColor: '#070a12', shadowY: 4 });
-    ctx.beginPath();
-    ctx.arc(OUTRO_GEOM.cx - cw / 2 + 24, 71, 7, 0, Math.PI * 2);
-    ctx.fillStyle = sd ? PALETTE.red : PALETTE.gold;
-    ctx.fill();
-    drawText(ctx, chaosLabel, OUTRO_GEOM.cx + 10, 72, { size: 20, role: 'mono', weight: 800, fill: sd ? '#ffd7d2' : PALETTE.paper, strokeWidth: 0, shadow: null, letterSpacing: '0.5px' });
-
-    // 2. Fighter names, rank badges, and centered clock pill (56..1024).
-    const colA = e.sideColors[0];
-    const colB = e.sideColors[1];
-    this.drawNameRow(ctx, s.defA, s.rankA, 56, 130, 'left', colA);
-    this.drawNameRow(ctx, s.defB, s.rankB, 1024, 130, 'right', colB);
-
-    // Center clock pill cleanly between names.
-    drawCard(ctx, 480, 106, 120, 48, 14, { fill: sd ? '#3a1518' : 'rgba(20,24,36,0.94)', stroke: sd ? PALETTE.red : withAlpha(PALETTE.gold, 0.72), strokeWidth: 3.5, shadowColor: '#070a12', shadowY: 5 });
-    drawText(ctx, formatClock(e.time), 540, 131, { size: 25, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null });
-
-    // 2b. Tier-up HUD pulse: the top HUD scale bars and clock glow and swell briefly. No text.
-    const pulse = clamp(s.tierPulse, 0, 1);
-    if (pulse > 0.01) {
-      const sw = 1 + 0.045 * pulse * Math.abs(Math.sin(pulse * Math.PI * 3));
-      ctx.save();
-      ctx.translate(OUTRO_GEOM.cx, 118);
-      ctx.scale(sw, sw);
-      ctx.globalAlpha = 0.55 * pulse;
-      roundRectPath(ctx, -500, -84, 1000, 96, 22);
-      ctx.strokeStyle = s.tierPulseColor;
-      ctx.lineWidth = 6 + 6 * pulse;
-      ctx.stroke();
-      ctx.restore();
+    const x=margin+15,y=172,w=width-30,h=38;
+    ctx.save();roundRectPath(ctx,x,y,w,h,12);ctx.clip();
+    let offset=x;
+    for(let i=0;i<e.sideCount;i++){
+      const span=w*t.frac(i);ctx.fillStyle=colors[i];ctx.fillRect(offset,y,span,h);offset+=span;
+      if(i<e.sideCount-1){ctx.fillStyle='#fff';ctx.fillRect(offset-2,y,4,h);}
     }
-
-    // 3. Territory Tug-of-War Bar (x: 56..1024, y: 164, w: 968, h: 48).
-    const bx = 56;
-    const by = 164;
-    const bw = 968;
-    const bh = 48;
-    drawCard(ctx, bx, by, bw, bh, 24, { fill: '#0b0e18', stroke: PALETTE.ink, strokeWidth: 5, shadowColor: '#070a12', shadowY: 6 });
-
-    ctx.save();
-    roundRectPath(ctx, bx + 5, by + 5, bw - 10, bh - 10, 19);
-    ctx.clip();
-    const innerX = bx + 5;
-    const innerW = bw - 10;
-    const splitX = innerX + smoothFrac * innerW;
-
-    // Left territory fill.
-    const gA = ctx.createLinearGradient(innerX, by, splitX, by);
-    gA.addColorStop(0, colA);
-    gA.addColorStop(1, e.sideAccents[0]);
-    ctx.fillStyle = gA;
-    ctx.fillRect(innerX, by + 5, Math.max(0, splitX - innerX), bh - 10);
-
-    // Right territory fill.
-    const gB = ctx.createLinearGradient(splitX, by, innerX + innerW, by);
-    gB.addColorStop(0, e.sideAccents[1]);
-    gB.addColorStop(1, colB);
-    ctx.fillStyle = gB;
-    ctx.fillRect(splitX, by + 5, Math.max(0, innerX + innerW - splitX), bh - 10);
-
-    // Top specular glass highlight.
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(innerX + 4, by + 7, innerW - 8, 6);
-
-    // 50% center tick + glowing battlefront seam.
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(bx + bw / 2 - 1, by + 6, 2, bh - 12);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(splitX - 3, by + 4, 6, bh - 8);
+    ctx.fillStyle='rgba(0,0,0,.54)';ctx.fillRect(x+w/2-42,y,84,h);
+    drawText(ctx,'HALF',x+w/2,y+h/2,{size:19,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null});
     ctx.restore();
-
-    // Glowing clash spark right at the dividing seam.
-    const sparkPulse = 7 + 2.5 * Math.sin(s.timelineT * 14);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(splitX, by + bh / 2, sparkPulse, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.gold;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.stroke();
-    ctx.restore();
-
-    // Bold tabular territory % labels on both outer ends of the tug-of-war bar.
-    drawText(ctx, `${pctA.toFixed(1)}%`, bx + 24, by + bh / 2 + 1, {
-      size: 27,
-      role: 'mono',
-      weight: 800,
-      fill: '#ffffff',
-      stroke: PALETTE.ink,
-      strokeWidth: 7,
-      shadow: { dx: 0, dy: 2, color: PALETTE.ink },
-      align: 'left',
-    });
-    drawText(ctx, `${pctB.toFixed(1)}%`, bx + bw - 24, by + bh / 2 + 1, {
-      size: 27,
-      role: 'mono',
-      weight: 800,
-      fill: '#ffffff',
-      stroke: PALETTE.ink,
-      strokeWidth: 7,
-      shadow: { dx: 0, dy: 2, color: PALETTE.ink },
-      align: 'right',
-    });
-
-    // 3b. Live stat chips: each fighter's true scaling counter + live tile count.
-    const pa = e.getPrimary(0);
-    const pb = e.getPrimary(1);
-    const statA = pa ? e.liveStat(pa) : '';
-    const statB = pb ? e.liveStat(pb) : '';
-    const cellsA = e.territory.counts[0] ?? 0;
-    const cellsB = e.territory.counts[1] ?? 0;
-    const chipA = `${statA} · ${cellsA} CELLS`;
-    const chipB = `${cellsB} CELLS · ${statB}`;
-    const wA = Math.min(bw / 2 - 8, measureText(ctx, chipA, { size: 17, role: 'mono', weight: 800 }) + 32);
-    const wB = Math.min(bw / 2 - 8, measureText(ctx, chipB, { size: 17, role: 'mono', weight: 800 }) + 32);
-    drawCard(ctx, bx, 224, wA, 32, 16, { fill: 'rgba(20,24,36,0.92)', stroke: colA, strokeWidth: 3, shadowY: 3 });
-    drawText(ctx, chipA, bx + wA / 2, 241, { size: 17, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null, maxWidth: wA - 14, minSize: 11 });
-    drawCard(ctx, bx + bw - wB, 224, wB, 32, 16, { fill: 'rgba(20,24,36,0.92)', stroke: colB, strokeWidth: 3, shadowY: 3 });
-    drawText(ctx, chipB, bx + bw - wB / 2, 241, { size: 17, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null, maxWidth: wB - 14, minSize: 11 });
-
-    // 5. Event banners.
-    this.drawBanners(ctx, s);
+    let label=formatClock(e.time);
+    if(t.lockActive && !e.finalCountStarted){
+      label=e.time<28?'CELLS HELD 5s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
+    }
+    if(e.finalCountStarted!==null){
+      label=e.countdown>0?`FINAL COUNT IN  ${e.countdown}`:'FINAL COUNT';
+      if(e.finalReveal){
+        const progress=clamp((e.time-e.finalCountStarted-3)/1.05,0,1);
+        for(let side=0;side<e.sideCount;side++){
+          const count=t.counts[side], average=avg[side], center=margin+(side+0.5)*columns;
+          const total=count+average*progress;
+          drawCard(ctx,margin+side*columns+8,154,columns-16,125,12,{fill:'#141b29',stroke:colors[side],strokeWidth:2,shadowY:0});
+          drawText(ctx,`${count} + ${(average*progress).toFixed(1)} AVG`,center,185,{size:23,role:'mono',weight:800,fill:'#e4eaf5',strokeWidth:0,shadow:null,maxWidth:columns-40,minSize:14});
+          drawText(ctx,total.toFixed(1),center,237,{size:42,role:'mono',weight:800,fill:colors[side],strokeWidth:0,shadow:null,maxWidth:columns-40});
+        }
+      }
+    }
+    drawText(ctx,label,540,298,{size:25,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:width-32,minSize:15});
   }
 
-  private drawNameRow(ctx: CanvasRenderingContext2D, def: FighterDef, rank: number | null, edgeX: number, y: number, align: 'left' | 'right', color: string): void {
-    const left = align === 'left';
-    if (rank !== null) {
-      const cx = left ? edgeX + 20 : edgeX - 20;
-      ctx.beginPath();
-      ctx.arc(cx, y, 20, 0, Math.PI * 2);
-      ctx.fillStyle = PALETTE.ink;
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-      drawText(ctx, `#${rank}`, cx, y + 1, { size: 18, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null });
-      drawText(ctx, def.name, left ? edgeX + 50 : edgeX - 50, y, {
-        size: 34,
-        role: 'display',
-        fill: PALETTE.paper,
-        stroke: PALETTE.ink,
-        strokeWidth: 7,
-        shadow: { dx: 0, dy: 3, color: PALETTE.ink },
-        align: left ? 'left' : 'right',
-        maxWidth: 340,
-        minSize: 22,
-      });
-    } else {
-      const bw = 86;
-      const bx = left ? edgeX : edgeX - bw;
-      drawCard(ctx, bx, y - 18, bw, 36, 18, { fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 3.5, shadowY: 0 });
-      drawText(ctx, 'NEW', bx + bw / 2, y + 1, { size: 20, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
-      drawText(ctx, def.name, left ? edgeX + bw + 10 : edgeX - bw - 10, y, {
-        size: 34,
-        role: 'display',
-        fill: PALETTE.paper,
-        stroke: PALETTE.ink,
-        strokeWidth: 7,
-        shadow: { dx: 0, dy: 3, color: PALETTE.ink },
-        align: left ? 'left' : 'right',
-        maxWidth: 290,
-        minSize: 22,
-      });
-    }
-  }
-
-  private drawBanners(ctx: CanvasRenderingContext2D, s: HudState): void {
-    const active = s.banners.filter((b) => s.timelineT >= b.startT && s.timelineT - b.startT < b.duration);
-    if (active.length === 0) return;
-    const b = active[active.length - 1];
-    const local = s.timelineT - b.startT;
-    const pop = Math.max(0.001, springPop(local, 0.26));
-    const alpha = Math.min(1, (b.duration - local) / 0.24);
-    const hasSub = !!b.subtitle;
-    const w = 868;
-    const h = hasSub ? 164 : 116;
-    const titleSize = 82;
-    const rot = b.kind === 'sudden_death' ? 0.018 : -0.024;
-
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(OUTRO_GEOM.cx, 452 + (1 - Math.min(1, local / 0.12)) * -40);
-    ctx.scale(pop, pop);
-    ctx.rotate(rot);
-    drawCard(ctx, -w / 2, -h / 2, w, h, 24, { fill: '#141824', stroke: b.color, strokeWidth: 6, shadowColor: '#05070d', shadowY: 10 });
-    ctx.save();
-    roundRectPath(ctx, -w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 16);
-    ctx.clip();
-    ctx.fillStyle = withAlpha(b.color, 0.13);
-    ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.restore();
-    drawTape(ctx, -w / 2 + 44, -h / 2 + 4, 88, 26, -0.28, b.color);
-    drawTape(ctx, w / 2 - 44, -h / 2 + 4, 88, 26, 0.26, b.color);
-    drawText(ctx, b.title, 0, hasSub ? -28 : 2, {
-      size: titleSize,
-      role: 'display',
-      fill: b.color,
-      stroke: PALETTE.ink,
-      strokeWidth: 12,
-      shadow: { dx: 0, dy: 6, color: PALETTE.ink },
-      maxWidth: w - 76,
-      minSize: 42,
-    });
-    if (b.subtitle) {
-      drawText(ctx, b.subtitle, 0, 44, {
-        size: 36,
-        role: 'display',
-        fill: PALETTE.paper,
-        stroke: PALETTE.ink,
-        strokeWidth: 7,
-        shadow: { dx: 0, dy: 3, color: PALETTE.ink },
-        maxWidth: w - 80,
-        minSize: 24,
-      });
-    }
-    ctx.restore();
-  }
-
-  /* ------------------------------- KO ------------------------------- */
 
   private drawKo(ctx: CanvasRenderingContext2D, s: HudState): void {
     const o = s.outro;

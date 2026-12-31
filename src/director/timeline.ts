@@ -130,8 +130,9 @@ export class Director {
   private comboCount = 0;
   private comboSide = -1;
   private lastComboAt = -10;
-  private nextPulseAt = 30;
-  private lastHeartbeatAt = -10;
+
+  private lastTileTickAt=-10;
+  private lastBorderPopAt=-10;
   private lastOrbSfxAt = -10;
   private lastShockSfxAt = -10;
 
@@ -365,17 +366,6 @@ export class Director {
     this.renderer.updateCamera(this.engine, dt, { zoomBias });
     this.renderer.juice.update(dt);
 
-    // V2 audio tension: accelerating low pulse through Overtime, heartbeat under Sudden Death.
-    const et = this.engine.time;
-    if (et >= 30 && et < 55 && et >= this.nextPulseAt) {
-      const prog = clamp((et - 30) / 25, 0, 1);
-      this.playSfx('tension_pulse', { gain: 0.26 + 0.3 * prog, pitch: 1 + 0.35 * prog });
-      this.nextPulseAt = et + (1.15 - 0.72 * prog);
-    }
-    if (et >= 55 && et - this.lastHeartbeatAt >= 0.6) {
-      this.lastHeartbeatAt = et;
-      this.playSfx('heartbeat', { gain: 0.62 });
-    }
     if (this.engine.finished) this.beginKo();
   }
 
@@ -408,6 +398,30 @@ export class Director {
     const pan = this.panFor(ev.x);
     const t = this.timelineT;
     switch (ev.type) {
+      case 'border_bounce':
+      case 'wall_bounce':
+        if(t-this.lastBorderPopAt>=0.035){
+          this.lastBorderPopAt=t;
+          this.playSfx('border_pop',{pan,pitch:1+this.fxRng.range(-.08,.08)});
+        }
+        break;
+      case 'cell_flip':
+        // Coalesce bursts to one tactile tick per frame, <= 3 in any 50ms.
+        if(t-this.lastTileTickAt>=0.025){
+          this.lastTileTickAt=t;
+          this.sfx.play('tile_tick',{t,gain:.24,pitch:1+this.fxRng.range(-.08,.08)});
+        }
+        break;
+      case 'lock_start':
+        this.sfx.play('lock_start_chime',{t});break;
+      case 'cell_lock':
+        this.sfx.play('lock_click',{t});break;
+      case 'final_countdown':
+        this.sfx.play('countdown_tick',{t,pitch:1+(3-Number(ev.value??3))*.12});break;
+      case 'final_count':
+        this.sfx.play('lock_start_chime',{t});break;
+      case 'victory':
+        this.sfx.play('victory_chord',{t});break;
       case 'hit': {
         const kind = ev.kind ?? 'melee';
         const arch = ev.side === 0 || ev.side === 1 ? this.engine.liveArchetype(ev.side) : 'sword';
@@ -429,7 +443,7 @@ export class Director {
         const heavy = !!ev.heavy;
         if (kind === 'slam') {
           this.playSfx('hammer_slam', { pan, gain: 0.78, pitch: (heavy ? 0.94 : 1) * pv });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.42, pitch: comboPitch });
+
           break;
         }
         if (kind === 'scythe' || arch === 'vampire') {
@@ -443,17 +457,17 @@ export class Director {
         }
         if (kind === 'shock' || arch === 'magnet') {
           this.playSfx('magnet_pull', { pan, gain: 0.48, pitch: pv });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.34, pitch: comboPitch });
+
           break;
         }
         if (arch === 'sword') {
           this.playSfx('sword_slash', { pan, gain: 0.58, pitch: (heavy ? 0.9 : 1) * pv });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.38, pitch: comboPitch });
+
           break;
         }
         if (arch === 'dagger') {
           this.playSfx('dagger_flurry', { pan, gain: 0.46, pitch: pv });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.26, pitch: comboPitch });
+
           break;
         }
         if (arch === 'shield') {
@@ -466,7 +480,7 @@ export class Director {
         }
         if (arch === 'boomerang') {
           this.playSfx('glaive_throw', { pan, gain: 0.44, pitch: pv });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: comboPitch });
+
           break;
         }
         if (arch === 'laser') {
@@ -475,19 +489,13 @@ export class Director {
         }
         if (arch === 'bow') {
           this.playSfx('arrow_shot', { pan, gain: 0.34, pitch: pv });
-          this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: comboPitch });
+
           break;
         }
-        this.playSfx('flesh_hit_pop', { pan, gain: 0.38 + Math.min(0.22, this.comboCount * 0.02), pitch: comboPitch });
-        this.playSfx('combo_hit', { pan, gain: 0.16 + Math.min(0.22, this.comboCount * 0.02), pitch: comboPitch });
+        this.playSfx('morph_roll', { pan, gain: 0.34, pitch: comboPitch });
+
         break;
       }
-      case 'wall_bounce':
-        if (t - this.lastShockSfxAt > 0.08) {
-          this.lastShockSfxAt = t;
-          this.playSfx('whoosh', { pan, gain: 0.24, pitch: 1 + (this.fxRng.next() - 0.5) * 0.2 });
-        }
-        break;
       case 'wall_slam':
         this.playSfx('hammer_slam', { pan, gain: 0.78 });
         this.playSfx('flesh_hit_pop', { pan, gain: 0.56 });
