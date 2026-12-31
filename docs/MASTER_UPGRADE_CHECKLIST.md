@@ -61,8 +61,8 @@ in the repo and `npx tsc --noEmit` passes.
 - [x] Gate 4: `ArenaVideoPlugin` registered in `MainActivity.java` (chunked `Directory.Cache`,
       `Movies/ArenaChaos` MediaStore, `@capacitor/share`, UI status/error);
       `npx tsc --noEmit && npm run build && npx cap sync android`.
-- [ ] Push `main`, wait for green Android APK workflow, download artifact to `exports/`.
-- [ ] Report commit SHA, ms/frame, max live projectiles, 0 shadowBlur + 1 blit/frame, APK link.
+- [x] Push `main`, wait for green Android APK workflow, download artifact to `exports/`.
+- [x] Report commit SHA, ms/frame, max live projectiles, 0 shadowBlur + 1 blit/frame, APK link.
 
 ## Status log
 - 2026-12-31: checklist created; milestone 1 in progress.
