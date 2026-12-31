@@ -3,8 +3,8 @@
 let paperGrain:HTMLCanvasElement|null=null;
 export function paperGrainPattern(ctx:CanvasRenderingContext2D):CanvasPattern|null{
   if(!paperGrain){
-    paperGrain=document.createElement('canvas');paperGrain.width=128;paperGrain.height=128;
-    const pc=paperGrain.getContext('2d')!,im=pc.createImageData(128,128);
+    paperGrain=document.createElement('canvas');paperGrain.width=64;paperGrain.height=64;
+    const pc=paperGrain.getContext('2d')!,im=pc.createImageData(64,64);
     let state=0x93f48e;
     for(let i=0;i<im.data.length;i+=4){
       state=(Math.imul(state,1664525)+1013904223)>>>0;

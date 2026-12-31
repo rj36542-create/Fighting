@@ -1,4 +1,5 @@
-import { finishPaper,obsidian,contour,pop,drawChains,orbitSprites,victorySweep } from './depthRenderer';
+import {BoardCache} from './tileAtlas';
+import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
 import { ARENA, VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
 import type { MatchEngine } from '../physics/engine';
@@ -7,8 +8,7 @@ import { ArenaArt } from './arenas';
 import { CAMERA_CENTER, Camera } from './camera';
 import { JuiceSystem } from './juice';
 import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './spriteStack';
-import { FLIP_TIME } from '../physics/territory';
-import { drawPowerTile, rgbaHex } from './territoryTiles';
+import { rgbaHex } from './territoryTiles';
 import { drawText } from './text';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 
@@ -35,13 +35,11 @@ export class WorldRenderer {
   readonly arenaArt: ArenaArt;
   readonly theme: ArenaTheme;
   private readonly seed: number;
-  private boardPaths: Path2D[] | null = null;
   koAge=0;
   particleCount=0;
   private particleBudget=50;
   private useParticle():boolean {if(this.particleBudget<=0)return false;this.particleBudget--;this.particleCount++;return true;}
-  private boardLayer:HTMLCanvasElement|null=null;
-  private boardTileKeys:Uint8Array|null=null;
+  readonly grid=new BoardCache();
 
   constructor(theme: ArenaTheme, seed: number) {
     this.theme = theme;
@@ -90,7 +88,7 @@ export class WorldRenderer {
     const outer = engine.arena;
 
     // 2. Voronoi Territory Grid clipped to the arena floor.
-    this.drawTerritoryGrid(ctx, engine, engine.time);
+    this.drawTerritoryGrid(ctx, engine);
     if(engine.arenaSurge?.kind==='neon_blackout'){
       ctx.save();ctx.fillStyle='rgba(3,5,13,.64)';ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
       ctx.save();ctx.strokeStyle='#fff';ctx.shadowColor='#9deaff';ctx.shadowBlur=11;ctx.lineWidth=4;
@@ -193,12 +191,9 @@ export class WorldRenderer {
 
   /** Clean geometric neon bounce trail behind each fighter (own tiles are never painted). */
   private drawTrails(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
-    const t=engine.territory;
     for(let side=0;side<engine.sideCount;side++){
       ctx.save();
-      const clip=new Path2D();
-      for(let i=0;i<t.total;i++)if(t.owners[i]===side && this.boardPaths)clip.addPath(this.boardPaths[i]);
-      ctx.clip(clip);ctx.globalCompositeOperation='lighter';
+      ctx.beginPath();ctx.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);ctx.clip();
       ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowBlur=0;
       for(const b of engine.bodies){
         if(!b.alive||b.side!==side||b.trail.length<2)continue;
@@ -817,115 +812,9 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  private drawTerritoryGrid(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
-    const t=engine.territory, a=engine.arena, tw=t.tileW, th=t.tileH;
-    if(!this.boardPaths)this.boardPaths=t.cells.map(cell=>{
-      const path=new Path2D();
-      cell.polygon.forEach((p,i)=>i===0?path.moveTo(p.x,p.y):path.lineTo(p.x,p.y));
-      path.closePath();return path;
-    });
-    const paths=this.boardPaths;
-    ctx.save();
-    ctx.beginPath();ctx.rect(a.x,a.y,a.w,a.h);ctx.clip();
-    ctx.shadowBlur=0;
-    ctx.fillStyle='#090c16';ctx.fillRect(a.x,a.y,a.w,a.h);
-
-    // Cache the static polygon texture. Only changed owner/armor/lock tiles
-    // are repainted; warning, contagion, hit flashes and frontline stay live.
-    if(!this.boardLayer){
-      this.boardLayer=document.createElement('canvas');this.boardLayer.width=VIEW.W;this.boardLayer.height=VIEW.H;
-      this.boardTileKeys=new Uint8Array(t.total).fill(255);
-    }
-    const layer=this.boardLayer.getContext('2d')!,keys=this.boardTileKeys!;
-    for(let idx=0;idx<t.total;idx++){
-      const path=paths[idx],owner=t.owners[idx];
-      const key=owner*8+t.armor[idx]+(t.locked[idx]?4:0);
-      if(keys[idx]===key)continue;keys[idx]=key;
-      layer.save();layer.clip(path);
-      obsidian(layer,engine,idx,path);
-      layer.restore();
-    }
-    ctx.drawImage(this.boardLayer,0,0);finishPaper(ctx);
-    for(let idx=0;idx<t.total;idx++){
-      const path=paths[idx];
-      if(t.cutSince[idx]>=0&&!t.locked[idx]){
-        const age=Math.max(0,time-t.cutSince[idx]);
-        ctx.fillStyle=`rgba(255,230,190,${.08+.12*(.5+.5*Math.sin(age*16+idx*.25))})`;ctx.fill(path);
-      }
-      if(t.infected[idx]){
-        ctx.fillStyle=`rgba(132,204,22,${0.2+0.14*Math.sin(time*8+idx)})`;ctx.fill(path);
-      }
-      const reconnect=t.reconnectTimers[idx]/.34;
-      if(reconnect>0){ctx.fillStyle=`rgba(255,255,255,${.78*reconnect})`;ctx.fill(path);}
-      const flash=t.flipTimers[idx]/FLIP_TIME;
-      if(flash>0)pop(ctx,engine,idx,path,flash);
-    }
-    // Draw each shared edge exactly once. No outline on the external wall.
-    const border=new Path2D();
-    const frontier: {a:{x:number,y:number},b:{x:number,y:number}}[]=[];
-    for(let i=0;i<t.total;i++)for(const edge of t.cells[i].edges){
-      if(edge.neighbor<=i || t.owners[edge.neighbor]===t.owners[i])continue;
-      border.moveTo(edge.a.x,edge.a.y);border.lineTo(edge.b.x,edge.b.y);frontier.push(edge);
-    }
-    ctx.lineCap='round';ctx.lineJoin='round';
-    contour(ctx,border);
-    if(engine.finished)victorySweep(ctx,engine,paths,this.koAge);
-    // Warning follows the actual perimeter, not the grid or every internal edge.
-    ctx.save();ctx.setLineDash([10,8]);ctx.lineDashOffset=-time*40;
-    ctx.strokeStyle=`rgba(255,205,76,${.72+.28*Math.sin(time*13)})`;
-    ctx.lineWidth=5;ctx.shadowColor='#ffbc32';ctx.shadowBlur=10;ctx.beginPath();
-    for(let i=0;i<t.total;i++)if(t.cutKind[i]===2)for(const edge of t.cells[i].edges){
-      const n=edge.neighbor;
-      if(n>=0&&t.cutKind[n]===2&&t.owners[n]===t.owners[i]&&t.cutBy[n]===t.cutBy[i])continue;
-      ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);
-    }
-    ctx.stroke();ctx.restore();
-    // Electric pulse travels across nearby frontier segments, not outer walls.
-    for(const ripple of engine.ripples){
-      const u=(time-ripple.t)/.3;if(u<0||u>1)continue;
-      const radius=u*3.8*Math.max(tw,th);
-      ctx.beginPath();
-      for(const e of frontier){
-        const d=Math.hypot((e.a.x+e.b.x)/2-ripple.x,(e.a.y+e.b.y)/2-ripple.y);
-        if(Math.abs(d-radius)>tw*.8)continue;
-        ctx.moveTo(e.a.x,e.a.y);ctx.lineTo(e.b.x,e.b.y);
-      }
-      ctx.strokeStyle=`rgba(170,235,255,${1-u})`;ctx.lineWidth=8*(1-u)+2;ctx.stroke();
-    }
-
-    // Bubbling Toxic/Acid Pools left by Poison & Overclocked trails.
-    for (const pool of t.toxicPools) {
-      const fade = Math.min(1, pool.life / 0.6);
-      const pulse = 0.85 + 0.15 * Math.sin(time * 8 + pool.id);
-      ctx.save();
-      ctx.globalAlpha = fade * 0.72;
-      const rg = ctx.createRadialGradient(pool.x, pool.y, 4, pool.x, pool.y, pool.radius * pulse);
-      rg.addColorStop(0, 'rgba(190, 242, 100, 0.88)');
-      rg.addColorStop(0.65, 'rgba(132, 204, 22, 0.5)');
-      rg.addColorStop(1, 'rgba(132, 204, 22, 0)');
-      ctx.fillStyle = rg;
-      ctx.beginPath();
-      ctx.arc(pool.x, pool.y, pool.radius * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      for (let k = 0; k < 3 && this.useParticle(); k++) {
-        const ba = pool.id * 1.7 + k * 2.1 + time * 1.8;
-        const br = pool.radius * (0.25 + ((k * 0.23 + time * 0.4) % 0.5));
-        ctx.fillStyle = '#ecfccb';
-        ctx.beginPath();
-        ctx.arc(pool.x + Math.cos(ba) * br, pool.y + Math.sin(ba) * br, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // In-grid Power-Up Tiles (unused in V3 but safe if present).
-    for (const pt of t.powerTiles) {
-      const tx = a.x + pt.col * tw;
-      const ty = a.y + pt.row * th;
-      drawPowerTile(ctx, tx, ty, tw, th, pt.kind, time);
-    }
-
-    ctx.restore();
+  private drawTerritoryGrid(ctx: CanvasRenderingContext2D, engine: MatchEngine): void {
+    this.grid.draw(ctx,engine);
+    if(engine.finished)victorySweep(ctx,engine,this.koAge);
   }
 
   private drawTelegraph(

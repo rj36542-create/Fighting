@@ -1,8 +1,8 @@
 import { ARENA } from '../config/layout';
 
 /** Deterministic clipped Voronoi tessellation, shared by physics and rendering. */
-export const GRID_COLS = 16;
-export const GRID_ROWS = 24;
+export const GRID_COLS = 18;
+export const GRID_ROWS = 26;
 export const CELL_W = ARENA.w / GRID_COLS;
 export const CELL_H = ARENA.h / GRID_ROWS;
 export interface Point { x: number; y: number }

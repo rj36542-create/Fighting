@@ -8,7 +8,7 @@ export const VIEW = { W: 1080, H: 1920, FPS: 60, DT: 1 / 60 } as const;
 export const DT = 1 / 60;
 
 /** Playable arena rectangle in logical pixels. */
-export const ARENA = { x: 23, y: 225, w: 1034, h: 1555 } as const;
+export const ARENA = { x: 27, y: 225, w: 1026, h: 1482 } as const;
 
 /** Shorts / Reels safe zone: keep captions above bottom 22% and left of right 14%. */
 export const SAFE = {

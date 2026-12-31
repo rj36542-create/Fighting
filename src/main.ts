@@ -1,3 +1,4 @@
+import {bakeTiles} from "./render25d/tileAtlas";
 import '@fontsource/lilita-one/latin-400.css';
 import '@fontsource/space-grotesk/latin-500.css';
 import '@fontsource/space-grotesk/latin-600.css';
@@ -39,6 +40,7 @@ async function initNativeShell(app: App): Promise<void> {
 async function main(): Promise<void> {
   // Decode every 2.5D token / weapon / projectile sprite into offscreen canvases before first paint.
   await precacheArtSprites();
+  bakeTiles();
   const root = document.getElementById('app');
   if (!root) throw new Error('#app container is missing');
   const params = new URLSearchParams(window.location.search);
