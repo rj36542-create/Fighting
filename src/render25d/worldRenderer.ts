@@ -8,6 +8,7 @@ import { JuiceSystem } from './juice';
 import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './spriteStack';
 import { TileSpriteCache, drawBeveledTile, drawPowerTile, rgbaHex } from './territoryTiles';
 import { roundRectPath } from './text';
+import { getCachedSprite, spriteUrl } from './spriteCache';
 
 export interface CameraFocus {
   /** Centered intro push (1.03x → 1.05x) behind the intro cards. */
@@ -181,70 +182,49 @@ export class WorldRenderer {
     ctx.lineJoin = 'round';
     for (const s of engine.summons) {
       if (s.kind === 'bat') {
-        const flap = Math.sin(time * 26 + s.uid * 1.3);
+        const spr = getCachedSprite(spriteUrl('projectiles', 'bat'));
+        if (!spr) continue;
+        const flap = 0.7 + 0.3 * Math.abs(Math.sin(time * 26 + s.uid * 1.3));
         const dir = Math.atan2(s.vy, s.vx);
+        const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
         ctx.save();
         ctx.translate(s.x, s.y);
-        ctx.rotate(dir);
-        const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
-        ctx.scale(sc, sc);
+        ctx.rotate(dir + Math.PI / 2);
+        ctx.scale(sc * flap, sc);
         if (s.mega > 1) {
-          ctx.beginPath(); ctx.arc(0, 0, 20, 0, 6.283);
+          ctx.beginPath(); ctx.arc(0, 0, 24, 0, 6.283);
           ctx.strokeStyle = 'rgba(255,120,120,0.75)'; ctx.lineWidth = 2.5 / sc; ctx.stroke();
         }
-        // Wings
-        ctx.fillStyle = s.color;
-        ctx.strokeStyle = s.accent;
-        ctx.lineWidth = 1.6;
-        for (const sideW of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.quadraticCurveTo(-4, sideW * (16 + flap * 11), 16, sideW * (9 + flap * 7));
-          ctx.quadraticCurveTo(6, sideW * 3, 0, 0);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+        // Bat SVG faces up; align up with travel direction. Horizontal scale flaps the wings.
+        ctx.drawImage(spr, -25, -25, 50, 50);
+        if (s.hijacked) {
+          ctx.beginPath(); ctx.arc(0, 0, 20, 0, 6.283);
+          ctx.strokeStyle = 'rgba(56,189,248,0.85)'; ctx.lineWidth = 2.2 / sc; ctx.stroke();
         }
-        // Body + ears
-        ctx.fillStyle = '#1f0707';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(6, -3); ctx.lineTo(11, -5); ctx.lineTo(7, 0); ctx.lineTo(11, 4); ctx.lineTo(6, 3);
-        ctx.closePath();
-        ctx.fill();
-        // Eyes
-        ctx.fillStyle = s.hijacked ? '#38bdf8' : '#ff3b3b';
-        ctx.beginPath(); ctx.arc(4, -2, 1.6, 0, 6.283); ctx.arc(4, 2, 1.6, 0, 6.283); ctx.fill();
         ctx.restore();
       } else if (s.kind === 'arrow') {
+        const spr = getCachedSprite(spriteUrl('projectiles', 'arrow'));
         const dir = Math.atan2(s.vy, s.vx);
-        const len = 30;
+        const msc = Math.min(2.8, 1 + (s.mega - 1) * 0.07);
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.rotate(dir);
-        const msc = Math.min(2.8, 1 + (s.mega - 1) * 0.07);
-        ctx.scale(msc, msc);
-        const g = ctx.createLinearGradient(-len * 2.2, 0, len, 0);
+        const g = ctx.createLinearGradient(-64 * msc, 0, 8 * msc, 0);
         g.addColorStop(0, 'rgba(251,191,36,0)');
         g.addColorStop(1, s.color);
         ctx.globalAlpha = 0.85;
         ctx.strokeStyle = g;
-        ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.moveTo(-len * 2.2, 0); ctx.lineTo(len * 0.5, 0); ctx.stroke();
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(-64 * msc, 0); ctx.lineTo(4, 0); ctx.stroke();
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(-len * 0.4, 0); ctx.lineTo(len * 0.7, 0); ctx.stroke();
-        ctx.fillStyle = '#fff7cc';
-        ctx.beginPath(); ctx.moveTo(len, 0); ctx.lineTo(len - 9, -5); ctx.lineTo(len - 9, 5); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = s.accent;
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(-len * 0.4, 0); ctx.lineTo(-len * 0.4 - 6, -5); ctx.moveTo(-len * 0.4, 0); ctx.lineTo(-len * 0.4 - 6, 5); ctx.stroke();
+        if (spr) {
+          ctx.rotate(Math.PI / 2);
+          const size = 52 * msc;
+          ctx.drawImage(spr, -size / 2, -size / 2, size, size);
+        }
         ctx.restore();
       } else if (s.kind === 'glaive') {
-        // Ribbon trail along the quadratic path from origin via control point.
+        const spr = getCachedSprite(spriteUrl('projectiles', 'glaive'));
         const cxp = s.cpx, cyp = s.cpy;
         const steps = 14;
         ctx.save();
@@ -255,10 +235,7 @@ export class WorldRenderer {
           ctx.beginPath();
           for (let k = 0; k <= steps; k++) {
             const tt = Math.max(0, (s.state === 'out' ? s.t / Math.max(0.01, s.dur) : 1) - (steps - k) * 0.035);
-            if (tt < 0 || s.state === 'back') {
-              // On the return leg the visible ribbon is recomputed from the current position.
-              continue;
-            }
+            if (tt < 0 || s.state === 'back') continue;
             const inv = 1 - tt;
             const px = inv * inv * s.sx + 2 * inv * tt * cxp + tt * tt * s.tx;
             const py = inv * inv * s.sy + 2 * inv * tt * cyp + tt * tt * s.ty;
@@ -271,38 +248,38 @@ export class WorldRenderer {
           ctx.stroke();
         }
         ctx.restore();
-        // Spinning golden crescent.
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.rotate(s.angle);
         const gsc = Math.min(2.8, 1 + (s.mega - 1) * 0.07);
-        ctx.scale(gsc, gsc);
-        ctx.shadowColor = s.color;
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = s.color;
-        ctx.strokeStyle = '#fff7cc';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 19, -1.15, 1.15);
-        ctx.quadraticCurveTo(-4, 0, Math.cos(-1.15) * 19, Math.sin(-1.15) * 19);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(4, 0); ctx.lineTo(17, 0); ctx.strokeStyle = s.accent; ctx.lineWidth = 3; ctx.stroke();
+        if (spr) {
+          const size = 54 * gsc;
+          ctx.drawImage(spr, -size / 2, -size / 2, size, size);
+        } else {
+          ctx.fillStyle = s.color;
+          ctx.beginPath(); ctx.arc(0, 0, 19, -1.15, 1.15); ctx.fill();
+        }
         ctx.restore();
       } else if (s.kind === 'orb') {
         const inv = 1 - clamp(s.t / Math.max(0.01, s.dur), 0, 1);
         const px = inv * inv * s.sx + 2 * inv * (1 - inv) * s.cpx + (1 - inv) * (1 - inv) * s.tx;
         const py = inv * inv * s.sy + 2 * inv * (1 - inv) * s.cpy + (1 - inv) * (1 - inv) * s.ty;
+        const spr = getCachedSprite(spriteUrl('projectiles', 'orb'));
         ctx.save();
-        ctx.globalAlpha = 0.9;
-        const g = ctx.createRadialGradient(px, py, 1, px, py, 13);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.45, s.color);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(px, py, 13, 0, 6.283); ctx.fill();
+        if (spr) {
+          const size = 38 * Math.min(2.8, 1 + (s.mega - 1) * 0.07);
+          ctx.globalAlpha = 0.95;
+          const pulse = 1 + 0.08 * Math.sin(time * 18 + s.uid);
+          ctx.translate(px, py);
+          ctx.scale(pulse, pulse);
+          ctx.drawImage(spr, -size / 2, -size / 2, size, size);
+        } else {
+          ctx.globalAlpha = 0.9;
+          const g = ctx.createRadialGradient(px, py, 1, px, py, 13);
+          g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, s.color); g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(px, py, 13, 0, 6.283); ctx.fill();
+        }
         ctx.restore();
       }
     }

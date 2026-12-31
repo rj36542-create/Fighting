@@ -436,7 +436,7 @@ export class App {
         class: 'emblem',
         style: { width: `${size}px`, height: `${size}px`, borderColor: color, boxShadow: `0 0 ${Math.round(size * 0.35)}px ${color}55` },
       },
-      h('img', { src: weaponIconUrl(arch), alt: `${arch} emblem`, width: Math.round(size * 0.62), height: Math.round(size * 0.62), draggable: 'false' }),
+      h('img', { src: `assets/fighters/${arch}.svg`, alt: `${arch} token`, width: size, height: size, draggable: 'false' }),
     );
   }
 
@@ -444,7 +444,7 @@ export class App {
     return h(
       'div',
       { class: 'fighter-badge' },
-      h('div', { class: 'fb-portrait' }, this.portraitEl(def, 86), this.emblemEl(def, 28)),
+      h('div', { class: 'fb-portrait' }, this.portraitEl(def, 86)),
       h('span', { class: 'fb-rank' }, rank ? `#${rank}` : 'NEW'),
       h('span', { class: 'fb-name' }, def.name),
       h('span', { class: 'fb-title' }, def.title.toUpperCase()),

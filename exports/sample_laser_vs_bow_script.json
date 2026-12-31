@@ -1,0 +1,139 @@
+{
+  "matchId": "laser_vs_bow_s7002",
+  "title": "LASER vs BOW",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs BOW · Chaos: standard · Seed 7002\nVideo: 0:44 (43.9s = intro 4.0s + fight 30.4s + victory 2.2s + outro 7.3s)\nResult: LASER 100% Territory Conquest in 30.4s · hits 42–3475 · rank #4 → #4 (+26 RP)",
+  "totalDuration": 43.94999999999879,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "LASER is riding a 1-win streak—facing BOW in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CONQUEST",
+      "start": 4.016666666666658,
+      "end": 31.416666666665996,
+      "text": "Right off the bell, BOW carves out early tiles and scales VOLLEY, while LASER runs their signature path across the border!"
+    },
+    {
+      "key": "climax",
+      "tag": "100% CONQUEST",
+      "start": 31.416666666665996,
+      "end": 34.416666666665996,
+      "text": "LASER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 36.63333333333254,
+      "end": 43.94999999999879,
+      "text": "LASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "LASER is riding a 1-win streak—facing BOW in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!\n\nRight off the bell, BOW carves out early tiles and scales VOLLEY, while LASER runs their signature path across the border!\n\nLASER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!\n\nLASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: LASER vs BOW · Chaos: standard · Seed 7002\nVideo: 0:44 (43.9s = intro 4.0s + fight 30.4s + victory 2.2s + outro 7.3s)\nResult: LASER 100% Territory Conquest in 30.4s · hits 42–3475 · rank #4 → #4 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"LASER is riding a 1-win streak—facing BOW in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!\"\n\n[0:04–0:31 | EARLY CONQUEST]\n\"Right off the bell, BOW carves out early tiles and scales VOLLEY, while LASER runs their signature path across the border!\"\n\n[0:31–0:34 | 100% CONQUEST]\n\"LASER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!\"\n\n[0:37–0:44 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"LASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "laser_vs_bow_s7002",
+    "fighterA": "laser",
+    "fighterB": "bow",
+    "fighterAName": "LASER",
+    "fighterBName": "BOW",
+    "chaos": "standard",
+    "seed": 7002,
+    "winnerId": "laser",
+    "loserId": "bow",
+    "winnerName": "LASER",
+    "durationEngine": 30.399999999999554,
+    "totalDuration": 43.94999999999879,
+    "maxMultiplier": 1,
+    "powerTilesClaimed": [
+      0,
+      0
+    ],
+    "lowestTerritoryPct": [
+      3.273809523809524,
+      0
+    ],
+    "finalTerritoryPct": [
+      100,
+      0
+    ],
+    "suddenDeath": false,
+    "hits": [
+      42,
+      3475
+    ],
+    "wallSlams": [
+      42,
+      3475
+    ],
+    "parries": 0,
+    "winnerRankBefore": 4,
+    "winnerRankAfter": 4,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 2,
+    "seasonReset": false,
+    "nextMatchup": [
+      "hammer",
+      "vampire"
+    ],
+    "remaining": [
+      "hammer",
+      "vampire",
+      "sword",
+      "clone",
+      "shield",
+      "poison",
+      "boomerang",
+      "dagger",
+      "magnet",
+      "wildcard"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 5.416666666666653,
+      "crateT": null,
+      "clutchT": null,
+      "suddenT": null,
+      "koT": 34.416666666665996,
+      "koEngineTime": 30.399999999999554,
+      "outroStart": 36.63333333333254,
+      "totalDuration": 43.94999999999879
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "LASER is riding a 1-win streak—facing BOW in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CONQUEST",
+        "start": 4.016666666666658,
+        "end": 31.416666666665996,
+        "text": "Right off the bell, BOW carves out early tiles and scales VOLLEY, while LASER runs their signature path across the border!"
+      },
+      {
+        "key": "climax",
+        "tag": "100% CONQUEST",
+        "start": 31.416666666665996,
+        "end": 34.416666666665996,
+        "text": "LASER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 36.63333333333254,
+        "end": 43.94999999999879,
+        "text": "LASER climbs to rank #4 on the leaderboard, with 10 fighters still standing—and #1 HAMMER vs #2 VAMPIRE is up next. Drop a fighter name and power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

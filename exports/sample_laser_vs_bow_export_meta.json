@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-12-31T07:42:52.399Z",
+  "results": [
+    {
+      "label": "sample_laser_vs_bow",
+      "video": "exports/sample_laser_vs_bow.mp4",
+      "script": "exports/sample_laser_vs_bow_script.txt",
+      "scriptJson": "exports/sample_laser_vs_bow_script.json",
+      "frames": 2637,
+      "duration": 43.94999999999879,
+      "fightDuration": 30.399999999999554,
+      "winner": "laser",
+      "loser": "bow",
+      "chaos": "standard",
+      "seed": 7002,
+      "keyframes": [
+        "intro",
+        "outro"
+      ],
+      "scriptHeader": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT | Match: LASER vs BOW · Chaos: standard · Seed 7002 | Video: 0:44 (43.9s = intro 4.0s + fight 30.4s + victory 2.2s + outro 7.3s) | Result: LASER 100% Territory Conquest in 30.4s · hits 42–3475 · rank #4 → #4 (+26 RP)"
+    }
+  ]
+}
