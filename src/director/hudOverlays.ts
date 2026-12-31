@@ -1,4 +1,4 @@
-import { stampPose, springEase, climbEase } from './motionGraphics';
+import { stampPose, springEase, climbEase } from '../ui/hudMotion';
 import { SURGE_LABELS, evolutionStage } from '../physics/engine';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { ARENA, DIRECTOR, SAFE, VIEW } from '../config/layout';
@@ -573,7 +573,8 @@ export class HudRenderer {
   private drawKo(ctx: CanvasRenderingContext2D, s: HudState): void {
     const o = s.outro;
     if (!o) return;
-    const t = s.koT;
+    if(s.koT<.45)return;
+    const t = s.koT-.45;
     ctx.save();
     // Soft vignette so the stamp pops across the 2.2s celebration.
     const v = clamp(t / 0.25, 0, 1);

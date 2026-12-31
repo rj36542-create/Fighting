@@ -1,3 +1,5 @@
+import {paperGrainPattern} from './paper';
+import { slab } from './depthRenderer';
 import { ARENA, VIEW } from '../config/layout';
 import { ARENA_PALETTES, PALETTE } from '../config/palette';
 import type { ArenaTheme } from '../fighters/types';
@@ -19,24 +21,6 @@ function shade(hex: string, factor: number): string {
   const g = Math.max(0, Math.min(255, Math.round(((num >> 8) & 255) * factor)));
   const b = Math.max(0, Math.min(255, Math.round((num & 255) * factor)));
   return `rgb(${r},${g},${b})`;
-}
-
-/** One deterministic, seamless fine-grain tile shared by table and paper cells.
- * Cached as pixels, not a per-frame particle/scratch overlay. */
-let paperGrain:HTMLCanvasElement|null=null;
-export function paperGrainPattern(ctx:CanvasRenderingContext2D):CanvasPattern|null{
-  if(!paperGrain){
-    paperGrain=document.createElement('canvas');paperGrain.width=128;paperGrain.height=128;
-    const pc=paperGrain.getContext('2d')!,im=pc.createImageData(128,128);
-    let state=0x93f48e;
-    for(let i=0;i<im.data.length;i+=4){
-      state=(Math.imul(state,1664525)+1013904223)>>>0;
-      const v=(state>>>24);im.data[i]=im.data[i+1]=im.data[i+2]=v>127?255:0;
-      im.data[i+3]=Math.abs(v-128)*.22;
-    }
-    pc.putImageData(im,0,0);
-  }
-  return ctx.createPattern(paperGrain,'repeat');
 }
 
 /**
@@ -74,27 +58,14 @@ export class ArenaArt {
 
   private paintTable(ctx:CanvasRenderingContext2D):void {
     const g=ctx.createRadialGradient(VIEW.W*.45,VIEW.H*.36,90,VIEW.W*.5,VIEW.H*.5,1260);
-    g.addColorStop(0,'#414140');g.addColorStop(.55,'#292c2c');g.addColorStop(1,'#131717');
+    g.addColorStop(0,'#1B1918');g.addColorStop(.55,'#191716');g.addColorStop(1,'#141211');
     ctx.fillStyle=g;ctx.fillRect(BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);
-    const grain=paperGrainPattern(ctx);if(grain){ctx.fillStyle=grain;ctx.fillRect(BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);}
+    const grain=paperGrainPattern(ctx);if(grain){ctx.save();ctx.globalAlpha=.06;ctx.fillStyle=grain;ctx.fillRect(BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);ctx.restore();}
   }
 
   /* Raised layered board: offset dark cut edge, tinted cardstock, ink rim. */
   private paintBoardFrame(ctx: CanvasRenderingContext2D): void {
-    const { x, y, w, h } = ARENA;
-    const accent=({wood:'#d0b384',stone:'#aab8cd',lava:'#e99461',ice:'#9cdae3'})[this.theme];
-    ctx.save();
-    ctx.shadowColor='rgba(0,0,0,.7)';ctx.shadowBlur=17;ctx.shadowOffsetY=14;
-    ctx.fillStyle='#0b0e0f';roundRectPath(ctx,x-17,y-16,w+34,h+37,21);ctx.fill();
-    ctx.shadowBlur=0;ctx.shadowOffsetY=0;
-    ctx.fillStyle='#535653';roundRectPath(ctx,x-15,y-15,w+30,h+30,16);ctx.fill();
-    ctx.lineWidth=5;ctx.strokeStyle='#0a0c0d';ctx.stroke();
-    const paper=ctx.createLinearGradient(x,y-13,x+w,y+h);
-    paper.addColorStop(0,'#faf1d7');paper.addColorStop(.3,accent);paper.addColorStop(1,'#717872');
-    ctx.fillStyle=paper;roundRectPath(ctx,x-10,y-10,w+20,h+20,10);ctx.fill();
-    ctx.strokeStyle='#141616';ctx.lineWidth=3.5;ctx.stroke();
-    ctx.fillStyle='#080b0d';ctx.fillRect(x-3,y-3,w+6,h+6);
-    ctx.restore();
+    slab(ctx);
   }
 
   /* ----------------------------- floors ----------------------------- */

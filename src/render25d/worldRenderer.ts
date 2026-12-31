@@ -1,8 +1,9 @@
+import { finishPaper,obsidian,contour,pop,drawChains,orbitSprites,victorySweep } from './depthRenderer';
 import { ARENA, VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
 import type { MatchEngine } from '../physics/engine';
 import { clamp } from '../physics/rng';
-import { ArenaArt, paperGrainPattern } from './arenas';
+import { ArenaArt } from './arenas';
 import { CAMERA_CENTER, Camera } from './camera';
 import { JuiceSystem } from './juice';
 import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './spriteStack';
@@ -35,8 +36,9 @@ export class WorldRenderer {
   readonly theme: ArenaTheme;
   private readonly seed: number;
   private boardPaths: Path2D[] | null = null;
+  koAge=0;
   particleCount=0;
-  private particleBudget=60;
+  private particleBudget=50;
   private useParticle():boolean {if(this.particleBudget<=0)return false;this.particleBudget--;this.particleCount++;return true;}
   private boardLayer:HTMLCanvasElement|null=null;
   private boardTileKeys:Uint8Array|null=null;
@@ -67,7 +69,7 @@ export class WorldRenderer {
   render(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     const W = VIEW.W;
     const H = VIEW.H;
-    this.particleCount=this.juice.sparks.length+this.juice.fragments.length;this.particleBudget=Math.max(0,60-this.particleCount);
+    this.particleCount=this.juice.sparks.length+this.juice.fragments.length;this.particleBudget=Math.max(0,50-this.particleCount);
 
     // Reset to a clean logical transform and clear.
     ctx.save();
@@ -88,7 +90,7 @@ export class WorldRenderer {
     const outer = engine.arena;
 
     // 2. Voronoi Territory Grid clipped to the arena floor.
-    this.drawTerritoryGrid(ctx, engine, time);
+    this.drawTerritoryGrid(ctx, engine, engine.time);
     if(engine.arenaSurge?.kind==='neon_blackout'){
       ctx.save();ctx.fillStyle='rgba(3,5,13,.64)';ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
       ctx.save();ctx.strokeStyle='#fff';ctx.shadowColor='#9deaff';ctx.shadowBlur=11;ctx.lineWidth=4;
@@ -96,8 +98,9 @@ export class WorldRenderer {
         if(edge.neighbor>i&&engine.territory.owners[i]!==engine.territory.owners[edge.neighbor]){ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);}
       }ctx.stroke();ctx.restore();
     }
-    this.drawTrails(ctx, engine, time);
+    this.drawTrails(ctx, engine, engine.time);
     this.drawArenaSurge(ctx,engine,time);
+    drawChains(ctx,engine);
 
     // 3. Chaos hazards + Sudden Death closing walls.
     if (engine.hazardInsetPx > 0) {
@@ -142,9 +145,10 @@ export class WorldRenderer {
     }
     for (const b of bodies) {
       drawFighter(ctx,b,time);
-      if(b.kit.wildIs)drawText(ctx,String(b.kit.wildRoll),b.x,b.y,{size:27,role:'mono',weight:800,fill:'#ffffff',stroke:'#10121c',strokeWidth:5,shadow:null});
+      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),clamp(b.x,95,985),Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48,role:'display',weight:800,fill:'#ffffff',stroke:'#211332',strokeWidth:7,shadow:{dx:0,dy:3,color:'#ad88ff'}});
     }
 
+    orbitSprites(ctx,engine);
     // 7. Projectiles (arrows, homing boomerangs).
     for (const p of engine.projectiles) drawProjectile(ctx, p, time);
 
@@ -194,7 +198,7 @@ export class WorldRenderer {
       ctx.save();
       const clip=new Path2D();
       for(let i=0;i<t.total;i++)if(t.owners[i]===side && this.boardPaths)clip.addPath(this.boardPaths[i]);
-      ctx.clip(clip);
+      ctx.clip(clip);ctx.globalCompositeOperation='lighter';
       ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowBlur=0;
       for(const b of engine.bodies){
         if(!b.alive||b.side!==side||b.trail.length<2)continue;
@@ -226,8 +230,9 @@ export class WorldRenderer {
         const dir = s.angle + Math.sin(time*19+s.uid)*.12;
         const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
         ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.rotate(dir + Math.PI / 2);
+        ctx.globalCompositeOperation='lighter';ctx.strokeStyle='#dc1649';ctx.lineWidth=4;
+        ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-Math.cos(s.angle)*35,s.y-Math.sin(s.angle)*35);ctx.stroke();
+        ctx.globalCompositeOperation='source-over';ctx.translate(s.x,s.y);ctx.rotate(dir+Math.PI/2);
         ctx.scale(sc * flap, sc);
         if(s.mega>1||s.hijacked){ctx.shadowColor=s.color;ctx.shadowBlur=12;}
         ctx.drawImage(spr,-25,-25,50,50);
@@ -457,18 +462,6 @@ export class WorldRenderer {
             ctx.globalAlpha = fade * (0.8 - k * 0.12);
             ctx.beginPath(); ctx.arc(f.x + Math.cos(aa) * rr, f.y + Math.sin(aa) * rr, 4.5 - k * 0.7, 0, 6.283); ctx.fill();
           }
-          break;
-        }
-        case 'cleave': {
-          const e=Math.min(1,f.t/Math.max(.001,f.life*.55));
-          const cellSize=Math.max(engine.territory.tileW,engine.territory.tileH);
-          const len=cellSize*f.value*e,wide=cellSize*1.25;
-          ctx.translate(f.x,f.y);ctx.rotate(f.angle);
-          ctx.globalAlpha=.5*fade;ctx.fillStyle=f.color;
-          ctx.beginPath();ctx.moveTo(0,-wide);ctx.quadraticCurveTo(len*.72,-wide*1.25,len,0);
-          ctx.quadraticCurveTo(len*.72,wide*1.25,0,wide);ctx.quadraticCurveTo(len*.33,0,0,-wide);ctx.fill();
-          ctx.globalAlpha=.95*fade;ctx.strokeStyle='#ffbbc2';ctx.shadowColor=f.color;ctx.shadowBlur=14;ctx.lineWidth=7;
-          ctx.beginPath();ctx.moveTo(0,-wide);ctx.quadraticCurveTo(len*.72,-wide*1.25,len,0);ctx.quadraticCurveTo(len*.72,wide*1.25,0,wide);ctx.stroke();
           break;
         }
         case 'beamCharge': {
@@ -836,7 +829,7 @@ export class WorldRenderer {
     ctx.beginPath();ctx.rect(a.x,a.y,a.w,a.h);ctx.clip();
     ctx.shadowBlur=0;
     ctx.fillStyle='#090c16';ctx.fillRect(a.x,a.y,a.w,a.h);
-    const base=engine.sideTiles;
+
     // Cache the static polygon texture. Only changed owner/armor/lock tiles
     // are repainted; warning, contagion, hit flashes and frontline stay live.
     if(!this.boardLayer){
@@ -845,42 +838,16 @@ export class WorldRenderer {
     }
     const layer=this.boardLayer.getContext('2d')!,keys=this.boardTileKeys!;
     for(let idx=0;idx<t.total;idx++){
-      const path=paths[idx],owner=t.owners[idx],p=t.cells[idx].center;
+      const path=paths[idx],owner=t.owners[idx];
       const key=owner*8+t.armor[idx]+(t.locked[idx]?4:0);
       if(keys[idx]===key)continue;keys[idx]=key;
       layer.save();layer.clip(path);
-      // Saturated cardstock face, directional bevel, tiny paper grain. The
-      // permanent fighter color stays identifiable without crosshatch motifs.
-      const color=engine.sideColors[owner];
-      layer.fillStyle=base[owner];layer.fill(path);
-      const face=layer.createLinearGradient(p.x-tw*.52,p.y-th*.56,p.x+tw*.48,p.y+th*.55);
-      face.addColorStop(0,rgbaHex(color,.84));face.addColorStop(.46,rgbaHex(color,.64));face.addColorStop(1,rgbaHex(color,.37));
-      layer.fillStyle=face;layer.fill(path);
-      const grain=paperGrainPattern(layer);if(grain){layer.fillStyle=grain;layer.globalAlpha=.7;layer.fill(path);layer.globalAlpha=1;}
-      // Actual polygon edges receive ink plus a smaller directional rim.
-      layer.strokeStyle='rgba(9,11,14,.92)';layer.lineWidth=4.4;layer.stroke(path);
-      const poly=t.cells[idx].polygon;
-      for(let j=0;j<poly.length;j++){
-        const a=poly[j],b=poly[(j+1)%poly.length],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-        const light=(p.x-mx)+(p.y-my)>0;
-        layer.strokeStyle=light?'rgba(255,247,222,.29)':'rgba(0,0,0,.26)';
-        layer.lineWidth=2.1;layer.beginPath();layer.moveTo(a.x*.91+p.x*.09,a.y*.91+p.y*.09);layer.lineTo(b.x*.91+p.x*.09,b.y*.91+p.y*.09);layer.stroke();
-      }
-      if(t.locked[idx]){
-        layer.fillStyle='rgba(9,13,15,.35)';layer.fill(path);
-        layer.save();layer.translate(p.x,p.y);layer.scale(.80,.80);layer.translate(-p.x,-p.y);
-        layer.strokeStyle=rgbaHex(engine.sideAccents[owner],.86);layer.lineWidth=3.3;layer.stroke(path);layer.restore();
-        layer.strokeStyle='rgba(255,255,255,.83)';layer.lineWidth=2.4;
-        layer.strokeRect(p.x-6,p.y-1,12,9);layer.beginPath();layer.arc(p.x,p.y-1,4.2,Math.PI,0);layer.stroke();
-      }else if(t.armor[idx]){
-        layer.save();layer.translate(p.x,p.y);layer.scale(.85,.85);layer.translate(-p.x,-p.y);
-        layer.strokeStyle=t.armor[idx]>1?'#67e8f9':'#528b9e';layer.lineWidth=2;layer.stroke(path);layer.restore();
-      }
+      obsidian(layer,engine,idx,path);
       layer.restore();
     }
-    ctx.drawImage(this.boardLayer,0,0);
+    ctx.drawImage(this.boardLayer,0,0);finishPaper(ctx);
     for(let idx=0;idx<t.total;idx++){
-      const path=paths[idx],p=t.cells[idx].center;
+      const path=paths[idx];
       if(t.cutSince[idx]>=0&&!t.locked[idx]){
         const age=Math.max(0,time-t.cutSince[idx]);
         ctx.fillStyle=`rgba(255,230,190,${.08+.12*(.5+.5*Math.sin(age*16+idx*.25))})`;ctx.fill(path);
@@ -891,13 +858,7 @@ export class WorldRenderer {
       const reconnect=t.reconnectTimers[idx]/.34;
       if(reconnect>0){ctx.fillStyle=`rgba(255,255,255,${.78*reconnect})`;ctx.fill(path);}
       const flash=t.flipTimers[idx]/FLIP_TIME;
-      if(flash>0){
-        ctx.save();ctx.clip(path);
-        ctx.fillStyle=`rgba(0,0,0,${.34*flash})`;ctx.fill(path);
-        ctx.translate(p.x,p.y-3*flash);ctx.scale(1-.12*flash,1-.12*flash);ctx.translate(-p.x,-p.y);
-        ctx.fillStyle=engine.sideColors[t.owners[idx]];ctx.globalAlpha=.8*flash;ctx.fill(path);
-        ctx.globalAlpha=1;ctx.fillStyle=`rgba(255,255,255,${.45*flash})`;ctx.fill(path);ctx.restore();
-      }
+      if(flash>0)pop(ctx,engine,idx,path,flash);
     }
     // Draw each shared edge exactly once. No outline on the external wall.
     const border=new Path2D();
@@ -907,9 +868,8 @@ export class WorldRenderer {
       border.moveTo(edge.a.x,edge.a.y);border.lineTo(edge.b.x,edge.b.y);frontier.push(edge);
     }
     ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.save();ctx.translate(0,2.8);ctx.strokeStyle='rgba(5,8,10,.72)';ctx.lineWidth=9;ctx.stroke(border);ctx.restore();
-    ctx.strokeStyle='rgba(255,255,255,.19)';ctx.lineWidth=11;ctx.stroke(border);
-    ctx.strokeStyle='#fffaf2';ctx.lineWidth=4;ctx.stroke(border);
+    contour(ctx,border);
+    if(engine.finished)victorySweep(ctx,engine,paths,this.koAge);
     // Warning follows the actual perimeter, not the grid or every internal edge.
     ctx.save();ctx.setLineDash([10,8]);ctx.lineDashOffset=-time*40;
     ctx.strokeStyle=`rgba(255,205,76,${.72+.28*Math.sin(time*13)})`;

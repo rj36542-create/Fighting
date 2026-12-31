@@ -225,6 +225,7 @@ export class JuiceSystem {
       const a = (i / count) * Math.PI * 2 + this.rng.range(-0.25, 0.25);
       const sp = this.rng.range(260, 760);
       const maxLife = this.rng.range(1.25, 1.75);
+      while(this.sparks.length+this.fragments.length>=50&&this.sparks.length)this.sparkPool.push(this.sparks.shift()!);
       if(this.fragments.length>=24)this.fragments.shift();
       this.fragments.push({
         x: body.x + Math.cos(a) * body.radius * 0.35,
@@ -657,30 +658,10 @@ export class JuiceSystem {
       ctx.globalAlpha = alpha;
       ctx.fillStyle = s.color;
       ctx.strokeStyle = s.color;
-      if (s.shape === 'dot') {
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.size * 0.55 * (0.5 + alpha * 0.5), 0, Math.PI * 2);
-        ctx.fill();
-      } else if (s.shape === 'streak') {
-        ctx.lineWidth = s.size * 0.6;
-        ctx.beginPath();
-        ctx.moveTo(s.x, s.y);
-        ctx.lineTo(s.x - s.vx * 0.035, s.y - s.vy * 0.035);
-        ctx.stroke();
-      } else {
-        // 4-point twinkle.
-        const r = s.size * (0.7 + alpha * 0.6);
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(s.x - r, s.y);
-        ctx.lineTo(s.x + r, s.y);
-        ctx.moveTo(s.x, s.y - r);
-        ctx.lineTo(s.x, s.y + r);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, r * 0.28, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      const r=s.size*(.8+.5*alpha);
+      ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.life*18+s.vx);
+      ctx.scale(Math.max(.12,Math.abs(Math.cos(s.life*24))),1);
+      ctx.beginPath();ctx.moveTo(-r,r);ctx.lineTo(0,-1.6*r);ctx.lineTo(r,.5*r);ctx.fill();ctx.restore();
     }
     ctx.restore();
 

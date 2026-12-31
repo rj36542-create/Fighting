@@ -1,9 +1,11 @@
+import { gsap } from 'gsap';
 import { evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 
+const back=gsap.parseEase('back.in(1.7)'),expo=gsap.parseEase('expo.out'),elastic=gsap.parseEase('back.out(1.7)');
 const DEG=Math.PI/180;
 type Phase='idle'|'windup'|'strike'|'hitstop'|'recoil';
-export interface WeaponPose { phase:Phase; rotation:number; sx:number; sy:number; kick:number; intensity:number; pivot:number }
+export interface WeaponPose { z:number; phase:Phase; rotation:number; sx:number; sy:number; kick:number; intensity:number; pivot:number }
 /** Pure time-based animation: no extra simulation steps, allocations of sprites, or DOM work. */
 export function weaponPose(b:FighterBody,time:number):WeaponPose {
   const id=b.isMini?'clone':b.emblem;
@@ -18,7 +20,7 @@ export function weaponPose(b:FighterBody,time:number):WeaponPose {
   const sway=Math.sin(time*5+b.uid);
   switch(id){
     case 'hammer': rotation=aim-45*DEG*wind+75*DEG*attack+sway*.07;pivot=.32;sx=1+.18*wind+.25*attack;sy=1+.18*wind-.22*attack;break;
-    case 'sword': rotation=aim-75*DEG*wind+75*DEG*attack;pivot=.23;sx=1+.08*attack;break;
+    case 'sword': rotation=aim+DEG*(!active?0:t<.055?-75*back(wind):t<.115?-75+150*expo(attack):t<.15?75:75*(1-elastic(1-attack)));pivot=.23;sx=1+.08*attack;break;
     case 'vampire': rotation=aim-62*DEG*wind+100*DEG*attack;pivot=.24;break;
     case 'laser': rotation=aim;kick=-18*attack;sy=1-.18*attack;sx=1+.08*wind;break;
     case 'clone': rotation=time*3.9+b.uid;sx=1+.045*sway+.35*attack;sy=1+.045*sway-.30*attack;break;
@@ -30,7 +32,10 @@ export function weaponPose(b:FighterBody,time:number):WeaponPose {
     case 'magnet': rotation=aim+Math.sin(time*70)*.13*attack;kick=8*attack;break;
     default: rotation=time*.65+sway*.16+attack*Math.PI*3;sx=1+.15*attack;sy=1-.11*attack;break;
   }
-  return {phase,rotation,sx,sy,kick,intensity:glow,pivot};
+  const cruise=5+1.5*Math.sin(time);
+  const z=phase==='windup'?cruise+16*back(wind):phase==='strike'?(cruise+16)*(1-expo(attack)):phase==='hitstop'?0:phase==='recoil'?cruise*elastic(1-attack):cruise;
+  const press=phase==='hitstop'?.09:0;
+  return {z,phase,rotation,sx:sx+press,sy:sy-press,kick,intensity:glow,pivot};
 }
 
 /** Standalone transparent weapon; effects remain separate from the physical body. */
@@ -64,10 +69,18 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
   const size=b.radius*5.32*(b.isMini?b.sizeMult:1);
   const ang=b.aimTimer>0?b.weaponAngle:b.heading;
   const draw=(x:number,y:number,alpha:number,rot:number,ghost=false)=>{
-    ctx.save();ctx.translate(x,y);
+    ctx.save();ctx.translate(x,y-p.z);
+    if(!ghost){
+      // Draw only the projected alpha silhouette by offsetting its source off canvas.
+      ctx.save();ctx.shadowColor='#090505cb';ctx.shadowBlur=2+p.z*.42;
+      ctx.shadowOffsetX=4096;ctx.shadowOffsetY=6+p.z*.9;
+      ctx.translate(-4096/ctx.getTransform().a,0);ctx.rotate(rot);
+      const k=1-.007*p.z;ctx.scale(p.sx*k,p.sy*k);
+      ctx.drawImage(sprite,-size/2,-size/2,size,size);ctx.restore();
+    }
     ctx.globalAlpha*=alpha;
-    ctx.shadowColor=ghost?b.color:'rgba(0,0,0,.88)';
-    ctx.shadowBlur=ghost?9:7;ctx.shadowOffsetY=ghost?0:8;
+    ctx.shadowColor=ghost?b.color:'#fff4da99';
+    ctx.shadowBlur=ghost?9:1.5;ctx.shadowOffsetY=0;
     ctx.rotate(rot);ctx.scale(p.sx,p.sy);
     const py=size*p.pivot;
     ctx.translate(0,py);ctx.rotate((p.rotation-rot)*.2);ctx.translate(0,-py);

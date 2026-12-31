@@ -21,7 +21,7 @@ export interface ClaimOpts {
   ignoreArmor?: boolean;
 }
 
-export const FLIP_TIME = 0.1;
+export const FLIP_TIME = 0.18;
 
 /**
  * Territory-Lock 16x24 Voronoi conquest board (384 cells). Supports 1v1 (top/bottom split)
@@ -37,6 +37,7 @@ export class TerritoryGrid {
   readonly tileH = ARENA.h / GRID_ROWS;
 
   readonly owners: Uint8Array;
+  readonly flipGlow:string[]=[];
   readonly flipTimers: Float32Array;
   readonly reconnectTimers: Float32Array;
   readonly armor: Uint8Array;
@@ -188,7 +189,7 @@ export class TerritoryGrid {
       return 'armor';
     }
     if(this.claimGuard && !this.claimGuard(idx,side,opts))return 'pending';
-    this.previousOwner[idx]=prev; this.changedAt[idx]=this.time;
+    this.flipGlow[idx]='#fff';this.previousOwner[idx]=prev; this.changedAt[idx]=this.time;
     this.clearCut(idx);
     this.owners[idx] = side;
     this.heldSince[idx] = this.time;
