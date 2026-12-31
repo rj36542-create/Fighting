@@ -1,0 +1,85 @@
+import type { FighterBody } from '../physics/engine';
+import { getCachedSprite, spriteUrl } from './spriteCache';
+
+const DEG=Math.PI/180;
+type Phase='idle'|'windup'|'strike'|'hitstop'|'recoil';
+export interface WeaponPose { phase:Phase; rotation:number; sx:number; sy:number; kick:number; intensity:number; pivot:number }
+/** Pure time-based animation: no extra simulation steps, allocations of sprites, or DOM work. */
+export function weaponPose(b:FighterBody,time:number):WeaponPose {
+  const id=b.isMini?'clone':b.emblem;
+  const active=b.actionDur>0;
+  const t=active?Math.min(b.actionT,.3):0;
+  const phase:Phase=!active?'idle':t<.055?'windup':t<.115?'strike':t<.15?'hitstop':'recoil';
+  const wind=phase==='windup'?t/.055:0;
+  const attack=phase==='strike'?(t-.055)/.06:phase==='hitstop'?1:phase==='recoil'?Math.max(0,1-(t-.15)/Math.max(.045,b.actionDur-.15)):0;
+  const glow=active?Math.max(0,1-t/Math.max(.18,b.actionDur)):0;
+  const aim=(active||b.aimTimer>0?b.weaponAngle:b.heading)+Math.PI/2;
+  let rotation=aim,sx=1,sy=1,kick=0,pivot=0;
+  const sway=Math.sin(time*5+b.uid);
+  switch(id){
+    case 'hammer': rotation=aim-45*DEG*wind+75*DEG*attack+sway*.07;pivot=.32;sx=1+.18*wind+.25*attack;sy=1+.18*wind-.22*attack;break;
+    case 'sword': rotation=aim-75*DEG*wind+75*DEG*attack;pivot=.23;sx=1+.08*attack;break;
+    case 'vampire': rotation=aim-62*DEG*wind+100*DEG*attack;pivot=.24;break;
+    case 'laser': rotation=aim;kick=-18*attack;sy=1-.18*attack;sx=1+.08*wind;break;
+    case 'clone': rotation=time*3.9+b.uid;sx=1+.045*sway+.35*attack;sy=1+.045*sway-.30*attack;break;
+    case 'shield': rotation=aim;sx=1-.22*attack;sy=1+.24*attack;kick=14*attack;break;
+    case 'poison': rotation=aim+Math.max(-.26,Math.min(.26,b.vx/2000))+.50*attack;sx=1+.12*attack;sy=1-.12*attack;break;
+    case 'bow': rotation=aim+Math.PI/2;sx=1-.14*wind;sy=1+.12*wind;kick=-12*wind+10*attack;break;
+    case 'boomerang': rotation=time*17+b.uid+attack*2;break;
+    case 'dagger': rotation=aim+DEG*45*Math.sin(t*64)*attack;kick=10*attack;pivot=.18;break;
+    case 'magnet': rotation=aim+Math.sin(time*70)*.13*attack;kick=8*attack;break;
+    default: rotation=time*.65+sway*.16+attack*Math.PI*3;sx=1+.15*attack;sy=1-.11*attack;break;
+  }
+  return {phase,rotation,sx,sy,kick,intensity:glow,pivot};
+}
+
+/** Standalone transparent weapon; effects remain separate from the physical body. */
+export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,time:number):void{
+  const arch=b.isMini?'clone':b.emblem;
+  const sprite=getCachedSprite(spriteUrl('weapons',arch));
+  if(!sprite)return;
+  const p=weaponPose(b,time);
+  const size=b.radius*(b.isMini?3.4*(1+Math.log1p(b.megaStacks)*.13):4.9);
+  const ang=b.aimTimer>0?b.weaponAngle:b.heading;
+  const draw=(x:number,y:number,alpha:number,rot:number,ghost=false)=>{
+    ctx.save();ctx.translate(x,y);
+    ctx.globalAlpha*=alpha;
+    ctx.shadowColor=ghost?b.color:'rgba(0,0,0,.66)';
+    ctx.shadowBlur=ghost?9:6;ctx.shadowOffsetY=ghost?0:5;
+    ctx.rotate(rot);ctx.scale(p.sx,p.sy);
+    const py=size*p.pivot;
+    ctx.translate(0,py);ctx.rotate((p.rotation-rot)*.2);ctx.translate(0,-py);
+    ctx.drawImage(sprite,-size/2,-size/2,size,size);
+    ctx.restore();
+  };
+  if(arch==='dagger'){
+    // Position ghosts in the actual traveled path, not ahead into enemy land.
+    for(let i=4;i>0;i--){const old=b.trail[Math.max(0,b.trail.length-i-1)];if(old)draw(old.x,old.y,.07+i*.025,p.rotation,true);}
+  }
+  if(arch==='hammer'&&p.intensity>0&&b.kit.hitCount>=3){
+    for(let i=2;i>=1;i--)draw(b.x-Math.cos(ang)*i*10,b.y-Math.sin(ang)*i*10,.11*p.intensity,p.rotation-i*.20,true);
+  }
+  if(p.intensity>.1){
+    ctx.save();ctx.globalAlpha=p.intensity*.35;ctx.shadowColor=b.color;ctx.shadowBlur=13;
+    ctx.translate(b.x,b.y);ctx.rotate(p.rotation);ctx.drawImage(sprite,-size*.52,-size*.52,size*1.04,size*1.04);ctx.restore();
+  }
+  draw(b.x+Math.cos(ang)*p.kick,b.y+Math.sin(ang)*p.kick,b.alive?1:.4,p.rotation);
+  // Specific accent strokes are short-lived and don't introduce permanent pucks.
+  if(p.intensity<=0)return;
+  ctx.save();ctx.translate(b.x,b.y);ctx.rotate(ang);
+  ctx.globalAlpha=.7*p.intensity;ctx.strokeStyle=b.color;ctx.lineWidth=5;ctx.lineCap='round';
+  if(arch==='sword'||arch==='vampire'){
+    ctx.beginPath();ctx.arc(0,0,size*.49,-1.31,1.31);ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+  }else if(arch==='dagger'){
+    for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(12+i*13,-27);ctx.lineTo(54+i*13,27);ctx.moveTo(12+i*13,27);ctx.lineTo(54+i*13,-27);ctx.stroke();}
+  }else if(arch==='magnet'){
+    for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(0,12*i-12);for(let k=1;k<6;k++)ctx.lineTo(k*12,12*i-12+Math.sin(k*21+time*60)*12);ctx.stroke();}
+  }else if(arch==='shield'){
+    ctx.beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/3;const x=Math.cos(a)*size*.30,y=Math.sin(a)*size*.30;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.stroke();
+  }else if(arch==='bow'){
+    ctx.strokeStyle='#ffe5a0';ctx.beginPath();ctx.moveTo(0,-size*.34);ctx.lineTo(-size*.18*p.intensity,0);ctx.lineTo(0,size*.34);ctx.stroke();
+  }else if(arch==='laser'){
+    ctx.beginPath();ctx.arc(size*.37,0,6+12*p.intensity,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.restore();
+}

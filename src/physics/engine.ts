@@ -11,7 +11,7 @@ import {
   type ScalingSpec,
   type WeaponSpec,
 } from '../fighters/types';
-import { resolveTerritoryColors } from '../render25d/territoryTiles';
+import { matchPalette } from '../fighters/colors';
 import { Escalation, type CrateState, type EscalationHost } from './escalation';
 import { Rng, clamp, hashSeed } from './rng';
 import { createSteeringState, type SteeringState } from './steering';
@@ -38,7 +38,7 @@ export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
 export const HITSTOP_35MS_FRAMES = 2;
 export const PARRY_HITSTOP_FRAMES = 3;
-export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches end by 60s
+export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches finish by 84.35s
 
 export const WILD_FORMS: Archetype[] = [
   'sword',
@@ -55,11 +55,11 @@ export const WILD_FORMS: Archetype[] = [
 ];
 
 // Power counters are linear, uncapped, and match the published rules.
-const swordDepth = (hits: number) => 2 + 2 * Math.floor(hits / 2);
+const swordDepth = (hits: number) => 3 + 2 * Math.floor(hits / 2);
 const arrowCount = (hits: number) => 1 + Math.floor(hits / 3);
 const glaiveCount = (returns: number) => 1 + Math.floor(returns / 3);
 const daggerFlurry = (hits: number) => 1 + hits;
-const rollMax = (hits: number) => 5 + 5 * Math.floor(hits / 5);
+const rollMax = (hits: number) => 10 + 5 * Math.floor(hits / 5);
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
@@ -363,6 +363,7 @@ export interface MatchOptions {
   collectEvents?: boolean;
   /** Optional third fighter for a 1v1v1 battle. */
   third?: FighterDef;
+  fourth?: FighterDef;
   maxFrames?: number;
 }
 
@@ -375,8 +376,9 @@ export interface MatchSummary {
   frames: number;
   finished: boolean;
   timedOut: boolean;
-  winnerSide: 0 | 1 | null;
+  winnerSide: number | null;
   winnerId: string;
+  finishReason?: 'conquest'|'lock'|'count'|null;
   winnerName: string;
   loserId: string;
   loserName: string;
@@ -395,8 +397,8 @@ export interface MatchSummary {
   suddenDeath: boolean;
   suddenDeathTime: number | null;
   damageScale: number;
-  finalTerritoryPct: [number, number];
-  lowestTerritoryPct: [number, number];
+  finalTerritoryPct: number[];
+  lowestTerritoryPct: number[];
   powerTierReached: number;
   maxMultiplier: number;
   powerTilesClaimed: [number, number];
@@ -475,7 +477,7 @@ function freshKit(def: FighterDef, behavior: BehaviorKind): FighterKit {
     cloneCount: 1,
     hijacks: 0,
     flurry: 2,
-    cleaveDepth: 2,
+    cleaveDepth: 3,
     wildIs: def.archetype === 'wildcard',
     wildForm: null,
     wildTimer: 1.1,
@@ -485,10 +487,7 @@ function freshKit(def: FighterDef, behavior: BehaviorKind): FighterKit {
   };
 }
 
-interface PendingTimer {
-  at: number;
-  fn: () => void;
-}
+
 
 /* ------------------------------------------------------------------ */
 /* Engine                                                              */
@@ -499,6 +498,7 @@ export class MatchEngine {
   readonly chaos: ChaosRuleId;
   readonly defs: FighterDef[];
   readonly sideColors: string[];
+  readonly sideTiles: string[];
   readonly sideAccents: string[];
   readonly territory: TerritoryGrid;
   readonly arena: Rect;
@@ -533,9 +533,8 @@ export class MatchEngine {
   private nextFxUid = 1;
   private nextSummonUid = 1;
   private nextBeamUid = 1;
-  private timersArr: PendingTimer[] = [];
-  private hits: number[] = [0, 0, 0];
-  private lowestPct: number[] = [100, 100, 100];
+  private hits: number[] = [0, 0, 0, 0];
+  private lowestPct: number[] = [100, 100, 100, 100];
   private firstHitSide: number | null = null;
   private firstHitTime: number | null = null;
   private firstHitName = '';
@@ -547,7 +546,7 @@ export class MatchEngine {
   private sawSuddenDeath = false;
   private sweepFrames = 0;
   private trailingSample = 0;
-  readonly cellSeconds = [0, 0, 0];
+  readonly cellSeconds = [0, 0, 0, 0];
   private scoredTime = 0;
   finalCountStarted: number | null = null;
   countdown = 0;
@@ -564,21 +563,20 @@ export class MatchEngine {
     this.collectEvents = opts.collectEvents ?? false;
     this.maxFrames = opts.maxFrames ?? MAX_FRAMES;
     this.rng = new Rng(this.seed);
-    this.defs = opts.third ? [defA, defB, opts.third] : [defA, defB];
+    this.defs = [defA, defB, ...(opts.third ? [opts.third] : []), ...(opts.fourth ? [opts.fourth] : [])];
     this.sideCount = this.defs.length;
     this.arena = { x: ARENA.x, y: ARENA.y, w: ARENA.w, h: ARENA.h };
     this.bounds = { x: ARENA.x, y: ARENA.y, w: ARENA.w, h: ARENA.h };
     this.territory = new TerritoryGrid();
     this.territory.reset(this.sideCount);
+    this.territory.armoredSides=new Set(this.defs.flatMap((d,i)=>d.archetype==="shield"?[i]:[]));
+    for(let i=0;i<this.territory.total;i++)if(this.territory.armoredSides.has(this.territory.owners[i]))this.territory.armor[i]=2;
     this.escalation = new Escalation();
 
-    if (this.sideCount >= 3) {
-      this.sideColors = this.pickThreeColors(defA.color, defB.color, this.defs[2].color);
-    } else {
-      const [c0, c1] = resolveTerritoryColors(defA.color, defB.color);
-      this.sideColors = [c0, c1];
-    }
-    this.sideAccents = this.defs.map((d) => d.accent).concat(['#ffffff', '#ffffff', '#ffffff']).slice(0, this.sideCount);
+    const palette=matchPalette(this.defs);
+    this.sideColors=palette.colors;
+    this.sideTiles=palette.tiles;
+    this.sideAccents = this.defs.map((d) => d.accent);
 
     // Spawn one primary fighter per side on its own territory.
     for (let s = 0; s < this.sideCount; s++) {
@@ -592,30 +590,6 @@ export class MatchEngine {
   }
 
   /* ------------------------- Setup helpers ------------------------- */
-
-  private pickThreeColors(a: string, b: string, c: string): string[] {
-    const [ca, cb] = resolveTerritoryColors(a, b);
-    const dist = (h1: string, h2: string): number => {
-      const p = (h: string): number[] => {
-        const s = h.replace('#', '');
-        return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
-      };
-      const [r1, g1, b1] = p(h1);
-      const [r2, g2, b2] = p(h2);
-      return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
-    };
-    const pool = [c, '#facc15', '#a855f7', '#22d3ee', '#f97316', '#22c55e'];
-    let best = c;
-    let bestScore = -1;
-    for (const cand of pool) {
-      const score = Math.min(dist(cand, ca), dist(cand, cb));
-      if (score > bestScore) {
-        bestScore = score;
-        best = cand;
-      }
-    }
-    return [ca, cb, best];
-  }
 
   private homePoint(side: number): { x: number; y: number } {
     const t = this.territory;
@@ -653,7 +627,7 @@ export class MatchEngine {
       kit.behavior = 'clone';
       kit.wildIs = false;
     }
-    const color = role === 'clone' ? (this.defs[side]?.accent ?? def.accent) : def.color;
+    const color = this.sideColors[side];
     const accent = def.accent;
     const ang = this.rng.range(0, Math.PI * 2);
     const body: FighterBody = {
@@ -748,8 +722,8 @@ export class MatchEngine {
     let core: string;
     switch (arch) {
       case 'hammer': {
-        const size = 1 + 2 * Math.floor(kit.hitCount / 3);
-        core = `SLAM ${size}×${size}`;
+        const radius = 1 + Math.floor(kit.hitCount / 3);
+        core = `RADIUS ${radius}`;
         break;
       }
       case 'vampire':
@@ -780,7 +754,7 @@ export class MatchEngine {
         core = `FLURRY ×${daggerFlurry(kit.hitCount)}`;
         break;
       case 'magnet':
-        core = `RIP ${1 + 2 * Math.floor(kit.hitCount / 3)} · HIJACK ${kit.hijacks}`;
+        core = `RIP ${3 + 2 * Math.floor(kit.hitCount / 3)} · HIJACK ${kit.hijacks}`;
         break;
       default:
         core = `ROLL ${kit.wildRoll}/${rollMax(kit.hitCount)}`;
@@ -862,10 +836,6 @@ export class MatchEngine {
     }
   }
 
-  private schedule(delay: number, fn: () => void): void {
-    this.timersArr.push({ at: this.time + delay, fn });
-  }
-
   /* ----------------------------- Step ------------------------------ */
 
   step(): void {
@@ -901,22 +871,10 @@ export class MatchEngine {
       if(age>=4.35) this.finishByCount();
       return;
     }
-    if (!t.lockActive && this.time >= 25 - 1e-7) {
+    if (!t.lockActive && this.time >= 45 - 1e-7) {
       t.enableLock(this.time);
-      this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=25;
+      this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=45;
       this.emit({type:'lock_start'});
-    }
-
-    // Scheduled impacts (hammer slam landing, laser volley, ghost-hammer strikes).
-    if (this.timersArr.length > 0) {
-      const due = this.timersArr.filter((tm) => tm.at <= this.time);
-      if (due.length > 0) {
-        this.timersArr = this.timersArr.filter((tm) => tm.at > this.time);
-        for (const tm of due) {
-          if (this.finished) break;
-          tm.fn();
-        }
-      }
     }
 
     // Fighters: snapshot so a newly spawned clone first moves next tick.
@@ -936,6 +894,10 @@ export class MatchEngine {
     // A delayed impact, projectile or another fighter may have captured a
     // token's cell. Rescue before this state is exposed to any renderer.
     for(const b of this.bodies)this.rescueBody(b);
+    for(const idx of t.armorCracks.splice(0)){
+      const p=CELLS[idx].center;
+      this.addFx({kind:'spark',x:p.x,y:p.y,side:t.owners[idx],life:.23,size:1.1,color:'#67e8f9',accent:'#fff'});
+    }
     const locked = t.updateLocks(this.time);
     if(locked)this.emit({type:'cell_lock',damage:locked});
     if(t.flipsThisStep)this.emit({type:'cell_flip',damage:t.flipsThisStep});
@@ -956,7 +918,7 @@ export class MatchEngine {
       for (const b of this.bodies) {
         if (!b.alive) continue;
         b.trail.push({ x: b.x, y: b.y, t: this.time });
-        if (b.trail.length > 10) b.trail.shift();
+        if (b.trail.length > 26) b.trail.shift();
       }
     }
 
@@ -978,8 +940,9 @@ export class MatchEngine {
     if(lockWinners.length===1){
       this.finishReason='lock'; this.finishMatch(lockWinners[0],false); return;
     }
-    if (this.time >= 55-1e-7 || this.frame >= this.maxFrames) {
+    if (this.time >= 80-1e-7 || this.frame >= this.maxFrames) {
       this.finalCountStarted=this.time;
+      this.sawSuddenDeath=true;
       this.countdown=3;
       this.emit({type:'final_countdown',value:'3'});
     }
@@ -1089,10 +1052,9 @@ export class MatchEngine {
       const desired=Math.atan2(st.targetY-b.y,st.targetX-b.x);
       b.heading=wrapAngle(b.heading+clamp(wrapAngle(desired-b.heading),-2.1*dt,2.1*dt));
     }
-    if(b.role==='primary' && this.effectiveArchetype(b)==='boomerang')this.maybeThrowGlaive(b);
-    const speed=b.baseSpeed*b.speedMult*(1+0.15*b.snapBoost/0.18);
+    let speed=b.baseSpeed;
     let vx=Math.cos(b.heading)*speed, vy=Math.sin(b.heading)*speed;
-    const steps=Math.max(1,Math.ceil(speed*dt/(Math.min(t.tileW,t.tileH)*0.4)));
+    const steps=Math.max(1,Math.ceil(speed*dt/(Math.min(t.tileW,t.tileH)*0.35)));
     for(let i=0;i<steps;i++){
       const x=b.x,y=b.y,ex=x+vx*dt/steps,ey=y+vy*dt/steps;
       let collision:{idx:number,edge:CellEdge|null,u:number}|null=null;
@@ -1108,18 +1070,20 @@ export class MatchEngine {
       if(t.ownerAtPoint(sx,sy)===b.side){b.x=sx;b.y=sy;}
       const edge=hit?.edge;
       const nx=edge?.nx??Math.cos(b.heading), ny=edge?.ny??Math.sin(b.heading);
+      const incoming=Math.atan2(vy,vx);
       const dot=vx*nx+vy*ny;
       vx-=2*dot*nx; vy-=2*dot*ny;
       b.heading=Math.atan2(vy,vx);
+      b.baseSpeed += this.effectiveArchetype(b)==='dagger'?36:18;
+      speed=b.baseSpeed;
       b.snapBoost=0.18; b.squashFrames=4; b.squashNx=nx;b.squashNy=ny;
       b.trail.push({x:b.x,y:b.y,t:this.time});
-      if(b.trail.length>10)b.trail.shift();
+      if(b.trail.length>26)b.trail.shift();
       if(hit && hit.idx>=0 && t.owners[hit.idx]!==b.side){
-        const p=CELLS[hit.idx].center;
         this.ripples.push({x:b.x,y:b.y,t:this.time});
         if(this.ripples.length>50)this.ripples.shift();
         this.emit({type:'border_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});
-        this.onBorderHit(b,hit.idx%t.cols,Math.floor(hit.idx/t.cols),Math.atan2(p.y-b.y,p.x-b.x));
+        this.onBorderHit(b,hit.idx%t.cols,Math.floor(hit.idx/t.cols),incoming);
       } else this.onWallBounce(b);
       break;
     }
@@ -1134,6 +1098,7 @@ export class MatchEngine {
     if (b.role !== 'primary') {this.emit({type:'wall_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});return;}
     const arch = this.effectiveArchetype(b);
     if (arch === 'bow') {
+      b.actionKind='draw';b.actionT=0;b.actionDur=.24;
       b.kit.bounces++;
       this.fireVolley(b);
     }
@@ -1149,12 +1114,9 @@ export class MatchEngine {
       if(!primary)return;
       const weight=1+b.megaStacks;
       t.claimNearestEnemy(p.x,p.y,0,weight,b.side);
-      const before=primary.kit.hitCount;
-      primary.kit.hitCount++;
-      this.noteHit(b.side,primary);
+      this.hits[b.side]=(this.hits[b.side]??0)+1;
+      b.actionKind='pulse';b.actionT=0;b.actionDur=.2;
       this.emit({type:'hit',side:b.side,uid:b.uid,x:p.x,y:p.y,kind:'melee'});
-      const add=Math.floor(primary.kit.hitCount/2)-Math.floor(before/2);
-      if(add>0)this.splitColony(primary,add);
       return;
     }
     this.dispatchAttack(b,p.x,p.y,ang,bc,br);
@@ -1181,7 +1143,7 @@ export class MatchEngine {
         const tier = rawTier;
         const power = 1 + 2 * rawTier;
         // Uncapped: 0 -> 1x1, 1 -> 3x3, 2 -> 5x5, 3 -> 7x7, 4 -> 9x9 ... until the board is wiped.
-        const half = rawTier;
+        const half = 1+rawTier;
         b.tierPulse = 0.5;
         b.actionKind = 'slam';
         b.actionT = 0;
@@ -1193,7 +1155,7 @@ export class MatchEngine {
           angle: ang,
           side,
           life: 0.55,
-          delay: 0.12,
+          delay: 0,
           size: 1 + tier * 0.28,
           value: power,
           tier,
@@ -1202,11 +1164,10 @@ export class MatchEngine {
         });
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'slam', heavy: true });
         this.hitstopFrames = Math.max(this.hitstopFrames, HITSTOP_35MS_FRAMES);
-        this.schedule(0.12, () => {
-          if (this.finished) return;
+        {
           // The shockwave ring at the impact flips the nearest (2*half+1)^2 enemy tiles,
           // so its yield never drops as the target pocket shrinks.
-          t.claimCircle(ix, iy, half * Math.max(tw,th) + Math.min(tw,th)*0.45, side);
+          t.claimCircle(ix, iy, half * Math.max(tw,th) + Math.min(tw,th)*0.15, side);
           this.addFx({ kind: 'crack', x: ix, y: iy, angle: ang, life: 0.5, size: 1 + half * 0.7, value: power, side, color: b.color, accent: '#ffb020' });
           this.addFx({
             kind: 'ring',
@@ -1219,7 +1180,7 @@ export class MatchEngine {
             color: '#ff9500',
             accent: '#fff6cf',
           });
-        });
+        }
         break;
       }
 
@@ -1253,7 +1214,7 @@ export class MatchEngine {
           color: b.color,
           accent: '#fff1f1',
         });
-        const length=Math.min(Math.hypot(ARENA.w,ARENA.h),depth*Math.max(tw,th));
+        const length=Math.hypot(ARENA.w,ARENA.h)*1.1;
         t.claimRay(ix,iy,ix+dx*length,iy+dy*length,side,depth);
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee', heavy: depth >= 6 });
         break;
@@ -1272,10 +1233,7 @@ export class MatchEngine {
         const oy = iy;
         this.addFx({ kind: 'beamCharge', x: ox, y: oy, angle: baseAng, side, life: 0.2, size: 1, color: '#f0abfc', accent: '#ffffff' });
         this.emit({ type: 'shoot', side, uid: b.uid, x: ox, y: oy, kind: 'laser', heavy: beams >= 4 });
-        this.schedule(0.09, () => {
-          if (this.finished) return;
-          this.fireBeamVolley(b, ox, oy, baseAng, beams);
-        });
+        this.fireBeamVolley(b, ox, oy, baseAng, beams);
         break;
       }
 
@@ -1295,15 +1253,18 @@ export class MatchEngine {
         const perpX = -dy;
         const perpY = dx;
         // Uncapped phalanx width: every 4th hit widens the wall by a tile on each side.
-        const span = wave ? 1+Math.floor(kit.hitCount/4) : 0;
+        const span = wave ? 4+2*Math.floor(kit.hitCount/4) : 0;
         b.actionKind='bash'; b.actionT=0; b.actionDur=wave?0.32:0.22;
         if(wave){
-          const reach=Math.min(span*Math.max(tw,th),Math.hypot(ARENA.w,ARENA.h));
+          const reach=span*Math.max(tw,th)/2;
+          const strip:number[]=[];
           // Each polygon intersects the flat wave at most once.
           for(let i=0;i<t.total;i++){
             const p=CELLS[i].center, rx=p.x-ix, ry=p.y-iy;
-            if(Math.abs(rx*perpX+ry*perpY)<=reach && Math.abs(rx*dx+ry*dy)<=Math.max(tw,th)*0.65)t.tryClaim(i,side,{armor:2});
+            if(Math.abs(rx*perpX+ry*perpY)<=reach && Math.abs(rx*dx+ry*dy)<=Math.max(tw,th)*0.75 && t.owners[i]!==side)strip.push(i);
           }
+          strip.sort((a,b)=>Math.hypot(CELLS[a].center.x-ix,CELLS[a].center.y-iy)-Math.hypot(CELLS[b].center.x-ix,CELLS[b].center.y-iy));
+          for(const idx of strip.slice(0,span))t.tryClaim(idx,side,{armor:2});
         }else t.tryClaim(_br*t.cols+_bc,side,{armor:2});
         if (wave) {
           this.addFx({
@@ -1314,7 +1275,7 @@ export class MatchEngine {
             side,
             life: 0.46,
             size: 1,
-            value: 9,
+            value: span,
             color: '#67e8f9',
             accent: '#ffffff',
           });
@@ -1351,8 +1312,7 @@ export class MatchEngine {
       }
 
       case 'boomerang': {
-        const available=this.availableGlaives(b);
-        if(available>0)this.throwGlaive(b,ix,iy,available);
+        this.throwGlaive(b,ix,iy,glaiveCount(b.kit.boomCatches));
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
         break;
       }
@@ -1360,11 +1320,15 @@ export class MatchEngine {
       case 'dagger': {
         const flurry = daggerFlurry(kit.hitCount);
         kit.flurry = flurry;
-        b.speedMult = 1 + Math.log1p(kit.hitCount) * 0.16;
+
         b.actionKind = 'flurry';
         b.actionT = 0;
-        b.actionDur = 0.2;
-        t.claimNearestEnemy(ix,iy,0,flurry,side);
+        b.actionDur = 0.15;
+        const frontier=CELLS.map((c,id)=>({c,id})).filter(({c,id})=>t.owners[id]!==side&&!t.locked[id]&&c.neighbors.some(n=>t.owners[n]===side));
+        frontier.sort((a,b)=>Math.hypot(a.c.center.x-ix,a.c.center.y-iy)-Math.hypot(b.c.center.x-ix,b.c.center.y-iy));
+        let strikes=0;
+        for(const c of frontier){if(strikes>=2+flurry)break;if(t.tryClaim(c.id,side)!=='none')strikes++;}
+        if(strikes<2+flurry)t.claimNearestEnemy(ix,iy,0,2+flurry-strikes,side);
         this.addFx({
           kind: 'flurry',
           x: ix,
@@ -1383,7 +1347,7 @@ export class MatchEngine {
 
       case 'magnet': {
         const tier = Math.floor(kit.hitCount / 3);
-        const rip = 1 + tier * 2;
+        const rip = 3 + tier * 2;
         const fieldR = (2.4 + kit.hitCount * 0.18) * tw;
         kit.magnetRadius = fieldR;
         kit.magnetTimer = 0.5;
@@ -1410,6 +1374,8 @@ export class MatchEngine {
 
       default: {
         kit.wildRoll=1+Math.floor(this.rng.next()*rollMax(kit.hitCount));
+        b.actionKind='pulse';b.actionT=0;b.actionDur=.3;
+        this.addFx({kind:'ring',x:ix,y:iy,side,life:.35,size:2,color:b.color,accent:b.accent});
         t.claimNearestEnemy(ix, iy, 0, kit.wildRoll, side);
         this.addFx({ kind: 'spark', x: ix, y: iy, angle: ang, side, life: 0.26, size: 1, color: b.color, accent: b.accent });
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
@@ -1476,7 +1442,7 @@ export class MatchEngine {
     for(let i=0;i<real;i++){
       const home=t.findNearestOwn(side,primary.x+this.rng.range(-110,110),primary.y+this.rng.range(-110,110));
       const clone=this.spawnBody(side,primary.defId,'clone',home.x,home.y);
-      this.rescueBody(clone); clone.color=primary.accent; clone.accent='#fff';
+      this.rescueBody(clone); clone.color=primary.color; clone.accent=primary.accent;
       this.bodies.push(clone); living.push(clone);
     }
     const excess=add-real;
@@ -1603,8 +1569,8 @@ export class MatchEngine {
       lastIdx: -1,
       hijacked: false,
       mega: weight,
-      color: '#b91c1c',
-      accent: '#ff6b6b',
+      color: owner.color,
+      accent: owner.accent,
     });
     this.addFx({ kind: 'spark', x: owner.x, y: owner.y, angle: Math.atan2(dy, dx), side, life: 0.22, size: 0.8, color: '#ef4444', accent: '#ffffff' });
     this.emit({ type: 'shoot', side, uid: owner.uid, x: owner.x, y: owner.y, kind: 'bat' });
@@ -1660,8 +1626,8 @@ export class MatchEngine {
         lastIdx: -1,
         hijacked: false,
         mega: weight,
-        color: '#f59e0b',
-        accent: '#fef3c7',
+        color: b.color,
+        accent: b.accent,
       });
     }
     this.addFx({ kind: 'arrowFire', x: ox, y: oy, angle: baseAng, side, life: 0.24, size: arrows, color: '#f59e0b', accent: '#ffffff' });
@@ -1669,20 +1635,6 @@ export class MatchEngine {
   }
 
   /* --------------------------- Boomerang --------------------------- */
-
-  private availableGlaives(b:FighterBody): number {
-    return Math.max(0,glaiveCount(b.kit.boomCatches)-this.summons.reduce((n,s)=>n+(s.kind==='glaive'&&s.ownerUid===b.uid&&s.side===b.side?s.mega:0),0));
-  }
-
-  private maybeThrowGlaive(b: FighterBody): void {
-    if (b.kit.fireTimer > 0) return;
-    const available=this.availableGlaives(b);
-    if(!available)return;
-    // Throw toward enemy territory near the body.
-    const target = this.pickEnemyTileNear(b.x, b.y, b.side, 4, 10);
-    if (!target) return;
-    this.throwGlaive(b,target.x,target.y,available);
-  }
 
   private throwGlaive(b: FighterBody, tx: number, ty: number,count=1): void {
     const side = b.side;
@@ -1732,8 +1684,8 @@ export class MatchEngine {
       lastIdx: -1,
       hijacked: false,
       mega: weight,
-      color: '#fbbf24',
-      accent: '#fff7d6',
+      color:b.color,
+      accent:b.accent,
     });
     this.emit({ type: 'shoot', side, uid: b.uid, x: b.x, y: b.y, kind: 'boomerang' });
     }
@@ -1747,7 +1699,7 @@ export class MatchEngine {
       const [dist]=this.rayToBound(ox,oy,ang);
       const ex=ox+Math.cos(ang)*dist, ey=oy+Math.sin(ang)*dist;
       this.territory.claimRay(ox,oy,ex,ey,b.side);
-      this.beams.push({uid:this.nextBeamUid++,side:b.side,ownerUid:b.uid,x:ox,y:oy,angle:ang,width:13,range:dist,life:FLIP_TIME,maxLife:FLIP_TIME,color:'#e879f9',accent:'#ffffff'});
+      this.beams.push({uid:this.nextBeamUid++,side:b.side,ownerUid:b.uid,x:ox,y:oy,angle:ang,width:13,range:dist,life:FLIP_TIME,maxLife:FLIP_TIME,color:b.color,accent:'#ffffff'});
     }
   }
 
@@ -1909,6 +1861,7 @@ export class MatchEngine {
     s.side = magnet.side;
     s.ownerUid = magnet.uid;
     s.hijacked = true;
+    s.color=magnet.color;s.accent=magnet.accent;
     magnet.kit.hijacks+=s.mega;
     this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: '#38bdf8', accent: '#fca5a5' });
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
@@ -1935,8 +1888,8 @@ export class MatchEngine {
         s.dur = 0.42;
         s.state = 'out';
       }
-      s.color = '#38bdf8';
-      s.accent = '#e0f2fe';
+      s.color = magnet.color;
+      s.accent = magnet.accent;
     } else if (s.kind === 'glaive') {
       const target = this.pickEnemyTileNear(magnet.x, magnet.y, magnet.side, 4, 10);
       if (target) {
@@ -1953,8 +1906,8 @@ export class MatchEngine {
         s.dur = 0.62;
         s.state = 'out';
       }
-      s.color = '#38bdf8';
-      s.accent = '#e0f2fe';
+      s.color = magnet.color;
+      s.accent = magnet.accent;
     }
   }
 
@@ -2003,7 +1956,7 @@ export class MatchEngine {
       if (arch === 'vampire') {
         const old=biteOwner.kit.bitten;
         biteOwner.kit.bitten+=bitten;
-        const add=Math.floor(biteOwner.kit.bitten/6)-Math.floor(old/6);
+        const add=Math.floor(biteOwner.kit.bitten/10)-Math.floor(old/10);
         if (add>0) {
           biteOwner.kit.batCount+=add; this.spawnBat(biteOwner,add);
           this.addFx({ kind: 'scythe', x: bx, y: by, angle: this.rng.range(0, 6.28), side: s.side, life: 0.26, size: 0.6, color: '#b91c1c', accent: '#ff6b6b' });
@@ -2081,30 +2034,23 @@ export class MatchEngine {
   private updateArrow(s: Summon, _owner: FighterBody | null, dt: number, t: TerritoryGrid): void {
     s.t += dt;
     s.life -= dt;
-    s.x += s.vx * dt;
-    s.y += s.vy * dt;
-    s.angle = Math.atan2(s.vy, s.vx);
-    if (s.x < ARENA.x - 6 || s.y < ARENA.y - 6 || s.x > ARENA.x + ARENA.w + 6 || s.y > ARENA.y + ARENA.h + 6) {
-      s.life = 0;
-      return;
-    }
-    const idx=cellAt(s.x,s.y);
-    if(idx<0)return;
-    const col=idx%t.cols,row=Math.floor(idx/t.cols);
-    if (idx === s.lastIdx) return;
-    if (t.owners[idx] === s.side || t.owners[idx] >= t.sideCount) return;
-    s.lastIdx = idx;
-    const res = t.tryClaim(idx, s.side);
-    if (res === 'none') return;
-    s.flips++;
-    this.hits[s.side] = (this.hits[s.side] ?? 0) + 1;
-    this.addFx({ kind: 'spark', x: t.tileCenterX(col), y: t.tileCenterY(row), side: s.side, life: 0.2, size: 0.7, color: '#fbbf24', accent: '#ffffff' });
-    if (s.mega > 1) {
-      const before = t.counts[s.side];
-      t.claimNearestEnemy(CELLS[idx].center.x,CELLS[idx].center.y,0,s.mega-1,s.side);
-      const gained = t.counts[s.side] - before;
-      if (gained > 0) this.hits[s.side] = (this.hits[s.side] ?? 0) + gained;
-    }
+    const x0=s.x,y0=s.y;
+    s.x += s.vx*dt;s.y += s.vy*dt;
+    s.angle=Math.atan2(s.vy,s.vx);
+    traceCells(x0,y0,s.x,s.y,idx=>{
+      if(idx<0)return false;
+      if(idx===s.lastIdx)return true;
+      s.lastIdx=idx;
+      if(t.owners[idx]===s.side)return true;
+      const res=t.tryClaim(idx,s.side);
+      if(res==='none')return true;
+      const p=CELLS[idx].center;
+      this.addFx({kind:'spark',x:p.x,y:p.y,side:s.side,life:.2,size:.7,color:s.color,accent:'#fff'});
+      if(res==='flip'){s.flips++;this.hits[s.side]=(this.hits[s.side]??0)+1;}
+      if(s.mega>1)t.claimNearestEnemy(p.x,p.y,0,s.mega-1,s.side);
+      return true;
+    });
+    if(cellAt(s.x,s.y)<0)s.life=0;
   }
 
   private updateGlaive(s: Summon, owner: FighterBody | null, dt: number, t: TerritoryGrid): void {
@@ -2211,8 +2157,9 @@ export class MatchEngine {
       frames: this.frame,
       finished: this.finished,
       timedOut: this.timedOut,
-      winnerSide: this.winnerSide === null ? null : ((this.winnerSide & 1) as 0 | 1),
+      winnerSide: this.winnerSide,
       winnerId: wb?.defId ?? '',
+      finishReason:this.finishReason,
       winnerName: wb?.name ?? '',
       loserId: lb?.defId ?? '',
       loserName: lb?.name ?? '',
@@ -2222,17 +2169,17 @@ export class MatchEngine {
       firstHitName: this.firstHitName,
       firstHitScaleLabel: this.firstHitScaleLabel,
       overtimeTriggered: this.sawOvertime,
-      overtimeTime: this.sawOvertime ? 25 : null,
+      overtimeTime: this.sawOvertime ? 45 : null,
       crateWinnerSide: null,
       crateWinAuto: false,
       crateWinBoth: false,
       crateBuff: null,
       crateSpawnTime: null,
       suddenDeath: this.sawSuddenDeath,
-      suddenDeathTime: this.sawSuddenDeath ? 55 : null,
+      suddenDeathTime: this.sawSuddenDeath ? 80 : null,
       damageScale: this.escalation.damageScale,
-      finalTerritoryPct: [pct(0), pct(1)],
-      lowestTerritoryPct: [this.lowestPct[0] ?? 100, this.lowestPct[1] ?? 100],
+      finalTerritoryPct: this.defs.map((_,i)=>pct(i)),
+      lowestTerritoryPct: this.defs.map((_,i)=>this.lowestPct[i]??100),
       powerTierReached: tiers,
       maxMultiplier: 1,
       powerTilesClaimed: [0, 0],

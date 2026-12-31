@@ -32,7 +32,7 @@ try{
     for(const [a,b] of [['clone','wildcard'],['laser','boomerang']]){
       const e=make(a,b), renderer=new WorldRenderer('wood',123);
       let checked=0,bounces=0,beamFrames=0,locks=0,final=0;
-      while(!e.finished&&checked<3700){
+      while(!e.finished&&checked<5500){
         e.step();checked++;
         for(const f of e.bodies)if(f.alive){
           assert(e.territory.ownerAtPoint(f.x,f.y)===f.side,'fighter leaked at '+e.time+' '+f.defId);
@@ -60,19 +60,19 @@ try{
     }
     // Explicit lock fixture: power cannot overwrite an immutable tile.
     const lock=make('clone','wildcard');
-    lock.time=25-1/60;lock.step();
-    assert(lock.territory.lockActive,'25-second activation missing');
+    lock.time=45-1/60;lock.step();
+    assert(lock.territory.lockActive,'45-second activation missing');
     const events=lock.drainEvents();assert(events.some(x=>x.type==='lock_start'),'lock event missing');
-    lock.territory.time=30;lock.territory.updateLocks(30.00001);
+    lock.territory.time=52;lock.territory.updateLocks(52.00001);
     const i=0,old=lock.territory.owners[i];
-    assert(lock.territory.locked[i]===1,'five-second lock missing');
+    assert(lock.territory.locked[i]===1,'seven-second lock missing');
     assert(lock.territory.tryClaim(i,1-old,{ignoreArmor:true})==='none','locked cell changed');
     // Forced final-count fixture, independent of early conquest/lock victories.
     const count=make('laser','boomerang');
-    count.time=55-1/60;
+    count.time=80-1/60;
     count.territory.enableLock(count.time);
     count.step();
-    assert(count.countdown===3,'55-second countdown not started');
+    assert(count.countdown===3,'80-second countdown not started');
     const ticks=[];let reveal=false;
     for(const ev of count.drainEvents())if(ev.type==='final_countdown')ticks.push(ev.value);
     while(!count.finished){
@@ -81,7 +81,7 @@ try{
         if(ev.type==='final_countdown')ticks.push(ev.value);
         if(ev.type==='final_count')reveal=true;
       }
-      assert(count.time<60,'countdown did not finish');
+      assert(count.time<85,'countdown did not finish');
     }
     assert(ticks.join()==='3,2,1'&&reveal&&count.finishReason==='count','final count sequence failed');
     return {output,lock:'passed',finalCount:ticks.join(' → '),reveal};

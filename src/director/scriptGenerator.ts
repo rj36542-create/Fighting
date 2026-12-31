@@ -89,7 +89,7 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
   const recA = leaderboardBefore.records[defA.id];
   const streak = recA?.streak ?? 0;
   const streakLine = streak > 0 ? `${defA.name} is riding a ${streak}-win streak` : `${defA.name} wants a statement win`;
-  const introText = `${streakLine}—facing ${defB.name} in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!`;
+  const introText = `${streakLine}—facing ${defB.name} in Territory War where powers scale with hits and speed increases on rebounds! Pick your side before the bell!`;
   const intro: ScriptSection = {
     key: 'intro',
     tag: 'INTRO HOOK',
@@ -132,11 +132,11 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
   }
 
   // --- CLIMAX / 100% TAKEOVER -----------------------------------------
-  const winnerSide: 0 | 1 = summary.winnerSide ?? (result.winnerId === defA.id ? 0 : 1);
+  const winnerSide: number = summary.winnerSide ?? (result.winnerId === defA.id ? 0 : 1);
   const lowPct = Math.round(summary.lowestTerritoryPct[winnerSide]);
   const comebackLead = summary.comebackWinner ? `Wait—${summary.winnerName} dipped down to ${lowPct}% territory, NO WAY—` : '';
-  const suddenLead = summary.suddenDeath ? 'Sudden Death walls squeeze the board—' : '';
-  const climaxText = `${suddenLead}${comebackLead}${summary.winnerName} sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!`;
+  const suddenLead = summary.suddenDeath ? 'Final Count totals current and average cells—' : summary.finishReason==='lock'?'Seven-second territory locks decide the match—':'';
+  const climaxText = `${suddenLead}${comebackLead}${summary.winnerName} claims the win in the territory conquest battle!`;
   const climaxStart = Math.max(facts.fightStart, doubleEnd ?? nextAfterEarly);
   sections.push({
     key: 'climax',

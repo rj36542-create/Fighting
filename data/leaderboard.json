@@ -1,79 +1,79 @@
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-30T00:00:00.000Z",
   "ratings": {
-    "hammer": 1612,
-    "vampire": 1572,
-    "sword": 1556,
-    "laser": 1512,
-    "clone": 1486,
-    "shield": 1452,
-    "poison": 1422,
-    "boomerang": 1396,
-    "dagger": 1368,
-    "bow": 1335,
-    "magnet": 1304,
-    "wildcard": 1275
+    "hammer": 1300,
+    "vampire": 1300,
+    "sword": 1300,
+    "laser": 1300,
+    "clone": 1300,
+    "shield": 1300,
+    "poison": 1300,
+    "boomerang": 1300,
+    "dagger": 1300,
+    "bow": 1300,
+    "magnet": 1300,
+    "wildcard": 1300
   },
   "records": {
     "hammer": {
-      "wins": 14,
-      "losses": 5,
-      "streak": 2
+      "wins": 0,
+      "losses": 0,
+      "streak": 0
     },
     "vampire": {
-      "wins": 13,
-      "losses": 6,
-      "streak": 1
+      "wins": 0,
+      "losses": 0,
+      "streak": 0
     },
     "sword": {
-      "wins": 12,
-      "losses": 5,
-      "streak": 3
+      "wins": 0,
+      "losses": 0,
+      "streak": 0
     },
     "laser": {
-      "wins": 11,
-      "losses": 7,
-      "streak": 1
+      "wins": 0,
+      "losses": 0,
+      "streak": 0
     },
     "clone": {
-      "wins": 10,
-      "losses": 7,
+      "wins": 0,
+      "losses": 0,
       "streak": 0
     },
     "shield": {
-      "wins": 9,
-      "losses": 8,
-      "streak": 1
+      "wins": 0,
+      "losses": 0,
+      "streak": 0
     },
     "poison": {
-      "wins": 8,
-      "losses": 8,
+      "wins": 0,
+      "losses": 0,
       "streak": 0
     },
     "boomerang": {
-      "wins": 8,
-      "losses": 9,
+      "wins": 0,
+      "losses": 0,
       "streak": 0
     },
     "dagger": {
-      "wins": 7,
-      "losses": 9,
+      "wins": 0,
+      "losses": 0,
       "streak": 0
     },
     "bow": {
-      "wins": 6,
-      "losses": 10,
+      "wins": 0,
+      "losses": 0,
       "streak": 0
     },
     "magnet": {
-      "wins": 5,
-      "losses": 11,
+      "wins": 0,
+      "losses": 0,
       "streak": 0
     },
     "wildcard": {
-      "wins": 4,
-      "losses": 12,
+      "wins": 0,
+      "losses": 0,
       "streak": 0
     }
   },

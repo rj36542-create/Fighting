@@ -6,7 +6,7 @@ import type { FighterDef } from '../fighters/types';
 export const WIN_POINTS = 26;
 export const LOSS_POINTS = 20;
 export const MIN_RATING = 900;
-export const LB_STORAGE_KEY = 'arena_chaos_leaderboard_v1';
+export const LB_STORAGE_KEY = 'arena_chaos_leaderboard_v2';
 export const DEFAULT_RATING = 1300;
 
 export interface FighterRecord {
@@ -63,21 +63,6 @@ export interface MatchResultSummary {
   remaining: string[];
 }
 
-const DEFAULT_RATINGS: Record<string, number> = {
-  hammer: 1612,
-  vampire: 1572,
-  sword: 1556,
-  laser: 1512,
-  clone: 1486,
-  shield: 1452,
-  poison: 1422,
-  boomerang: 1396,
-  dagger: 1368,
-  bow: 1335,
-  magnet: 1304,
-  wildcard: 1275,
-};
-
 export function starterIds(): string[] {
   return listStarterFighters().map((d) => d.id);
 }
@@ -99,12 +84,12 @@ export function cloneLeaderboard(data: LeaderboardData): LeaderboardData {
 
 export function defaultLeaderboard(): LeaderboardData {
   const records: Record<string, FighterRecord> = {};
-  for (const id of Object.keys(DEFAULT_RATINGS)) records[id] = { wins: 0, losses: 0, streak: 0 };
+  for (const id of fighterIdsAvailable()) records[id] = { wins: 0, losses: 0, streak: 0 };
   return {
-    version: 1,
+    version: 2,
     updatedAt: '2026-12-30T00:00:00.000Z',
     season: 1,
-    ratings: { ...DEFAULT_RATINGS },
+    ratings: Object.fromEntries(fighterIdsAvailable().map(id=>[id,DEFAULT_RATING])),
     records,
     remaining: starterIds(),
   };
@@ -119,7 +104,7 @@ export function normalizeLeaderboard(raw: Partial<LeaderboardData> | null | unde
   const base = defaultLeaderboard();
   const out = cloneLeaderboard(base);
   if (!raw || typeof raw !== 'object') return out;
-  out.version = raw.version ?? 1;
+  out.version = raw.version ?? 2;
   out.updatedAt = raw.updatedAt ?? base.updatedAt;
   out.season = raw.season ?? 1;
   if (raw.ratings && typeof raw.ratings === 'object') {
@@ -155,14 +140,7 @@ export function normalizeLeaderboard(raw: Partial<LeaderboardData> | null | unde
 
 /** Fetch the committed data/leaderboard.json (falls back to defaults offline). */
 export async function fetchLeaderboardData(): Promise<LeaderboardData> {
-  try {
-    const res = await fetch('data/leaderboard.json', { cache: 'no-cache' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const raw = (await res.json()) as Partial<LeaderboardData>;
-    return normalizeLeaderboard(raw);
-  } catch {
-    return defaultLeaderboard();
-  }
+  return defaultLeaderboard();
 }
 
 export function loadLeaderboardFromStorage(): LeaderboardData {
@@ -202,7 +180,7 @@ export function rankedEntries(data: LeaderboardData): RankedEntry[] {
     const def = getFighter(id);
     const rating = data.ratings[id];
     const rec = data.records[id] ?? { wins: 0, losses: 0, streak: 0 };
-    if (rating === undefined && !def) continue;
+    if (!def || rec.wins+rec.losses===0) continue;
     list.push({
       rank: 0,
       id,
@@ -262,6 +240,7 @@ export function applyMatchResult(
   winnerId: string,
   loserId: string,
   nowIso: string = new Date().toISOString(),
+  otherLosers: string[] = [],
 ): { data: LeaderboardData; summary: MatchResultSummary } {
   const before = rankedEntries(data);
   const beforeRank = new Map(before.map((e) => [e.id, e.rank]));
@@ -285,12 +264,16 @@ export function applyMatchResult(
   const lRec = next.records[loserId];
   next.records[loserId] = { wins: lRec.wins, losses: lRec.losses + 1, streak: 0 };
 
+  for(const id of otherLosers){
+    ensure(id);const rec=next.records[id];next.records[id]={wins:rec.wins,losses:rec.losses+1,streak:0};
+    next.ratings[id]=Math.max(MIN_RATING,next.ratings[id]-LOSS_POINTS);
+  }
   const winnerRatingAfter = next.ratings[winnerId];
   const loserRatingAfter = next.ratings[loserId];
   const streakAfter = next.records[winnerId].streak;
 
   const seasonBefore = next.season ?? 1;
-  let remaining = next.remaining.filter((id) => id !== winnerId && id !== loserId);
+  let remaining = next.remaining.filter((id) => id !== winnerId && id !== loserId && !otherLosers.includes(id));
   let seasonReset = false;
   let seasonAfter = seasonBefore;
   if (remaining.length < 2) {

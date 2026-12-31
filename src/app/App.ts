@@ -7,7 +7,6 @@ import {
   getFighter,
   getStarterFallback,
   listAllFighters,
-  listStarterFighters,
   loadCustomFightersFromData,
   registerCustomFighters,
 } from '../fighters/registry';
@@ -15,6 +14,7 @@ import type { ChaosRuleId, CustomFighterJson, FighterDef } from '../fighters/typ
 import { adService, BASE_CUSTOM_SLOTS, MAX_CUSTOM_SLOTS, type RewardedPlacement } from '../monetization/adService';
 import {
   clearStoredLeaderboard,
+  defaultLeaderboard,
   fetchLeaderboardData,
   LB_STORAGE_KEY,
   nextMatchup,
@@ -23,13 +23,14 @@ import {
   saveLeaderboardToStorage,
   type LeaderboardData,
 } from '../state/leaderboard';
+import { matchPalette } from "../fighters/colors";
 import { drawFighterBadge } from '../render25d/spriteStack';
 import { clear, h, ICONS, svgIcon } from '../ui/dom';
 
 /** V2: real game-icons.net (CC BY 3.0) weapon SVGs used on cards, previews and the roster. */
 const ICON_SLUGS = new Set(['sword', 'dagger', 'hammer', 'bow', 'clone', 'shield', 'boomerang', 'laser', 'magnet', 'poison', 'vampire', 'wildcard']);
 function weaponIconUrl(archetype: string): string {
-  return `assets/icons/${ICON_SLUGS.has(archetype) ? archetype : 'wildcard'}.svg`;
+  return `assets/weapons/${ICON_SLUGS.has(archetype) ? archetype : 'wildcard'}.png`;
 }
 
 const SAVED_CUSTOM_KEY = 'arena_chaos_custom_fighters_v1';
@@ -58,6 +59,9 @@ function slugify(text: string): string {
 interface SandboxState {
   a: string;
   b: string;
+  c: string;
+  d: string;
+  sides: 2|3|4;
   chaos: ChaosRuleId;
   seed: string;
 }
@@ -92,8 +96,8 @@ export class App {
   private muted = false;
   private resultTimer: number | null = null;
 
-  private sandbox: SandboxState = { a: 'sword', b: 'hammer', chaos: 'standard', seed: '' };
-  private pickSlot: 'a' | 'b' = 'a';
+  private sandbox: SandboxState = { a: 'sword', b: 'hammer', c:'clone', d:'vampire', sides:2, chaos: 'standard', seed: '' };
+  private pickSlot: 'a' | 'b' | 'c' | 'd' = 'a';
   private safeGuides = false;
   private qaFastForward = 0;
   private qaPause = false;
@@ -175,6 +179,7 @@ export class App {
       this.startMatch({
         a: getFighter(a) ? a : 'sword',
         b: getFighter(b) ? b : 'hammer',
+        c:params.get('c')??undefined,d:params.get('d')??undefined,
         chaos,
         seed: Number.isFinite(seed) && seed > 0 ? seed : 42,
         arena,
@@ -344,7 +349,7 @@ export class App {
       const menuGrid = h(
         'div',
         { class: 'menu-grid' },
-        this.menuTile('SANDBOX', 'Pick any two fighters and a chaos rule', svgIcon(ICONS.crate), () => this.showSandbox(true)),
+        this.menuTile('SANDBOX', 'Pick 2–4 fighters and a chaos rule', svgIcon(ICONS.crate), () => this.showSandbox(true)),
         this.menuTile('LEADERBOARD', 'Ratings, streaks and the season queue', svgIcon(ICONS.trophy), () => this.showLeaderboard()),
         this.menuTile('CUSTOM FIGHTER', 'Build a fan fighter from a comment', svgIcon(ICONS.plus), () => this.showBuilder()),
       );
@@ -394,7 +399,7 @@ export class App {
 
   /** Render a crisp 2.5D fighter portrait (layered puck + weapon emblem) to a cached data URL. */
   private portraitDataUrl(def: Pick<FighterDef, 'id' | 'color' | 'accent' | 'archetype'>, size = 96): string {
-    const key = `${def.id}:${size}`;
+    const key = `${def.id}:${def.color}:${size}`;
     const hit = this.portraitCache.get(key);
     if (hit) return hit;
     try {
@@ -434,9 +439,9 @@ export class App {
       'span',
       {
         class: 'emblem',
-        style: { width: `${size}px`, height: `${size}px`, borderColor: color, boxShadow: `0 0 ${Math.round(size * 0.35)}px ${color}55` },
+        style: { width: `${size}px`, height: `${size}px`, filter: `drop-shadow(0 1px 3px ${color}66)` },
       },
-      h('img', { src: `assets/fighters/${arch}.svg`, alt: `${arch} token`, width: size, height: size, draggable: 'false' }),
+      h('img', { src: weaponIconUrl(arch), alt: `${arch} weapon`, width: size, height: size, draggable: 'false' }),
     );
   }
 
@@ -480,14 +485,17 @@ export class App {
     if (!getFighter(this.sandbox.b)) this.sandbox.b = 'hammer';
     if (!adService.isChaosUnlocked(this.sandbox.chaos)) this.sandbox.chaos = 'standard';
     const ranks = this.rankMap();
-    const defA = getFighter(this.sandbox.a) ?? getStarterFallback();
-    const defB = getFighter(this.sandbox.b) ?? getStarterFallback();
+    const slots=(['a','b','c','d'] as const).slice(0,this.sandbox.sides);
+    const defs=slots.map(slot=>getFighter(this.sandbox[slot])??getStarterFallback());
+    const palette=matchPalette(defs);
+    const colored=defs.map((d,i)=>({...d,color:palette.colors[i]}));
+
 
     this.renderScreen((screen) => {
       screen.append(this.header('SANDBOX', () => this.showHome()));
 
       // ---- LIVE MATCHUP PREVIEW CARD (top of Sandbox) ----
-      const sideCol = (def: FighterDef, slot: 'a' | 'b'): HTMLElement => {
+      const sideCol = (def: FighterDef, slot: 'a' | 'b' | 'c' | 'd'): HTMLElement => {
         const rank = ranks.get(def.id);
         const active = this.pickSlot === slot;
         const scaleLabel = def.scaling.type === 'none' ? def.scaling.label : `${def.scaling.label} +${def.scaling.perHit}`;
@@ -495,7 +503,7 @@ export class App {
           h('span', { class: `mu-badge ${cls}` }, h('b', null, k), h('span', null, v));
         return h(
           'div',
-          { class: `mu-side ${slot} ${slot === 'a' ? 'red' : 'cyan'} ${active ? 'active-slot' : ''}` },
+          { class: `mu-side ${slot} ${active ? 'active-slot' : ''}`, style:{borderColor:def.color,background:`linear-gradient(180deg,${def.color}33,#090c14)`} },
           h(
             'div',
             { class: 'mu-hero' },
@@ -532,19 +540,20 @@ export class App {
           'div',
           { class: 'mu-head' },
           h('span', { class: 'eyebrow' }, 'LIVE MATCHUP PREVIEW'),
-          h('span', { class: 'mu-vs' }, this.emblemEl(defA, 26), h('b', null, 'VS'), this.emblemEl(defB, 26)),
+          h('span', { class: 'mu-vs' }, ...colored.map(d=>this.emblemEl(d,26))),
         ),
-        h('div', { class: 'mu-grid' }, sideCol(defA, 'a'), sideCol(defB, 'b')),
+        h('div', { class: 'mu-grid' }, ...slots.map((slot,i)=>sideCol(colored[i],slot))),
       );
       screen.append(preview);
 
       // ---- Slot tabs: choose which corner the 2-column grid edits ----
-      const tab = (slot: 'a' | 'b', label: string): HTMLElement => {
-        const def = slot === 'a' ? defA : defB;
+      const tab = (slot: 'a' | 'b' | 'c' | 'd', label: string): HTMLElement => {
+        const def = colored[slots.indexOf(slot)];
         return h(
           'button',
           {
-            class: `slot-tab ${slot} ${this.pickSlot === slot ? 'on' : ''}`,
+            class: `slot-tab ${this.pickSlot === slot ? 'on' : ''}`,
+            style: this.pickSlot===slot?{borderColor:def.color,background:def.color+'22'}:{},
             type: 'button',
             onClick: () => {
               this.unlockAudio();
@@ -556,23 +565,23 @@ export class App {
           h('span', { class: 'slot-tab-text' }, h('b', null, label), h('span', null, def.name)),
         );
       };
-      screen.append(h('div', { class: 'slot-tabs' }, tab('a', 'CORNER A · RED'), tab('b', 'CORNER B · CYAN')));
+      screen.append(h('div',{class:'btn-row'},...([2,3,4] as const).map(n=>h('button',{type:'button',class:`btn ${this.sandbox.sides===n?'btn-primary':'btn-ghost'}`,onClick:()=>{this.sandbox.sides=n;this.pickSlot='a';this.showSandbox(false);}},`${n} FIGHTERS`))));
+      screen.append(h('div',{class:'slot-tabs'},...slots.map(slot=>tab(slot,`CORNER ${slot.toUpperCase()}`))));
 
       // ---- 2-column scrollable Fighter Card Grid ----
       const grid = h('div', { class: 'pick-grid v2' });
       for (const def of all) {
         const key = this.pickSlot;
         const selected = this.sandbox[key] === def.id;
-        const otherSelected = this.sandbox[key === 'a' ? 'b' : 'a'] === def.id;
+        const otherSelected = slots.some(slot=>slot!==key&&this.sandbox[slot]===def.id);
         const rank = ranks.get(def.id);
-        const side = key === 'a' ? 'red' : 'cyan';
         grid.append(
           h(
             'button',
             {
-              class: `pick-card ${selected ? `selected ${side}` : ''} ${otherSelected ? 'other-slot' : ''}`,
+              class: `pick-card ${selected ? 'selected' : ''} ${otherSelected ? 'other-slot' : ''}`,
               type: 'button',
-              style: { borderColor: selected ? def.color : undefined },
+              style: selected?{borderColor:def.color,background:`linear-gradient(180deg,${def.color}44,#101622)`}: {},
               onClick: () => {
                 this.unlockAudio();
                 this.sandbox[key] = def.id;
@@ -653,7 +662,7 @@ export class App {
             this.unlockAudio();
             const parsed = Number.parseInt(this.sandbox.seed, 10);
             const seed = Number.isFinite(parsed) && parsed > 0 ? parsed : randomSeed();
-            this.startMatch({ a: this.sandbox.a, b: this.sandbox.b, chaos: this.sandbox.chaos, seed });
+            this.startMatch({ a: this.sandbox.a, b: this.sandbox.b, c:this.sandbox.sides>=3?this.sandbox.c:undefined,d:this.sandbox.sides===4?this.sandbox.d:undefined,chaos: this.sandbox.chaos, seed });
           },
         },
         svgIcon(ICONS.play, '0 0 24 24', 26),
@@ -670,6 +679,7 @@ export class App {
             const pick = (): FighterDef => allDefs[Math.floor(Math.random() * allDefs.length)];
             this.sandbox.a = pick().id;
             this.sandbox.b = pick().id;
+            this.sandbox.c=pick().id;this.sandbox.d=pick().id;
             const unlocked = CHAOS_RULES.filter((c) => adService.isChaosUnlocked(c.id));
             this.sandbox.chaos = unlocked[Math.floor(Math.random() * unlocked.length)].id;
             this.sandbox.seed = '';
@@ -685,6 +695,7 @@ export class App {
           h('label', { class: 'seed-label' }, h('span', { class: 'section-label' }, 'SEED (OPTIONAL)'), seedInput),
         ),
         h('div', { class: 'btn-row' }, randomBtn, startBtn),
+        h('button',{class:'btn btn-ghost',type:'button',onClick:()=>this.resetLadder(true)},'RESET STANDINGS'),
       );
     }, resetScroll);
   }
@@ -709,7 +720,7 @@ export class App {
           'div',
           { class: 'lb-meta' },
           h('span', { class: 'pill gold' }, `SEASON ${this.leaderboard.season ?? 1}`),
-          h('span', { class: 'tiny muted' }, '+26 RP win · −20 RP loss · 100+ simulated matches per pairing tuned the roster'),
+          h('span', { class: 'tiny muted' }, '+26 RP win · −20 RP loss · real matches only'),
         ),
       );
 
@@ -744,6 +755,7 @@ export class App {
           ),
         );
       }
+      if(!entries.length)list.append(h('p',{class:'tiny muted'},'No ranked history yet. Play a match to start the season.'));
       screen.append(list);
 
       // Remaining queue.
@@ -753,7 +765,7 @@ export class App {
       const tokens = h('div', { class: 'token-row' });
       for (const id of remaining) {
         const def = getFighter(id)!;
-        tokens.append(h('span', { class: 'token', title: def.name, style: { borderColor: def.color, color: def.accent } }, def.name.slice(0, 3).toUpperCase()));
+        tokens.append(h('span',{title:def.name,style:{color:def.color,display:'inline-flex',flexDirection:'column',alignItems:'center'}},this.emblemEl(def,34),h('span',{class:'tiny'},def.name.slice(0,3).toUpperCase())));
       }
       strip.append(tokens);
       screen.append(strip);
@@ -771,17 +783,12 @@ export class App {
     });
   }
 
-  private resetLadder(): void {
-    clearStoredLeaderboard();
-    void fetchLeaderboardData().then((fresh) => {
-      this.leaderboard = normalizeLeaderboard({ ...fresh, ratings: { ...fresh.ratings }, remaining: [...fresh.remaining] });
-      // Remove any locally saved custom ids from the remaining queue on reset.
-      this.leaderboard.remaining = this.leaderboard.remaining.filter((id) => listStarterFighters().some((d) => d.id === id));
-      this.leaderboard.records = Object.fromEntries(Object.entries(this.leaderboard.records).filter(([id]) => listStarterFighters().some((d) => d.id === id) || !!getFighter(id)));
-      saveLeaderboardToStorage(this.leaderboard);
-      this.toast('Local ladder reset to the committed snapshot');
-      this.showLeaderboard();
-    });
+  private resetLadder(sandbox=false):void {
+    if(!window.confirm('Reset standings? All local wins, losses and ranks will be cleared.'))return;
+    clearStoredLeaderboard();this.leaderboard=defaultLeaderboard();
+    saveLeaderboardToStorage(this.leaderboard);
+    this.toast('Standings reset. Ready for a new season.');
+    if(sandbox)this.showSandbox(false);else this.showLeaderboard();
   }
 
   /* -------------------------- CUSTOM FIGHTER ------------------------- */
@@ -960,7 +967,7 @@ export class App {
 
   /* ------------------------------ MATCH ------------------------------ */
 
-  private startMatch(cfg: { a: string; b: string; chaos: ChaosRuleId; seed: number; arena?: 'wood' | 'stone' | 'lava' | 'ice'; showSafe?: boolean }): void {
+  private startMatch(cfg: { a: string; b: string; c?:string; d?:string; chaos: ChaosRuleId; seed: number; arena?: 'wood' | 'stone' | 'lava' | 'ice'; showSafe?: boolean }): void {
     this.unlockAudio();
     if (this.resultTimer !== null) {
       window.clearTimeout(this.resultTimer);
@@ -977,6 +984,8 @@ export class App {
     this.director = new Director({
       defA,
       defB,
+      defC:cfg.c?getFighter(cfg.c):undefined,
+      defD:cfg.d?getFighter(cfg.d):undefined,
       chaos: cfg.chaos,
       arena: cfg.arena ?? defaultArenaForChaos(cfg.chaos),
       seed: cfg.seed,

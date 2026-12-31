@@ -23,6 +23,10 @@ const sprites = new Map<string, HTMLCanvasElement>();
 let started: Promise<void> | null = null;
 
 export function spriteUrl(kind: 'fighters' | 'weapons' | 'projectiles', name: string): string {
+  if(kind==='weapons'||kind==='fighters')return `assets/weapons/${name}.png`;
+  if(name==='bat')return 'assets/weapons/vampire_bat.png';
+  if(name==='arrow')return 'assets/weapons/bow_arrow.png';
+  if(name==='glaive')return 'assets/weapons/boomerang.png';
   return `assets/${kind}/${name}.svg`;
 }
 
@@ -59,10 +63,9 @@ export function precacheArtSprites(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
   const jobs: Array<Promise<void>> = [];
   for (const id of FIGHTER_IDS) {
-    jobs.push(cacheSprite(spriteUrl('fighters', id), 256));
     jobs.push(cacheSprite(spriteUrl('weapons', id), 256));
   }
-  for (const kind of PROJECTILE_KINDS) jobs.push(cacheSprite(spriteUrl('projectiles', kind), 128));
+  for (const kind of PROJECTILE_KINDS) jobs.push(cacheSprite(spriteUrl('projectiles', kind), 256));
   started = Promise.all(jobs).then(() => undefined);
   return started;
 }

@@ -1,3 +1,4 @@
+import { drawAnimatedWeapon } from './weaponAnimator';
 import { PALETTE } from '../config/palette';
 import type { Archetype } from '../fighters/types';
 import type { Beam, FighterBody, Pillar, Projectile } from '../physics/engine';
@@ -221,78 +222,8 @@ export function drawEmblem(
   void shine;
 }
 
-export function drawWeapon(ctx: CanvasRenderingContext2D, body: FighterBody, time: number): void {
-  const arch = body.isMini ? 'clone' : body.emblem;
-  const spr = getCachedSprite(spriteUrl('weapons', arch));
-  if (!spr) return;
-  const r = body.radius;
-  let ox = 0;
-  let oy = 0;
-  let rot = 0;
-  let sx = 1;
-  let sy = 1;
-  const act = body.actionKind;
-  if (act && body.actionDur > 0) {
-    const p = Math.min(1, body.actionT / body.actionDur);
-    const k = Math.sin(p * Math.PI);
-    const dx = Math.cos(body.angle);
-    const dy = Math.sin(body.angle);
-    const wx = Math.cos(body.weaponAngle);
-    const wy = Math.sin(body.weaponAngle);
-    if (act === 'lunge') {
-      ox = dx * 30 * k;
-      oy = dy * 30 * k;
-      sx = 1 + 0.14 * k;
-      sy = 1 - 0.08 * k;
-      rot = -dx * 0.35 * k;
-    } else if (act === 'bash') {
-      ox = wx * 14 * k;
-      oy = wy * 14 * k;
-      sx = 1 + 0.22 * k;
-      sy = 1 - 0.12 * k;
-    } else if (act === 'slam') {
-      oy = -12 * k;
-      rot = (wx >= 0 ? -1 : 1) * 0.5 * k;
-      sx = 1 + 0.1 * k;
-    } else if (act === 'slash') {
-      ox = dx * 16 * k;
-      oy = dy * 16 * k;
-      rot = 0.45 * Math.sin(p * Math.PI * 2);
-      sx = 1 + 0.12 * k;
-    } else if (act === 'flurry' || act === 'stab') {
-      ox = wx * 16 * k;
-      oy = wy * 16 * k;
-      rot = 0.3 * Math.sin(p * Math.PI * 4);
-    } else if (act === 'draw') {
-      ox = -wx * 10 * k;
-      oy = -wy * 10 * k;
-      sx = 1 - 0.08 * k;
-    } else if (act === 'fling') {
-      rot = 0.85 * Math.sin(p * Math.PI);
-      ox = wx * 10 * k;
-      oy = wy * 10 * k;
-    } else if (act === 'recoil') {
-      ox = -wx * 16 * k;
-      oy = -wy * 16 * k;
-      sy = 1 - 0.08 * k;
-    } else if (act === 'bite' || act === 'pulse') {
-      const sc = 1 + 0.14 * k;
-      sx = sc;
-      sy = sc;
-    }
-  }
-  const size = r * (body.isMini ? 1.9 : 2.5);
-  const orbit = r * (body.isMini ? 0.7 : 0.8);
-  const idle = Math.sin(time * 2.6 + body.uid * 1.9) * 0.04;
-  ctx.save();
-  ctx.translate(body.x, body.y - r * 0.35);
-  ctx.rotate(body.weaponAngle + rot + idle);
-  ctx.translate(orbit + ox * 0.65, oy * 0.65);
-  // Weapon SVGs are drawn on a 45-degree up-right diagonal; align that to the weapon angle.
-  ctx.rotate(Math.PI / 4);
-  ctx.scale(sx, sy);
-  ctx.drawImage(spr, -size / 2, -size / 2, size, size);
-  ctx.restore();
+export function drawWeapon(ctx:CanvasRenderingContext2D,body:FighterBody,time:number):void {
+  drawAnimatedWeapon(ctx,body,time);
 }
 
 /* Fighters: cached 2.5D SVG token + weapon + shield/status FX         */
@@ -310,175 +241,19 @@ export function drawFighterBadge(
 ): void {
   const spr = getCachedSprite(spriteUrl('fighters', opts.emblem ?? 'wildcard'));
   if (!spr) return;
-  const s = radius * 2.95;
+  const s = radius * 3.0;
   ctx.save();
   ctx.translate(x, y);
   if (opts.phase) ctx.rotate(Math.sin(opts.phase) * 0.05);
+  ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=4;ctx.shadowOffsetY=3;
   ctx.drawImage(spr, -s / 2, -s / 2, s, s);
   ctx.restore();
   void color;
   void accent;
 }
 
-export function drawFighter(ctx: CanvasRenderingContext2D, body: FighterBody, time: number): void {
-  if (!body.alive && body.role === 'clone') return;
-  const r = body.radius;
-  const arch = body.role === 'clone' && body.isMini ? 'clone' : body.emblem;
-  const spr = getCachedSprite(spriteUrl('fighters', arch));
-  if (!spr) return;
-
-  if (body.shield > 0) {
-    ctx.save();
-    ctx.translate(body.x, body.y - 4);
-    const frac = Math.max(0, Math.min(1, body.shield / 35));
-    ctx.beginPath();
-    ctx.arc(0, 0, r + 12, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(129, 140, 248, 0.28)';
-    ctx.lineWidth = 8;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, r + 12, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
-    ctx.strokeStyle = '#a5b4fc';
-    ctx.lineWidth = 7;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if (body.venomStacks > 0) {
-    ctx.save();
-    for (let i = 0; i < Math.min(8, body.venomStacks); i++) {
-      const a = (i / 8) * Math.PI * 2 + time * 1.8;
-      const rr = r + 9 + (i % 2) * 5;
-      const bx = body.x + Math.cos(a) * rr;
-      const by = body.y - 6 + Math.sin(a) * rr * 0.7 - ((time * 22 + i * 7) % 10);
-      ctx.beginPath();
-      ctx.arc(bx, by, 4 + (i % 3), 0, Math.PI * 2);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(132, 204, 22, 0.9)' : 'rgba(190, 242, 100, 0.85)';
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  if (body.buffs.length > 0) {
-    ctx.save();
-    const pulse = 0.5 + 0.5 * Math.sin(time * 9 + body.uid);
-    if (body.buffs.includes('berserk')) {
-      ctx.strokeStyle = `rgba(255, 138, 42, ${0.55 + pulse * 0.3})`;
-      ctx.lineWidth = 4;
-      for (let i = 0; i < 3; i++) {
-        const a0 = time * 3 + (i * Math.PI * 2) / 3;
-        ctx.beginPath();
-        ctx.arc(body.x, body.y - 4, r + 8 + pulse * 3, a0, a0 + 0.9);
-        ctx.stroke();
-      }
-    }
-    if (body.buffs.includes('giant')) {
-      ctx.beginPath();
-      ctx.arc(body.x, body.y - 4, r + 10 + pulse * 2, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 207, 63, ${0.45 + pulse * 0.3})`;
-      ctx.lineWidth = 5;
-      ctx.setLineDash([12, 10]);
-      ctx.lineDashOffset = -time * 40;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    if (body.buffs.includes('vampire')) {
-      for (let i = 0; i < 2; i++) {
-        const a = time * 2.2 + i * Math.PI;
-        ctx.beginPath();
-        ctx.arc(body.x + Math.cos(a) * (r + 10), body.y - 6 + Math.sin(a) * (r + 4), 5, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 90, 78, 0.85)';
-        ctx.fill();
-      }
-    }
-    if (body.buffs.includes('triple')) {
-      for (let i = 0; i < 3; i++) {
-        const a = time * 4 + (i * Math.PI * 2) / 3;
-        ctx.beginPath();
-        ctx.arc(body.x + Math.cos(a) * (r + 9), body.y - 4 + Math.sin(a) * (r + 9) * 0.8, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#32d6ff';
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  const size = r * 3.0 * (body.isMini ? 0.86 * Math.min(2.2,1+Math.log1p(body.megaStacks)*.22) : 1);
-
-  ctx.save();
-  ctx.translate(body.x, body.y - r * 0.35);
-  let sc = 1;
-  const act = body.actionKind;
-  if (act && body.actionDur > 0) {
-    const p = Math.min(1, body.actionT / Math.max(0.01, body.actionDur));
-    const k = Math.sin(p * Math.PI);
-    const dx = Math.cos(body.angle);
-    const dy = Math.sin(body.angle);
-    if (act === 'lunge') {
-      ctx.translate(dx * 24 * k, dy * 24 * k);
-      sc *= 1 + 0.12 * k;
-    } else if (act === 'slam') {
-      ctx.translate(0, -14 * k);
-      sc *= 1 + 0.1 * k;
-    } else if (act === 'slash' || act === 'flurry' || act === 'stab') {
-      ctx.translate(dx * 12 * k, dy * 12 * k);
-      sc *= 1 + 0.08 * k;
-    } else if (act === 'fling') {
-      sc *= 1 + 0.08 * k;
-    } else if (act === 'draw' || act === 'recoil') {
-      ctx.translate(-dx * 8 * k, -dy * 8 * k);
-      sc *= 1 - 0.06 * k;
-    } else if (act === 'bash' || act === 'pulse' || act === 'bite') {
-      sc *= 1 + 0.1 * k;
-    }
-  }
-  if (body.squashFrames > 0) {
-    const k = 0.2 * (body.squashFrames / 6);
-    const rotSq = Math.atan2(body.squashNy, body.squashNx);
-    ctx.rotate(rotSq);
-    ctx.scale(1 + k, 1 - k);
-    ctx.rotate(-rotSq);
-  }
-  const lean = Math.sin(time * 6.5 + body.uid * 1.7) * 0.05 + Math.max(-0.14, Math.min(0.14, body.vx / 900));
-  ctx.rotate(lean);
-  const bob = Math.sin(time * 5 + body.uid) * 1.4;
-  ctx.translate(0, bob);
-  ctx.scale(sc, sc);
-  ctx.globalAlpha *= body.alive ? 1 : 0.55;
-  ctx.drawImage(spr, -size / 2, -size / 2, size, size);
-  if (body.flashFrames > 0) {
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.6;
-    ctx.drawImage(spr, -size / 2, -size / 2, size, size);
-  }
-  ctx.restore();
-
-  if (body.buffs.includes('giant') || body.buffs.includes('berserk')) {
-    ctx.save();
-    ctx.translate(body.x, body.y - r * 0.35);
-    ctx.strokeStyle = body.buffs.includes('giant') ? 'rgba(255,207,63,0.65)' : 'rgba(255,138,42,0.65)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, size * 0.52, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if (body.stunTimer > 0) {
-    ctx.save();
-    for (let i = 0; i < 3; i++) {
-      const a = time * 9 + (i * Math.PI * 2) / 3;
-      const sx = body.x + Math.cos(a) * (r + 8);
-      const sy = body.y - r - 14 + Math.sin(a) * 6;
-      drawText(ctx, '*', sx, sy, { size: 30, role: 'display', fill: '#ffe066', strokeWidth: 5, shadow: null });
-    }
-    ctx.restore();
-  }
-
-  if (body.alive || body.role === 'primary' || body.role === 'boss') {
-    drawWeapon(ctx, body, time);
-  }
+export function drawFighter(ctx:CanvasRenderingContext2D,body:FighterBody,time:number):void {
+  if(body.alive)drawAnimatedWeapon(ctx,body,time);
 }
 
 /* Projectiles, beams, pillars, crate                                  */

@@ -30,6 +30,8 @@ import { buildMatchScript, makeMatchId, type MatchScript, type ScriptFacts } fro
 export interface DirectorOptions {
   defA: FighterDef;
   defB: FighterDef;
+  defC?:FighterDef;
+  defD?:FighterDef;
   chaos: ChaosRuleId;
   arena?: ArenaTheme;
   seed: number;
@@ -157,7 +159,7 @@ export class Director {
     this.opts = opts;
     this.chaos = getChaosRule(opts.chaos);
     this.arenaTheme = opts.arena ?? defaultArenaForChaos(opts.chaos);
-    this.engine = new MatchEngine(opts.defA, opts.defB, opts.chaos, opts.seed, { collectEvents: true });
+    this.engine = new MatchEngine(opts.defA, opts.defB, opts.chaos, opts.seed, { collectEvents: true, third:opts.defC,fourth:opts.defD });
     this.renderer = new WorldRenderer(this.arenaTheme, opts.seed);
     this.cards = new PhysicsCards(opts.seed);
     this.hud = new HudRenderer();
@@ -275,17 +277,13 @@ export class Director {
     }
   }
 
-  private sfxWindowStart = -1;
-  private sfxWindowCount = 0;
+  private sfxTriggerTimes:number[]=[];
 
   private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number } = {}): void {
     // Audio throttle: max 3 SFX triggers per 50 ms so huge slams/swarms never overload WebAudio.
-    if (this.timelineT - this.sfxWindowStart > 0.05) {
-      this.sfxWindowStart = this.timelineT;
-      this.sfxWindowCount = 0;
-    }
-    if (this.sfxWindowCount >= 3) return;
-    this.sfxWindowCount++;
+    this.sfxTriggerTimes=this.sfxTriggerTimes.filter(t=>this.timelineT-t<.05-1e-8);
+    if(this.sfxTriggerTimes.length>=3)return;
+    this.sfxTriggerTimes.push(this.timelineT);
     this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch });
   }
 
@@ -610,7 +608,7 @@ export class Director {
       case 'weapon_swap':
         if (this.timelineT - this.lastSwapBannerAt > 1.25) {
           this.lastSwapBannerAt = this.timelineT;
-          const who = (ev.side === 1 ? this.opts.defB : this.opts.defA).name;
+          const who = (this.engine.defs[ev.side??0]??this.opts.defA).name;
           this.addBanner('weapon_swap', 'WEAPON SWAP!', `${who} → ${(ev.value ?? 'NEW WEAPON').toUpperCase()}`, '#32d6ff', 1.35);
         }
         break;
@@ -634,19 +632,19 @@ export class Director {
     this.koTimelineT = this.timelineT;
     this.microZoomT = 0;
 
-    const winnerSide = (this.engine.winnerSide ?? 0) as 0 | 1;
-    const loserSide = ((this.engine.loserBody?.side ?? (1 - winnerSide)) as 0 | 1);
+    const winnerSide = this.engine.winnerSide ?? 0;
+    const loserSide = this.engine.loserBody?.side ?? (winnerSide===0?1:0);
     const winnerId = this.engine.defs[winnerSide].id;
     const loserId = this.engine.defs[loserSide].id;
 
     this.engine.drainEvents();
-    const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore, winnerId, loserId);
+    const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore,winnerId,loserId,new Date().toISOString(),this.engine.defs.flatMap((d,i)=>i!==winnerSide&&i!==loserSide?[d.id]:[]));
     this.lbAfter = after;
     this.resSummary = res;
     const rowsBefore = rankedEntries(this.leaderboardBefore);
     const rowsAfter: RankedEntry[] = rankedEntries(after);
-    const winnerDef = getFighter(winnerId) ?? this.engine.defs[winnerSide];
-    const loserDef = getFighter(loserId) ?? this.engine.defs[loserSide];
+    const winnerDef = {...(getFighter(winnerId)??this.engine.defs[winnerSide]),color:this.engine.sideColors[winnerSide]};
+    const loserDef = {...(getFighter(loserId)??this.engine.defs[loserSide]),color:this.engine.sideColors[loserSide]};
     this.outroData = {
       summary: res,
       rowsBefore,
@@ -816,7 +814,7 @@ export class Director {
       outroStart: this.outroStartedAt,
       totalDuration: this.finalDuration,
     };
-    const matchId = makeMatchId(this.opts.defA, this.opts.defB, this.opts.seed, this.opts.chaos === 'standard' ? '' : this.opts.chaos);
+    const matchId = makeMatchId(this.opts.defA,this.opts.defB,this.opts.seed,[...this.engine.defs.slice(2).map(d=>d.id),...(this.opts.chaos==='standard'?[]:[this.opts.chaos])].join('_'));
     const script = buildMatchScript({
       defA: this.opts.defA,
       defB: this.opts.defB,

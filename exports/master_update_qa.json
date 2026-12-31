@@ -1,0 +1,120 @@
+{
+  "powers": [
+    {
+      "id": "sword",
+      "gain": 5,
+      "summons": 0,
+      "stat": "CLEAVE 5"
+    },
+    {
+      "id": "hammer",
+      "gain": 11,
+      "summons": 0,
+      "stat": "RADIUS 2"
+    },
+    {
+      "id": "vampire",
+      "gain": 0,
+      "summons": 2,
+      "stat": "BATS 2"
+    },
+    {
+      "id": "laser",
+      "gain": 10,
+      "summons": 0,
+      "stat": "BEAMS 2"
+    },
+    {
+      "id": "clone",
+      "gain": 1,
+      "summons": 0,
+      "stat": "CLONES 2"
+    },
+    {
+      "id": "shield",
+      "gain": 6,
+      "summons": 0,
+      "stat": "ARMOR 118"
+    },
+    {
+      "id": "poison",
+      "gain": 1,
+      "summons": 0,
+      "stat": "VIRUS 1"
+    },
+    {
+      "id": "bow",
+      "gain": 0,
+      "summons": 2,
+      "stat": "ARROWS 2"
+    },
+    {
+      "id": "boomerang",
+      "gain": 0,
+      "summons": 1,
+      "stat": "GLAIVES 1"
+    },
+    {
+      "id": "dagger",
+      "gain": 4,
+      "summons": 0,
+      "stat": "FLURRY ×2"
+    },
+    {
+      "id": "magnet",
+      "gain": 5,
+      "summons": 0,
+      "stat": "RIP 5 · HIJACK 0"
+    },
+    {
+      "id": "wildcard",
+      "gain": 12,
+      "summons": 0,
+      "stat": "ROLL 12/15"
+    }
+  ],
+  "checks": [
+    {
+      "match": "sword vs hammer",
+      "frames": 1761,
+      "hits": 174,
+      "maxSpeed": 2842,
+      "finish": "conquest",
+      "seconds": 28.416666666666334
+    },
+    {
+      "match": "clone vs vampire",
+      "frames": 826,
+      "hits": 413,
+      "maxSpeed": 1399.6,
+      "finish": "conquest",
+      "seconds": 13.76666666666693
+    },
+    {
+      "match": "vampire vs shield",
+      "frames": 1114,
+      "hits": 140,
+      "maxSpeed": 2336,
+      "finish": "conquest",
+      "seconds": 18.566666666666894
+    },
+    {
+      "match": "laser vs boomerang",
+      "frames": 1313,
+      "hits": 88,
+      "maxSpeed": 1376,
+      "finish": "conquest",
+      "seconds": 21.883333333333372
+    }
+  ],
+  "lock": true,
+  "final": [
+    "3",
+    "2",
+    "1"
+  ],
+  "standings": true,
+  "palette": true,
+  "fourWay": true,
+  "browserErrors": []
+}

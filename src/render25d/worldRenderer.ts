@@ -163,12 +163,12 @@ export class WorldRenderer {
       ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowBlur=0;
       for(const b of engine.bodies){
         if(!b.alive||b.side!==side||b.trail.length<2)continue;
-        ctx.strokeStyle=b.accent;
+        ctx.strokeStyle=b.color;
         for(let i=1;i<b.trail.length;i++){
           const p0=b.trail[i-1],p1=b.trail[i];
-          const alpha=Math.max(0,1-(time-p1.t)/0.34)*(i/b.trail.length);
+          const alpha=Math.max(0,1-(time-p1.t)/(0.34+Math.log1p(b.baseSpeed/400)*.22))*(i/b.trail.length);
           if(alpha<=0.02)continue;
-          ctx.globalAlpha=alpha*0.65;ctx.lineWidth=3+alpha*7;
+          ctx.globalAlpha=alpha*0.65;ctx.lineWidth=3+alpha*(7+Math.log1p(b.baseSpeed/400)*2);
           ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
         }
       }
@@ -185,23 +185,15 @@ export class WorldRenderer {
       if (s.kind === 'bat') {
         const spr = getCachedSprite(spriteUrl('projectiles', 'bat'));
         if (!spr) continue;
-        const flap = 0.7 + 0.3 * Math.abs(Math.sin(time * 26 + s.uid * 1.3));
-        const dir = Math.atan2(s.vy, s.vx);
+        const flap = 0.52 + 0.48 * Math.abs(Math.sin(time * 26 + s.uid * 1.3));
+        const dir = s.angle + Math.sin(time*19+s.uid)*.12;
         const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
         ctx.save();
         ctx.translate(s.x, s.y);
         ctx.rotate(dir + Math.PI / 2);
         ctx.scale(sc * flap, sc);
-        if (s.mega > 1) {
-          ctx.beginPath(); ctx.arc(0, 0, 24, 0, 6.283);
-          ctx.strokeStyle = 'rgba(255,120,120,0.75)'; ctx.lineWidth = 2.5 / sc; ctx.stroke();
-        }
-        // Bat SVG faces up; align up with travel direction. Horizontal scale flaps the wings.
-        ctx.drawImage(spr, -25, -25, 50, 50);
-        if (s.hijacked) {
-          ctx.beginPath(); ctx.arc(0, 0, 20, 0, 6.283);
-          ctx.strokeStyle = 'rgba(56,189,248,0.85)'; ctx.lineWidth = 2.2 / sc; ctx.stroke();
-        }
+        if(s.mega>1||s.hijacked){ctx.shadowColor=s.color;ctx.shadowBlur=12;}
+        ctx.drawImage(spr,-25,-25,50,50);
         ctx.restore();
       } else if (s.kind === 'arrow') {
         const spr = getCachedSprite(spriteUrl('projectiles', 'arrow'));
@@ -251,7 +243,7 @@ export class WorldRenderer {
         ctx.restore();
         ctx.save();
         ctx.translate(s.x, s.y);
-        ctx.rotate(s.angle);
+        ctx.rotate(s.angle+s.spin);
         const gsc = Math.min(2.8, 1 + (s.mega - 1) * 0.07);
         if (spr) {
           const size = 54 * gsc;
@@ -823,7 +815,7 @@ export class WorldRenderer {
     ctx.beginPath();ctx.rect(a.x,a.y,a.w,a.h);ctx.clip();
     ctx.shadowBlur=0;
     ctx.fillStyle='#090c16';ctx.fillRect(a.x,a.y,a.w,a.h);
-    const base=engine.sideColors.map(color=>shadeHex(color,0.29));
+    const base=engine.sideTiles;
     const locked=engine.sideColors.map(color=>shadeHex(color,0.58));
     const accents=engine.sideColors.map(color=>rgbaHex(color,0.38));
     for(let idx=0;idx<t.total;idx++){

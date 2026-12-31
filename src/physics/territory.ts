@@ -43,16 +43,18 @@ export class TerritoryGrid {
   readonly locked: Uint8Array;
   readonly heldSince: Float64Array;
   readonly cells = CELLS;
-  lockedCounts: number[] = [0, 0, 0];
+  lockedCounts: number[] = [0, 0, 0, 0];
   lockActive = false;
   time = 0;
   flipsThisStep = 0;
-  counts: number[] = [0, 0, 0];
+  counts: number[] = [0, 0, 0, 0];
 
   powerTiles: PowerTileState[] = [];
   toxicPools: ToxicPool[] = [];
   readonly trackFlips: boolean;
   sideCount = 2;
+  armoredSides=new Set<number>();
+  armorCracks: number[]=[];
   private nextPoolId = 1;
 
   constructor(trackFlips = true) {
@@ -69,15 +71,17 @@ export class TerritoryGrid {
   reset(sideCount = this.sideCount): void {
     this.sideCount = sideCount;
     this.locked.fill(0); this.heldSince.fill(0);
-    this.lockedCounts = [0, 0, 0]; this.lockActive = false; this.time = 0; this.flipsThisStep = 0;
-    const c = [0, 0, 0];
+    this.lockedCounts = [0, 0, 0, 0]; this.lockActive = false; this.time = 0; this.flipsThisStep = 0;
+    const c = Array<number>(sideCount).fill(0);
     const cx = this.cols / 2;
     const cy = this.rows / 2;
     for (let r = 0; r < this.rows; r++) {
       for (let col = 0; col < this.cols; col++) {
         const idx = r * this.cols + col;
         let owner = 0;
-        if (sideCount >= 3) {
+        if(sideCount===4){
+          owner=(r>=cy?2:0)+(col>=cx?1:0);
+        }else if (sideCount === 3) {
           // Three 120-degree sectors radiating from the arena center.
           // Side 0 = top sector, side 1 = bottom-right, side 2 = bottom-left.
           const ang = Math.atan2((r + 0.5 - cy) * 0.82, col + 0.5 - cx); // -PI..PI, top = -PI/2
@@ -159,12 +163,13 @@ export class TerritoryGrid {
     if (prev === side || this.locked[idx]) return 'none';
     if (this.armor[idx] > 1 && !opts.ignoreArmor) {
       this.armor[idx]--;
+      this.armorCracks.push(idx);
       return 'armor';
     }
     this.owners[idx] = side;
     this.heldSince[idx] = this.time;
     this.flipsThisStep++;
-    this.armor[idx] = opts.armor ?? 0;
+    this.armor[idx] = opts.armor ?? (this.armoredSides.has(side)?2:0);
     this.infected[idx] = 0;
     if (this.trackFlips) this.flipTimers[idx] = FLIP_TIME;
     this.counts[prev] = Math.max(0, (this.counts[prev] ?? 0) - 1);
@@ -174,18 +179,7 @@ export class TerritoryGrid {
 
   setOwner(col: number, row: number, side: number): boolean {
     if (!this.inGrid(col, row)) return false;
-    const idx = row * this.cols + col;
-    if (this.owners[idx] === side || this.locked[idx]) return false;
-    const prev = this.owners[idx];
-    this.owners[idx] = side;
-    this.heldSince[idx] = this.time;
-    this.flipsThisStep++;
-    this.armor[idx] = 0;
-    this.infected[idx] = 0;
-    if (this.trackFlips) this.flipTimers[idx] = FLIP_TIME;
-    this.counts[prev] = Math.max(0, (this.counts[prev] ?? 0) - 1);
-    this.counts[side] = (this.counts[side] ?? 0) + 1;
-    return true;
+    return this.tryClaim(row*this.cols+col,side)==='flip';
   }
 
   /** Mark an enemy tile as infected by poison. Returns true when newly infected. */
@@ -345,7 +339,7 @@ export class TerritoryGrid {
     if(!this.lockActive)return 0;
     let newly=0;
     for(let i=0;i<this.total;i++){
-      if(!this.locked[i] && time-this.heldSince[i]>=5-1e-7){
+      if(!this.locked[i] && time-this.heldSince[i]>=7-1e-7){
         this.locked[i]=1; this.infected[i]=0; this.lockedCounts[this.owners[i]]++; newly++;
       }
     }

@@ -1,3 +1,4 @@
+import { SIGNATURE_COLORS } from './colors';
 import {
   POWER_BUFFS,
   type Archetype,
@@ -24,6 +25,7 @@ const NO_WEAPON: WeaponSpec = {
 function makeDef(def: Omit<FighterDef, 'weapon' | 'tuning'> & { weapon: Partial<WeaponSpec>; tuning?: FighterDef['tuning'] }): FighterDef {
   return {
     ...def,
+    color: SIGNATURE_COLORS[def.id]?.[0] ?? def.color,
     weapon: { ...NO_WEAPON, ...def.weapon },
     tuning: { ...(def.tuning ?? {}) },
   };
@@ -271,11 +273,11 @@ const BASE_STARTERS: FighterDef[] = [
     color: '#b91c1c',
     accent: '#ffc9c9',
     hook: 'BLOOD SCYTHE',
-    powerLine: '+1 BAT / 3 HITS OR 6 BITES',
+    powerLine: '+1 BAT / 3 HITS OR 10 BITES',
     escalationLine: 'Bats fly across the frontline and claim enemy cells',
-    overdriveLine: '+1 BAT / 3 HITS OR 6 BITES',
+    overdriveLine: '+1 BAT / 3 HITS OR 10 BITES',
     directionStyle: 'BLOOD SCYTHE',
-    doublingLine: '+1 BAT / 3 HITS OR 6 BITES',
+    doublingLine: '+1 BAT / 3 HITS OR 10 BITES',
     fanComment: 'VAMPIRE SIPHON',
     hp: 280,
     radius: 41,
@@ -315,7 +317,7 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
   const raw = (json.archetype ?? 'melee') as string;
   const id = (json.id || 'fan_fighter').toLowerCase().replace(/[^a-z0-9_]/g, '_');
   const name = (json.name || 'FAN FIGHTER').toUpperCase();
-  const color = json.color || '#facc15';
+  const color = isWildcardSlot ? SIGNATURE_COLORS.wildcard[0] : (json.color || '#facc15');
   const accent = json.accent || '#fff4b8';
 
   let archetype: Archetype = 'wildcard';

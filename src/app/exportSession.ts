@@ -118,7 +118,7 @@ export async function startExportSession(canvas: HTMLCanvasElement, params: URLS
   const arenaRaw = params.get('arena') ?? '';
   const arena: ArenaTheme | undefined = isArenaTheme(arenaRaw) ? arenaRaw : undefined;
 
-  const director = new Director({ defA, defB, chaos, arena, seed, leaderboard });
+  const director = new Director({ defA, defB,defC:getFighter(params.get('c')??''),defD:getFighter(params.get('d')??''), chaos, arena, seed, leaderboard });
   if (params.get('safe') === '1') director.debugShowSafe = true;
 
   canvas.width = 1080;

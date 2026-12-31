@@ -6,7 +6,7 @@ import type { MatchEngine } from '../physics/engine';
 import { clamp, easeInOutCubic, easeOutBack, easeOutCubic, lerp } from '../physics/rng';
 import type { Camera } from '../render25d/camera';
 import type { PhysicsCards } from '../render25d/physicsCards';
-import { drawEmblem, drawFighterBadge } from '../render25d/spriteStack';
+import { drawFighterBadge } from '../render25d/spriteStack';
 import { drawCard, drawText, fitSize, fontString, formatClock, measureText, roundRectPath, wrapLines } from '../render25d/text';
 import type { LeaderboardData, MatchResultSummary, RankedEntry } from '../state/leaderboard';
 
@@ -322,6 +322,18 @@ export class HudRenderer {
       ctx.restore();
     }
 
+    if(s.engine.sideCount>2){
+      const cols=2,w=468,h=235;
+      for(let i=0;i<s.engine.sideCount;i++){
+        const d=s.engine.defs[i],x=44+(i%cols)*524,y=292+Math.floor(i/cols)*248-exitE*450;
+        ctx.save();ctx.globalAlpha=(1-exitE)*clamp((t-.45-i*.1)/.3,0,1);
+        drawCard(ctx,x,y,w,h,18,{fill:'#151c27',stroke:s.engine.sideColors[i],strokeWidth:4,shadowY:4});
+        drawFighterBadge(ctx,x+92,y+94,54,d.color,d.accent,{emblem:d.archetype});
+        drawText(ctx,d.name,x+182,y+68,{size:44,role:'display',fill:s.engine.sideColors[i],align:'left',maxWidth:w-195,minSize:26,strokeWidth:0,shadow:null});
+        drawText(ctx,d.powerLine,x+w/2,y+193,{size:24,role:'mono',fill:'#fff',maxWidth:w-22,minSize:15,strokeWidth:0,shadow:null});
+        ctx.restore();
+      }
+    } else {
     // 2. Challenger cards (0.5s left, 0.62s right).
     // V2: both challenger cards stay inside the centered 92% viewport (44 → 1036).
     const cardY = 322;
@@ -332,12 +344,12 @@ export class HudRenderer {
     if (leftLocal > 0) {
       const p = springSlide(leftLocal, 0.42);
       const x = 44 + (1 - p) * -600 - exitE * 700;
-      this.drawChallengerCard(ctx, x, cardY, cardW, cardH, s.defA, s.rankA, 'left', lerp(-0.16, -0.03, clamp(p, 0, 1)), 1 - exitE);
+      this.drawChallengerCard(ctx, x, cardY, cardW, cardH, {...s.defA,color:s.engine.sideColors[0]}, s.rankA, 'left', lerp(-0.16, -0.03, clamp(p, 0, 1)), 1 - exitE);
     }
     if (rightLocal > 0) {
       const p = springSlide(rightLocal, 0.42);
       const x = 568 + (1 - p) * 620 + exitE * 700;
-      this.drawChallengerCard(ctx, x, cardY, cardW, cardH, s.defB, s.rankB, 'right', lerp(0.16, 0.03, clamp(p, 0, 1)), 1 - exitE);
+      this.drawChallengerCard(ctx, x, cardY, cardW, cardH, {...s.defB,color:s.engine.sideColors[1]}, s.rankB, 'right', lerp(0.16, 0.03, clamp(p, 0, 1)), 1 - exitE);
     }
 
     // VS badge sits in the 56px gap between both cards, centered at x=540.
@@ -361,6 +373,7 @@ export class HudRenderer {
       ctx.restore();
     }
 
+    }
     // 3. PICK NOW! 3... 2... 1... FIGHT! (1.25s → 4.0s, 0.75s beats).
     const pickT = t - 1.25;
     if (pickT > 0) {
@@ -371,7 +384,7 @@ export class HudRenderer {
       const bump = 1 + 0.12 * Math.exp(-sinceChange * 9) * (sinceChange > 0.001 ? 1 : 0);
       ctx.save();
       ctx.globalAlpha = clamp(pickT / 0.08, 0, 1) * (1 - exitE);
-      ctx.translate(OUTRO_GEOM.cx, 806 + exitE * 360);
+      ctx.translate(OUTRO_GEOM.cx, (s.engine.sideCount>2?925:806) + exitE * 360);
       const scl = Math.max(0.001, pop * bump);
       ctx.scale(scl, scl);
       ctx.rotate(0.026);
@@ -413,7 +426,7 @@ export class HudRenderer {
     rotation: number,
     alpha: number,
   ): void {
-    const border = side === 'left' ? PALETTE.red : PALETTE.cyan;
+    const border = def.color;
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
     ctx.translate(x + w / 2, y + h / 2);
@@ -465,14 +478,7 @@ export class HudRenderer {
     const emblemR = 36;
     const ecx = 24 + emblemR;
     const ecy = 196;
-    ctx.beginPath();
-    ctx.arc(ecx, ecy, emblemR, 0, Math.PI * 2);
-    ctx.fillStyle = def.color;
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.stroke();
-    drawEmblem(ctx, def.archetype, ecx, ecy, 19, '#fff7e6', withAlpha(def.accent, 0.9));
+    drawFighterBadge(ctx,ecx,ecy,35,def.color,def.accent,{emblem:def.archetype});
 
     drawText(ctx, 'POWER HOOK', 24 + emblemR * 2 + 12, 172, { size: 17, role: 'mono', weight: 800, fill: ink(0.55), align: 'left', strokeWidth: 0, shadow: null, letterSpacing: '1px' });
     drawText(ctx, def.hook, 24 + emblemR * 2 + 12, 210, {
@@ -538,7 +544,7 @@ export class HudRenderer {
     ctx.restore();
     let label=formatClock(e.time);
     if(t.lockActive && !e.finalCountStarted){
-      label=e.time<28?'CELLS HELD 5s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
+      label=e.time<48?'LATE GAME: CELLS HELD 7s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
     }
     if(e.finalCountStarted!==null){
       label=e.countdown>0?`FINAL COUNT IN  ${e.countdown}`:'FINAL COUNT';
@@ -586,7 +592,7 @@ export class HudRenderer {
       ctx.translate(OUTRO_GEOM.cx, 624);
       ctx.scale(topPop, topPop);
       drawCard(ctx, -230, -28, 460, 56, 28, { fill: '#141824', stroke: PALETTE.gold, strokeWidth: 5, shadowColor: '#05070d', shadowY: 8 });
-      drawText(ctx, '100% TERRITORY CONQUERED', 0, 1, { size: 25, role: 'mono', weight: 800, fill: '#ffcf3f', strokeWidth: 0, shadow: null, letterSpacing: '1px', maxWidth: 420, minSize: 18 });
+      drawText(ctx, (s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':'100% TERRITORY CONQUERED'), 0, 1, { size: 25, role: 'mono', weight: 800, fill: '#ffcf3f', strokeWidth: 0, shadow: null, letterSpacing: '1px', maxWidth: 420, minSize: 18 });
       ctx.restore();
     }
 
@@ -791,14 +797,7 @@ export class HudRenderer {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(pop, pop);
-        ctx.beginPath();
-        ctx.arc(0, 0, 21, 0, Math.PI * 2);
-        ctx.fillStyle = '#0c1220';
-        ctx.fill();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = def.color;
-        ctx.stroke();
-        drawEmblem(ctx, def.archetype, 0, 0, 10.5, withAlpha(def.color, 0.95), '#ffffff');
+        drawFighterBadge(ctx,0,0,20,def.color,def.accent,{emblem:def.archetype});
         drawText(ctx, def.name.slice(0, 3).toUpperCase(), 0, 34, { size: 13, role: 'mono', weight: 800, fill: withAlpha(PALETTE.paper, 0.8), strokeWidth: 0, shadow: null });
         ctx.restore();
       }

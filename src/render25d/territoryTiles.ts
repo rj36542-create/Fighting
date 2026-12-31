@@ -32,20 +32,12 @@ export function rgbaHex(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-/**
- * Pick two high-contrast territory colors from the fighters' colors.
- * If two fighters share a similar hue (e.g. Sword vs Vampire), fall back to
- * crisp Crimson Red (#ff4a44) vs Electric Cyan (#1cd4ff) so territory ownership
- * is always readable in 0.1 seconds.
- */
-export function resolveTerritoryColors(colorA: string, colorB: string): [string, string] {
-  const [r1, g1, b1] = hexToRgb(colorA);
-  const [r2, g2, b2] = hexToRgb(colorB);
-  const dist = Math.hypot(r1 - r2, g1 - g2, b1 - b2);
-  if (dist < 145) {
-    return ['#ff4a44', '#1cd4ff'];
-  }
-  return [colorA, colorB];
+/** Only an exact color mirror needs a contrast variant. */
+export function resolveTerritoryColors(colorA:string,colorB:string):[string,string] {
+  if(colorA.toLowerCase()!==colorB.toLowerCase())return [colorA,colorB];
+  const [r,g,b]=hexToRgb(colorB);
+  const c=(v:number)=>Math.round(v+(255-v)*.4).toString(16).padStart(2,'0');
+  return [colorA,'#'+c(r)+c(g)+c(b)];
 }
 
 /**
