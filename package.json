@@ -21,6 +21,8 @@
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
     "@capacitor/status-bar": "^9.0.4",
     "@fontsource/jetbrains-mono": "^6.0.2",
     "@fontsource/lilita-one": "^6.0.0",

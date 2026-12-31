@@ -1,4 +1,4 @@
-import { ARENA, DT } from '../config/layout';
+import { ARENA, DT, DIRECTOR } from '../config/layout';
 import { getFighter } from '../fighters/registry';
 import {
   type Archetype,
@@ -38,7 +38,7 @@ export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
 export const HITSTOP_35MS_FRAMES = 2;
 export const PARRY_HITSTOP_FRAMES = 3;
-export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches finish by 84.35s
+export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches finish by 109.35s
 
 export const WILD_FORMS: Archetype[] = [
   'sword',
@@ -308,7 +308,7 @@ export type EngineEventType =
   | 'cell_flip'
   | 'lock_start'
   | 'cell_lock'
-  | 'supply_cut'
+  | 'supply_cut' | 'supply_unstable' | 'supply_reconnect' | 'knockback'
   | 'final_countdown'
   | 'final_count'
   | 'victory'
@@ -554,6 +554,9 @@ export class MatchEngine {
   private nextSwap=WEAPON_SWAP_SECONDS;
   private swapCount=0;
   private readonly pendingClaims=new Map<number,{side:number;prev:number;opts:ClaimOpts}>();
+  private readonly recoilPaths=new Map<number,number[]>();
+  private readonly recoilRequests=new Map<number,{x:number;y:number;side:number}>();
+  private resolvingClaim=false;
   private readonly eliminatedBy=new Map<number,number>();
   readonly cellSeconds = [0, 0, 0, 0];
   private scoredTime = 0;
@@ -885,9 +888,9 @@ export class MatchEngine {
       if(age>=4.35) this.finishByCount();
       return;
     }
-    if (!t.lockActive && this.time >= 45 - 1e-7) {
+    if (!t.lockActive && this.time >= DIRECTOR.OVERTIME_SECONDS - 1e-7) {
       t.enableLock(this.time);
-      this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=45;
+      this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=DIRECTOR.OVERTIME_SECONDS;
       this.emit({type:'lock_start'});
     }
 
@@ -903,6 +906,7 @@ export class MatchEngine {
 
     // Poison contagion per side.
     this.updateContagion(dt);
+    this.flushPendingClaims();
     if(this.checkCoreEnd())return;
 
     // Summons (bats, glaives, arrows, orbs) + magnet hijack fields.
@@ -910,6 +914,7 @@ export class MatchEngine {
     this.flushPendingClaims();
     if(this.checkCoreEnd())return;
     this.updateSupplyCuts();
+    this.flushPendingClaims();
     if(this.checkCoreEnd())return;
 
     // Beams + FX + tile flip timers.
@@ -966,7 +971,7 @@ export class MatchEngine {
     if(lockWinners.length===1){
       this.finishReason='lock'; this.finishMatch(lockWinners[0],false); return;
     }
-    if (this.time >= 80-1e-7 || this.frame >= this.maxFrames) {
+    if (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS-1e-7 || this.frame >= this.maxFrames) {
       this.finalCountStarted=this.time;
       this.sawSuddenDeath=true;
       this.countdown=3;
@@ -1042,31 +1047,130 @@ export class MatchEngine {
   }
 
   private guardClaim(idx:number, side:number, opts:ClaimOpts):boolean {
-    const t=this.territory, prev=t.owners[idx];
-    const occupant=this.primaryOf(prev);
-    if(!occupant || cellAt(occupant.x,occupant.y)!==idx)return true;
-    // The actual occupied cell is contested until the fighter naturally
-    // leaves via a friendly edge. When it is the last walkable cell, the
-    // capture goes through and the fighter shatters in place.
-    if(!CELLS[idx].neighbors.some(n=>t.passable(n,prev)))return true;
-    this.pendingClaims.set(idx,{side,prev,opts:{armor:opts.armor,ignoreArmor:true}});
-    occupant.steering.timer=0;
+    if(this.resolvingClaim)return true;
+    const t=this.territory,prev=t.owners[idx],core=this.primaryOf(prev);
+    if(!core)return true;
+    const start=cellAt(core.x,core.y);
+    const path=this.recoilPaths.get(core.uid)??[];
+    // Defer the entire local impact footprint, not just the cell under the core.
+    // A crossing attack cannot erase all evacuation exits before it is resolved.
+    const near=idx===start||CELLS[start].neighbors.includes(idx);
+    const local=near||path.includes(idx)||Math.hypot(CELLS[idx].center.x-core.x,CELLS[idx].center.y-core.y)<Math.max(t.tileW,t.tileH)*3;
+    if(!local&&!this.recoilRequests.has(core.uid))return true;
+    if(!this.pendingClaims.has(idx)){
+      this.pendingClaims.set(idx,{side,prev,opts:{...opts,ignoreArmor:true}});
+      if(near||path.includes(idx)){
+        const source=idx===start?this.primaryOf(side)??CELLS[idx].center:CELLS[idx].center;
+        this.recoilRequests.set(core.uid,{x:source.x,y:source.y,side});
+      }
+    }
     return false;
   }
 
   private flushPendingClaims():void {
+    if(!this.pendingClaims.size)return;
     const t=this.territory;
-    for(const [idx,p] of this.pendingClaims){
-      if(t.owners[idx]!==p.prev||t.locked[idx]||!this.primaryOf(p.side)){
-        this.pendingClaims.delete(idx);continue;
+    for(const [idx,p] of this.pendingClaims)if(t.owners[idx]!==p.prev||t.locked[idx]||!this.primaryOf(p.side))this.pendingClaims.delete(idx);
+    const reserved=new Set<number>();
+    for(const core of this.bodies.filter(b=>b.alive&&b.role==='primary')){
+      const start=cellAt(core.x,core.y),request=this.recoilRequests.get(core.uid);
+      let path=this.recoilPaths.get(core.uid);
+      if(request||(!path?.length&&this.pendingClaims.has(start))){
+        // Explore the PRE-capture walkable pocket. Queued attack cells are
+        // traversable until the physical recoil has cleared them.
+        const parent=new Map<number,number>([[start,-1]]),queue=[start];
+        for(let q=0;q<queue.length;q++)for(const n of CELLS[queue[q]].neighbors){
+          if(!parent.has(n)&&t.passable(n,core.side)){parent.set(n,queue[q]);queue.push(n);}
+        }
+        // Choose the largest connected region remaining after the attack.
+        const visited=new Set<number>();let best:number[]=[];
+        for(const i of queue){
+          if(visited.has(i)||this.pendingClaims.has(i))continue;
+          const component=[i];visited.add(i);
+          for(let j=0;j<component.length;j++)for(const n of CELLS[component[j]].neighbors){
+            if(parent.has(n)&&!visited.has(n)&&!this.pendingClaims.has(n)){visited.add(n);component.push(n);}
+          }
+          if(component.length>best.length)best=component;
+        }
+        if(best.length){
+          const source=request??this.primaryOf(this.pendingClaims.get(start)?.side??-1)??{x:core.x-Math.cos(core.heading),y:core.y-Math.sin(core.heading)};
+          let ax=core.x-source.x,ay=core.y-source.y;const norm=Math.hypot(ax,ay)||1;ax/=norm;ay/=norm;
+          let target=best[0],score=-Infinity;
+          for(const i of best){
+            if(i===start&&best.length>1)continue;
+            const dx=CELLS[i].center.x-core.x,dy=CELLS[i].center.y-core.y,d=Math.hypot(dx,dy);
+            const rank=(dx*ax+dy*ay)/Math.max(1,d)*95-d;
+            if(rank>score){score=rank;target=i;}
+          }
+          path=[];for(let i=target;i!==-1;i=parent.get(i)??-1)path.unshift(i);
+          this.recoilPaths.set(core.uid,path);
+          if(request){
+            core.flashFrames=15;core.snapBoost=.25;this.hitstopFrames=Math.max(this.hitstopFrames,HITSTOP_35MS_FRAMES);
+            this.addFx({kind:'spark',x:core.x,y:core.y,side:core.side,life:.25,size:1.6,color:'#fff',accent:core.color});
+            this.emit({type:'knockback',side:core.side,otherSide:request.side,uid:core.uid,x:core.x,y:core.y});
+          }
+        }else{
+          // Every walkable cell in this actual pocket is under attack.
+          // A distant disconnected island is not an escape destination.
+          this.recoilPaths.delete(core.uid);path=undefined;
+        }
+        this.recoilRequests.delete(core.uid);
       }
-      const occupant=this.primaryOf(p.prev);
-      if(occupant&&cellAt(occupant.x,occupant.y)===idx&&CELLS[idx].neighbors.some(n=>t.passable(n,p.prev)))continue;
-      this.pendingClaims.delete(idx);t.tryClaim(idx,p.side,p.opts);
+      if(path?.length){reserved.add(start);for(const i of path)reserved.add(i);}
     }
+    // Commit all other hits now; a reserved corridor is captured progressively
+    // behind the moving core. Commit occupied cells last when a pocket is crushed.
+    const occupied=new Set(this.bodies.filter(b=>b.alive&&b.role==='primary').map(b=>cellAt(b.x,b.y)));
+    const entries=[...this.pendingClaims].sort((a,b)=>Number(occupied.has(a[0]))-Number(occupied.has(b[0])));
+    this.resolvingClaim=true;
+    try{
+      for(const [idx,p] of entries){
+        if(reserved.has(idx))continue;
+        this.pendingClaims.delete(idx);t.tryClaim(idx,p.side,p.opts);
+      }
+    }finally{this.resolvingClaim=false;}
+  }
+
+  private advanceRecoil(b:FighterBody,dt:number):boolean {
+    const path=this.recoilPaths.get(b.uid);
+    if(!path?.length)return false;
+    const t=this.territory;
+    let budget=Math.max(1350,b.baseSpeed*1.35)*dt;
+    while(path.length&&budget>1e-6){
+      const target=path[0],current=cellAt(b.x,b.y);
+      // Adjacent Voronoi sites are not guaranteed a center-to-center segment
+      // that avoids third cells. Travel through the actual shared edge midpoint.
+      const edge=current!==target?CELLS[current]?.edges.find(e=>e.neighbor===target):undefined;
+      const p=edge?{x:(edge.a.x+edge.b.x)/2+edge.nx*.08,y:(edge.a.y+edge.b.y)/2+edge.ny*.08}:CELLS[target].center;
+      const dx=p.x-b.x,dy=p.y-b.y,d=Math.hypot(dx,dy);
+      if(d<.001){if(!edge)path.shift();continue;}
+      const step=Math.min(d,budget),x=b.x+dx*step/d,y=b.y+dy*step/d;
+      let safe=true;traceCells(b.x,b.y,x,y,i=>{if(!t.passable(i,b.side))safe=false;return safe;});
+      if(!safe){this.recoilPaths.delete(b.uid);this.recoilRequests.set(b.uid,{x:b.x-dx,y:b.y-dy,side:this.pendingClaims.get(cellAt(b.x,b.y))?.side??-1});break;}
+      b.heading=Math.atan2(dy,dx);b.angle=b.heading;b.x=x;b.y=y;budget-=step;
+      if(step>=d-1e-6&&!edge)path.shift();
+    }
+    if(!path.length)this.recoilPaths.delete(b.uid);
+    b.vx=Math.cos(b.heading)*Math.max(1350,b.baseSpeed*1.35);b.vy=Math.sin(b.heading)*Math.max(1350,b.baseSpeed*1.35);
+    b.steering.timer=0;
+    return true;
   }
 
   private onCellCaptured(idx:number,prev:number,side:number):void {
+    // A single restored seam tile must cancel the fuse immediately, even
+    // when another attack severs it again later in the same physics tick.
+    const t=this.territory,core=this.primaryOf(side);
+    if(core&&CELLS[idx].neighbors.some(n=>t.owners[n]===side&&t.cutKind[n])){
+      const main=t.pocket(cellAt(core.x,core.y),side);
+      if(main.has(idx)){
+        let saved=0;
+        for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2)saved++;t.clearCut(n);}
+        if(saved){
+          this.addFx({kind:'ring',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.4,size:2,color:'#fff',accent:core.color});
+          this.emit({type:'supply_reconnect',side,damage:saved,x:CELLS[idx].center.x,y:CELLS[idx].center.y});
+        }
+      }
+    }
     for(const b of this.bodies){
       if(!b.alive||b.side!==prev||cellAt(b.x,b.y)!==idx)continue;
       this.popBody(b);
@@ -1080,63 +1184,76 @@ export class MatchEngine {
 
   private updateSupplyCuts():void {
     const t=this.territory;
-    // Connectivity includes permanent friendly ownership; locked tiles are
-    // walls for movement, but remain an intact supply line for ownership.
+    const flips:Array<{idx:number;side:number;prev:number}>=[];
     for(let side=0;side<this.sideCount;side++){
       const core=this.primaryOf(side);
       const main=core?t.pocket(cellAt(core.x,core.y),side):new Set<number>();
       const visited=new Set(main);
+      let saved=0;
+      for(const i of main)if(t.cutKind[i]){
+        if(t.cutKind[i]===2)saved++;
+        t.clearCut(i);
+      }
+      if(saved&&core){
+        this.addFx({kind:'ring',x:core.x,y:core.y,side,life:.4,size:2,color:'#fff',accent:core.color});
+        this.emit({type:'supply_reconnect',side,damage:saved,x:core.x,y:core.y});
+      }
       for(let idx=0;idx<t.total;idx++){
-        if(t.owners[idx]!==side)continue;
-        if(main.has(idx)){t.cutSince[idx]=-1;t.cutBy[idx]=-1;continue;}
-        if(visited.has(idx))continue;
-        const island=t.pocket(idx,side);
-        island.forEach(i=>visited.add(i));
-        // Prefer the most recent opposing capture on this island's seam.
-        // Newly captured remote islands go to the surrounding live enemy.
-        let cutter=this.eliminatedBy.get(side)??-1, latest=-Infinity;
+        if(t.owners[idx]!==side||visited.has(idx))continue;
+        const island=t.pocket(idx,side);island.forEach(i=>visited.add(i));
         const adjacent=new Map<number,number>();
-        for(const i of island)for(const n of CELLS[i].neighbors){
-          const owner=t.owners[n];
-          if(owner===side||!this.primaryOf(owner))continue;
+        let wall=false,cutter=this.eliminatedBy.get(side)??-1,latest=-Infinity;
+        for(const i of island)for(const e of CELLS[i].edges){
+          const n=e.neighbor;if(n<0){wall=true;continue;}
+          const owner=t.owners[n];if(owner===side)continue;
           adjacent.set(owner,(adjacent.get(owner)??0)+1);
-          if(t.previousOwner[n]===side&&t.changedAt[n]>latest){
-            latest=t.changedAt[n];cutter=owner;
+          if(this.primaryOf(owner)&&t.previousOwner[n]===side&&t.changedAt[n]>latest){latest=t.changedAt[n];cutter=owner;}
+        }
+        const interior=!wall&&adjacent.size===1;
+        if(!wall&&!interior&&core){island.forEach(i=>t.clearCut(i));continue;}
+        if(interior)cutter=[...adjacent.keys()][0];
+        if(cutter<0||!this.primaryOf(cutter))cutter=[...adjacent].filter(([s])=>this.primaryOf(s)).sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0]?.[0]??-1;
+        if(cutter<0||!this.primaryOf(cutter))continue;
+        const kind=interior?1:2;
+        const eligible=[...island].filter(i=>!t.locked[i]);
+        if(!eligible.length)continue;
+        // A continuing cut keeps its age. Reconnection resets all timers above.
+        const existing=eligible.filter(i=>t.cutKind[i]===kind&&t.cutBy[i]===cutter);
+        const since=existing.length?Math.min(...existing.map(i=>t.cutSince[i])):this.time;
+        const ready=since+(kind===2?3:0);
+        // A seam-inward graph distance distributes the domino over 0.4s.
+        const depth=new Map<number,number>(),queue=eligible.filter(i=>CELLS[i].neighbors.some(n=>t.owners[n]===cutter));
+        if(!queue.length)queue.push(eligible[0]);
+        queue.forEach(i=>depth.set(i,0));
+        let maxDepth=0;
+        for(let q=0;q<queue.length;q++)for(const n of CELLS[queue[q]].neighbors){
+          if(island.has(n)&&!t.locked[n]&&!depth.has(n)){const d=depth.get(queue[q])!+1;depth.set(n,d);maxDepth=Math.max(maxDepth,d);queue.push(n);}
+        }
+        if(!existing.length&&kind===2)this.emit({type:'supply_unstable',side:cutter,otherSide:side,damage:eligible.length});
+        for(const i of eligible){
+          if(t.cutKind[i]!==kind||t.cutBy[i]!==cutter||t.cutDue[i]<0){
+            t.cutSince[i]=since;t.cutBy[i]=cutter;t.cutKind[i]=kind;t.cutDue[i]=ready+.4*(depth.get(i)??maxDepth)/Math.max(1,maxDepth);
           }
+          if(this.time+1e-7>=t.cutDue[i])flips.push({idx:i,side:cutter,prev:side});
         }
-        if(cutter<0||!this.primaryOf(cutter))cutter=[...adjacent].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0]?.[0]??-1;
-        if(cutter<0)continue;
-        const ready:number[]=[];
-        for(const i of island){
-          if(t.locked[i])continue;
-          if(t.cutSince[i]<0){t.cutSince[i]=this.time;t.cutBy[i]=cutter;}
-          if(!this.primaryOf(t.cutBy[i]))t.cutBy[i]=cutter;
-          if(this.time-t.cutSince[i]>=1.5-1e-7)ready.push(i);
-        }
-        if(!ready.length)continue;
-        // Pop in breadth-first layers from the severed seam, one rapid
-        // layer every 50ms; reconnection clears timers above.
-        const edge=ready.filter(i=>CELLS[i].neighbors.some(n=>t.owners[n]===t.cutBy[i]));
-        const wave=edge.length?edge:[ready[0]];
-        if(Math.floor((this.time+1e-7)*60)%3!==0)continue;
-        let flipped=0;
-        for(const i of wave){
-          const to=t.cutBy[i],p=CELLS[i].center;
-          if(t.tryClaim(i,to,{ignoreArmor:true})==='flip'){
-            flipped++;
-            this.addFx({kind:'split',x:p.x,y:p.y,side:to,life:.24,size:.46,color:this.sideColors[to],accent:'#fff'});
-          }
-        }
-        if(flipped)this.emit({type:'supply_cut',side:cutter,otherSide:side,damage:flipped});
       }
     }
+    const totals=new Map<string,number>();
+    for(const f of flips){
+      if(t.owners[f.idx]!==f.prev||t.locked[f.idx])continue;
+      if(t.tryClaim(f.idx,f.side,{ignoreArmor:true})!=='flip')continue;
+      const p=CELLS[f.idx].center;
+      this.addFx({kind:'split',x:p.x,y:p.y,side:f.side,life:.24,size:.46,color:this.sideColors[f.side],accent:'#fff'});
+      const k=f.side+':'+f.prev;totals.set(k,(totals.get(k)??0)+1);
+    }
+    for(const [k,n] of totals){const [side,otherSide]=k.split(':').map(Number);this.emit({type:'supply_cut',side,otherSide,damage:n});}
   }
 
   private canLock(idx:number):boolean {
     const t=this.territory;
     // Never lock a cell underneath any live body or while an attack owns
     // a pending claim. Avoid trapping any primary behind solid walls.
-    if(this.pendingClaims.has(idx)||this.bodies.some(b=>b.alive&&cellAt(b.x,b.y)===idx))return false;
+    if(this.pendingClaims.has(idx)||[...this.recoilPaths.values()].some(p=>p.includes(idx))||this.bodies.some(b=>b.alive&&cellAt(b.x,b.y)===idx))return false;
     for(const b of this.bodies){
       if(!b.alive||b.role!=='primary')continue;
       const start=cellAt(b.x,b.y);
@@ -1209,6 +1326,7 @@ export class MatchEngine {
     b.aimTimer=Math.max(0,b.aimTimer-dt);
     b.snapBoost=Math.max(0,b.snapBoost-dt);
     if(b.actionDur>0 && (b.actionT+=dt)>=b.actionDur){b.actionDur=0;b.actionKind='';}
+    if(this.advanceRecoil(b,dt))return;
     const kit=b.kit;
     kit.fireTimer-=dt; kit.magnetTimer=Math.max(0,kit.magnetTimer-dt);
     const t=this.territory, st=b.steering;
@@ -1815,6 +1933,12 @@ export class MatchEngine {
       const weight=Math.floor(arrows/visual)+(k<arrows%visual?1:0);
       const ang = baseAng + (visual===1?0:(k/(visual-1)-0.5)*Math.min(1.7,0.1*(arrows-1)));
       const sp = 920;
+      const targets=CELLS.map((p,i)=>({i,p:p.center})).filter(o=>t.owners[o.i]!==side&&!t.locked[o.i]);
+      if(!targets.length)break;
+      targets.sort((a,c)=>Math.abs(wrapAngle(Math.atan2(a.p.y-oy,a.p.x-ox)-ang))*220+Math.abs(Math.hypot(a.p.x-ox,a.p.y-oy)-480)-
+        (Math.abs(wrapAngle(Math.atan2(c.p.y-oy,c.p.x-ox)-ang))*220+Math.abs(Math.hypot(c.p.x-ox,c.p.y-oy)-480)));
+      const target=targets[Math.min(targets.length-1,k%Math.min(12,targets.length))];
+      const aim=Math.atan2(target.p.y-oy,target.p.x-ox);
       if (this.activeSummonsCount() >= SQUADRON_MERGE_LIMIT) {
         const mega = this.mergeIntoMega(side, 'arrow',weight);
         if (mega) continue;
@@ -1829,18 +1953,18 @@ export class MatchEngine {
         sy: oy,
         cpx: ox,
         cpy: oy,
-        tx: ox + Math.cos(ang) * 1400,
-        ty: oy + Math.sin(ang) * 1400,
-        vx: Math.cos(ang) * sp,
-        vy: Math.sin(ang) * sp,
+        tx: target.p.x,
+        ty: target.p.y,
+        vx: Math.cos(aim) * sp,
+        vy: Math.sin(aim) * sp,
         speed: sp,
         t: 0,
         dur: 2.2,
         life: 2.2,
         state: 'out',
-        angle: ang,
+        angle: aim,
         spin: 0,
-        targetIdx: -1,
+        targetIdx: target.i,
         tileTimer: 0,
         flips: 0,
         lastIdx: -1,
@@ -2095,11 +2219,12 @@ export class MatchEngine {
     this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: '#38bdf8', accent: '#fca5a5' });
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
     if (s.kind === 'arrow') {
-      const c = this.territory.findEnemyCentroid(magnet.side);
-      const ang = c.count > 0 ? Math.atan2(c.y - s.y, c.x - s.x) : Math.atan2(s.vy, s.vx);
-      s.vx = Math.cos(ang) * s.speed;
-      s.vy = Math.sin(ang) * s.speed;
-      s.angle = ang;
+      const target=this.pickEnemyTileNear(s.x,s.y,magnet.side,1,8);
+      if(target){
+        s.tx=target.x;s.ty=target.y;s.targetIdx=target.idx;
+        const ang=Math.atan2(s.ty-s.y,s.tx-s.x);
+        s.vx=Math.cos(ang)*s.speed;s.vy=Math.sin(ang)*s.speed;s.angle=ang;s.life=Math.max(s.life,2.2);
+      }else s.life=0;
     } else if (s.kind === 'bat') {
       const target = this.pickEnemyTileNear(s.x, s.y, magnet.side, 1, 6);
       if (target) {
@@ -2267,25 +2392,35 @@ export class MatchEngine {
   }
 
   private updateArrow(s: Summon, _owner: FighterBody | null, dt: number, t: TerritoryGrid): void {
-    s.t += dt;
-    s.life -= dt;
-    const x0=s.x,y0=s.y;
-    s.x += s.vx*dt;s.y += s.vy*dt;
-    s.angle=Math.atan2(s.vy,s.vx);
-    traceCells(x0,y0,s.x,s.y,idx=>{
-      if(idx<0)return false;
-      if(idx===s.lastIdx)return true;
-      s.lastIdx=idx;
-      if(t.owners[idx]===s.side)return true;
-      const res=t.tryClaim(idx,s.side);
-      if(res==='none')return true;
-      const p=CELLS[idx].center;
-      this.addFx({kind:'spark',x:p.x,y:p.y,side:s.side,life:.2,size:.7,color:s.color,accent:'#fff'});
-      if(res==='flip'){s.flips++;this.hits[s.side]=(this.hits[s.side]??0)+1;}
-      if(s.mega>1)t.claimNearestEnemy(p.x,p.y,0,s.mega-1,s.side);
-      return true;
-    });
-    if(cellAt(s.x,s.y)<0)s.life=0;
+    s.t+=dt;s.life-=dt;
+    const dx=s.tx-s.x,dy=s.ty-s.y,d=Math.hypot(dx,dy);
+    if(d>s.speed*dt){
+      s.x+=dx/d*s.speed*dt;s.y+=dy/d*s.speed*dt;s.angle=Math.atan2(dy,dx);return;
+    }
+    s.x=s.tx;s.y=s.ty;s.life=0;
+    // Each arrow is an airborne impact, never a painted path. Merged arrows
+    // retain their exact impact count, distributed across distinct local spots.
+    const start=cellAt(s.x,s.y);
+    if(start<0)return;
+    const candidates=[start,...CELLS[start].neighbors].filter(i=>t.owners[i]!==s.side&&!t.locked[i]);
+    const used=new Set<number>();
+    const impact=(i:number,weight:number)=>{
+      if(used.has(i))return;
+      const cluster=[i,...CELLS[i].neighbors].filter(n=>!used.has(n)&&t.owners[n]!==s.side&&!t.locked[n]);
+      for(const n of cluster.slice(0,weight)){
+        used.add(n);const r=t.tryClaim(n,s.side);
+        if(r==='flip'){s.flips++;this.hits[s.side]=(this.hits[s.side]??0)+1;}
+        if(r!=='none'){const p=CELLS[n].center;this.addFx({kind:'spark',x:p.x,y:p.y,side:s.side,life:.2,size:.7,color:s.color,accent:'#fff'});}
+      }
+    };
+    if(candidates.length)impact(candidates[0],3);
+    if(s.mega>1){
+      const rest=CELLS.map((_,i)=>i).filter(i=>t.owners[i]!==s.side&&!t.locked[i]&&!used.has(i));
+      // Interleave distant spots rather than creating a connected bridge.
+      rest.sort((a,b)=>((a*73)%t.total)-((b*73)%t.total));
+      let remaining=s.mega-1;
+      for(const i of rest){if(remaining<=0)break;if(used.has(i))continue;impact(i,3);remaining--;}
+    }
   }
 
   private updateGlaive(s: Summon, owner: FighterBody | null, dt: number, t: TerritoryGrid): void {
@@ -2391,14 +2526,14 @@ export class MatchEngine {
       firstHitName: this.firstHitName,
       firstHitScaleLabel: this.firstHitScaleLabel,
       overtimeTriggered: this.sawOvertime,
-      overtimeTime: this.sawOvertime ? 45 : null,
+      overtimeTime: this.sawOvertime ? DIRECTOR.OVERTIME_SECONDS : null,
       crateWinnerSide: null,
       crateWinAuto: false,
       crateWinBoth: false,
       crateBuff: null,
       crateSpawnTime: null,
       suddenDeath: this.sawSuddenDeath,
-      suddenDeathTime: this.sawSuddenDeath ? 80 : null,
+      suddenDeathTime: this.sawSuddenDeath ? DIRECTOR.SUDDEN_DEATH_SECONDS : null,
       damageScale: this.escalation.damageScale,
       finalTerritoryPct: this.defs.map((_,i)=>pct(i)),
       lowestTerritoryPct: this.defs.map((_,i)=>this.lowestPct[i]??100),

@@ -24,7 +24,7 @@ export interface ClaimOpts {
 export const FLIP_TIME = 0.12;
 
 /**
- * Territory-Lock 14x16 Voronoi conquest board (224 cells). Supports 1v1 (top/bottom split)
+ * Territory-Lock 16x24 Voronoi conquest board (384 cells). Supports 1v1 (top/bottom split)
  * and 1v1v1 (3 x 120-degree sectors). Tiles are owned by a side index 0..2.
  *  - `armor`: 0..2 hits required to flip an armored cell.
  *  - `infected`: 1 when a tile carries active Poison contagion.
@@ -62,6 +62,8 @@ export class TerritoryGrid {
   readonly changedAt=new Float64Array(this.total).fill(-Infinity);
   readonly cutSince=new Float64Array(this.total).fill(-1);
   readonly cutBy=new Int8Array(this.total).fill(-1);
+  readonly cutKind=new Uint8Array(this.total);
+  readonly cutDue=new Float64Array(this.total).fill(-1);
   private nextLockWave=0;
   private nextPoolId = 1;
 
@@ -78,7 +80,7 @@ export class TerritoryGrid {
 
   reset(sideCount = this.sideCount): void {
     this.sideCount = sideCount;
-    this.locked.fill(0); this.heldSince.fill(0); this.previousOwner.fill(-1); this.changedAt.fill(-Infinity); this.cutSince.fill(-1); this.cutBy.fill(-1); this.nextLockWave=0;
+    this.locked.fill(0); this.heldSince.fill(0); this.previousOwner.fill(-1); this.changedAt.fill(-Infinity); this.cutSince.fill(-1); this.cutBy.fill(-1); this.cutKind.fill(0); this.cutDue.fill(-1); this.nextLockWave=0;
     this.lockedCounts = [0, 0, 0, 0]; this.lockActive = false; this.time = 0; this.flipsThisStep = 0;
     const c = Array<number>(sideCount).fill(0);
     const cx = this.cols / 2;
@@ -104,6 +106,15 @@ export class TerritoryGrid {
         this.infected[idx] = 0;
         c[owner]++;
       }
+    }
+    if(sideCount===3){
+      // Equal angular quantiles, with connected sectors and exactly 128 cells each.
+      const order=CELLS.map((_,i)=>i).sort((a,b)=>{
+        const angle=(i:number)=>((Math.atan2(CELLS[i].center.y-ARENA.y-ARENA.h/2,CELLS[i].center.x-ARENA.x-ARENA.w/2)+Math.PI*2.5)%(Math.PI*2));
+        return angle(a)-angle(b);
+      });
+      c.fill(0);
+      order.forEach((i,j)=>{const owner=Math.floor(j*3/this.total);this.owners[i]=owner;c[owner]++;});
     }
     this.counts = c;
     this.powerTiles = [];
@@ -165,7 +176,7 @@ export class TerritoryGrid {
    * Core tile claim with armor handling.
    * Returns 'flip' when captured, 'armor' when absorbed by armor, 'none' otherwise.
    */
-  tryClaim(idx: number, side: number, opts: ClaimOpts = {}): 'flip' | 'armor' | 'none' {
+  tryClaim(idx: number, side: number, opts: ClaimOpts = {}): 'flip' | 'armor' | 'pending' | 'none' {
     if (idx < 0 || idx >= this.total) return 'none';
     const prev = this.owners[idx];
     if (prev === side || this.locked[idx]) return 'none';
@@ -174,9 +185,9 @@ export class TerritoryGrid {
       this.armorCracks.push(idx);
       return 'armor';
     }
-    if(this.claimGuard && !this.claimGuard(idx,side,opts))return 'none';
+    if(this.claimGuard && !this.claimGuard(idx,side,opts))return 'pending';
     this.previousOwner[idx]=prev; this.changedAt[idx]=this.time;
-    this.cutSince[idx]=-1; this.cutBy[idx]=-1;
+    this.clearCut(idx);
     this.owners[idx] = side;
     this.heldSince[idx] = this.time;
     this.flipsThisStep++;
@@ -358,10 +369,12 @@ export class TerritoryGrid {
     return idx>=0 && this.owners[idx]===side && !this.locked[idx];
   }
 
+  clearCut(idx:number):void {this.cutSince[idx]=-1;this.cutBy[idx]=-1;this.cutKind[idx]=0;this.cutDue[idx]=-1;}
+
   enableLock(time: number): void {
     this.lockActive=true;
     this.heldSince.fill(time);
-    this.nextLockWave=time+7;
+    this.nextLockWave=time+10;
   }
 
   /** Edge-first layers. Snapshot eligibility so an entire board cannot
@@ -371,14 +384,14 @@ export class TerritoryGrid {
     this.nextLockWave=time+.25;
     const eligible:number[]=[];
     for(let i=0;i<this.total;i++){
-      if(this.locked[i] || time-this.heldSince[i]<7-1e-7)continue;
+      if(this.locked[i] || this.cutKind[i] || time-this.heldSince[i]<10-1e-7)continue;
       if(CELLS[i].edges.some(e=>e.neighbor<0 || (this.locked[e.neighbor] && this.owners[e.neighbor]===this.owners[i])))eligible.push(i);
     }
     let newly=0;
     for(const i of eligible){
       if(!canLock(i))continue;
       this.locked[i]=1; this.infected[i]=0;
-      this.cutSince[i]=-1;this.cutBy[i]=-1;
+      this.clearCut(i);
       this.lockedCounts[this.owners[i]]++; newly++;
     }
     return newly;

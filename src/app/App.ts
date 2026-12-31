@@ -1,3 +1,4 @@
+import { nativeVideo, recordVideo, cacheVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { SfxEngine } from '../audio/sfxEngine';
 import { DT } from '../config/layout';
@@ -969,6 +970,7 @@ export class App {
   /* ------------------------------ MATCH ------------------------------ */
 
   private startMatch(cfg: { a: string; b: string; c?:string; d?:string; chaos: ChaosRuleId; seed: number; arena?: 'wood' | 'stone' | 'lava' | 'ice'; showSafe?: boolean }): void {
+    this.exportCancelled = true;
     this.unlockAudio();
     if (this.resultTimer !== null) {
       window.clearTimeout(this.resultTimer);
@@ -1195,95 +1197,42 @@ export class App {
     a.remove();
   }
 
-  private async exportMatchVideoWebm(res: DirectorResult, btn: HTMLButtonElement): Promise<void> {
-    if (typeof MediaRecorder === 'undefined') {
-      this.toast('In-browser video export unavailable here — copy the CLI command below');
-      return;
-    }
-    const defA = getFighter(res.script.meta.fighterA as string) ?? getStarterFallback();
-    const defB = getFighter(res.script.meta.fighterB as string) ?? getStarterFallback();
-    const origText = btn.textContent ?? 'SAVE VIDEO (.WEBM)';
-    this.exportCancelled = false;
-    btn.disabled = true;
-
-    try {
-      const W = 720;
-      const H = 1280;
-      const hiCanvas = document.createElement('canvas');
-      hiCanvas.width = 1080;
-      hiCanvas.height = 1920;
-      const hiCtx = hiCanvas.getContext('2d', { alpha: false });
-      const recCanvas = document.createElement('canvas');
-      recCanvas.width = W;
-      recCanvas.height = H;
-      const recCtx = recCanvas.getContext('2d', { alpha: false });
-      if (!hiCtx || !recCtx) throw new Error('Canvas unavailable');
-
-      const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) ?? 'video/webm';
-      const stream = recCanvas.captureStream(30);
-      const chunks: BlobPart[] = [];
-      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_200_000 });
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      const donePromise = new Promise<Blob>((resolve) => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: mime }));
-      });
-
-      const replay = new Director({
-        defA,
-        defB,
-        chaos: res.chaos,
-        arena: res.arenaTheme,
-        seed: res.seed,
-        leaderboard: res.leaderboardBefore,
-      });
-
-      const estFrames = Math.max(1, res.frames);
-      recorder.start(200);
-
-      let f = 0;
-      while (replay.phase !== 'finished' && !this.exportCancelled) {
-        replay.stepFrame(DT);
-        f++;
-        // Capture every 2nd 60fps simulation frame (clean 30fps video render).
-        const doneNow = replay.phase === ('finished' as string);
-        if (f % 2 === 0 || doneNow) {
-          hiCtx.setTransform(1, 0, 0, 1, 0, 0);
-          replay.render(hiCtx);
-          recCtx.drawImage(hiCanvas, 0, 0, W, H);
-          const pct = Math.min(99, Math.round((f / estFrames) * 100));
-          btn.textContent = `SAVING VIDEO ${pct}%...`;
-          await new Promise<void>((r) => requestAnimationFrame(() => r()));
-        }
-      }
-
-      if (recorder.state !== 'inactive') recorder.stop();
-      const blob = await donePromise;
-      if (this.exportCancelled) return;
-      const url = URL.createObjectURL(blob);
-      this.downloadUrl(url, `${res.matchId}.webm`);
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      this.toast('Match video saved (.webm)');
-    } catch {
-      this.toast('Video export failed in this browser — use Snapshot or CLI below');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = origText;
-    }
-  }
-
   private showResultModal(res: DirectorResult): void {
     const r = res.result;
     const rankLine = r.rankUp ? `RANK UP  #${r.winnerRankBefore} → #${r.winnerRankAfter}` : `Rank #${r.winnerRankAfter} · +1 WIN`;
     const snapUrl = this.captureToPng();
     const img = h('img', { class: 'result-frame', alt: 'Final victory frame', src: snapUrl });
 
-    const videoBtn = h('button', { class: 'btn btn-gold', type: 'button' }, 'SAVE VIDEO (.WEBM)');
-    videoBtn.addEventListener('click', () => {
-      void this.exportMatchVideoWebm(res, videoBtn);
-    });
+    const videoBtn=h('button',{class:'btn btn-gold',type:'button'},nativeVideo?'SAVE TO GALLERY':'DOWNLOAD VIDEO');
+    const shareBtn=h('button',{class:'btn btn-ghost',type:'button'},'SHARE VIDEO');
+    const status=h('p',{class:'eyebrow',role:'status','aria-live':'polite'},'');
+    const update=(message:string)=>{status.textContent=message;};
+    let cached:CachedVideo|undefined;
+    const opts=this.director?.opts;
+    const exportVideo=async(share:boolean)=>{
+      this.exportCancelled=false;videoBtn.disabled=true;shareBtn.disabled=true;
+      try{
+        if(!cached){
+          const blob=await recordVideo({
+            defA:getFighter(res.script.meta.fighterA as string)??getStarterFallback(),
+            defB:getFighter(res.script.meta.fighterB as string)??getStarterFallback(),
+            defC:opts?.defC,defD:opts?.defD,chaos:res.chaos,arena:res.arenaTheme,seed:res.seed,leaderboard:res.leaderboardBefore,
+          },res.frames,update,()=>this.exportCancelled);
+          if(this.exportCancelled)return;
+          if(!nativeVideo){
+            const url=URL.createObjectURL(blob);this.downloadUrl(url,res.matchId+(blob.type==='video/mp4'?'.mp4':'.webm'));
+            setTimeout(()=>URL.revokeObjectURL(url),10000);update('VIDEO DOWNLOADED');return;
+          }
+          cached=await cacheVideo(blob,res.matchId,update);
+        }
+        if(this.exportCancelled)return;
+        if(share){update('OPENING SHARE...');await shareVideo(cached);update('SHARE SHEET CLOSED · VIDEO READY');}
+        else {update('SAVING TO GALLERY...');const result=await saveGallery(cached);update('SAVED TO '+result.path);}
+      }catch(e){update(videoError(e));}
+      finally{videoBtn.disabled=false;shareBtn.disabled=false;}
+    };
+    videoBtn.addEventListener('click',()=>void exportVideo(false));
+    shareBtn.addEventListener('click',()=>void exportVideo(true));
 
     const pngBtn = h('button', { class: 'btn btn-ghost', type: 'button' }, 'SAVE SNAPSHOT (.PNG)');
     pngBtn.addEventListener('click', () => {
@@ -1338,7 +1287,8 @@ export class App {
         ),
         img,
         h('div', { class: 'section-label' }, 'SAVE & EXPORT'),
-        h('div', { class: 'export-actions' }, videoBtn, pngBtn, cliBtn),
+        h('div', { class: 'export-actions' }, videoBtn, ...(nativeVideo?[shareBtn]:[]), pngBtn, cliBtn),
+        status,
         h('div', { class: 'section-label' }, 'VOICEOVER SCRIPT'),
         scriptBox,
         h('div', { class: 'export-script-row' }, copyBtn, dlBtn),

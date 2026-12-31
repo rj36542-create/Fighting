@@ -269,7 +269,7 @@ export class HudRenderer {
 
   draw(ctx: CanvasRenderingContext2D, s: HudState): void {
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(ctx.canvas.width/VIEW.W,0,0,ctx.canvas.height/VIEW.H,0,0);
     if (s.phase === 'intro') {
       this.drawIntro(ctx, s);
     } else if (s.phase === 'fight') {
@@ -382,12 +382,12 @@ export class HudRenderer {
 
     }
     // 3. PICK NOW! 3... 2... 1... FIGHT! (1.25s → 4.0s, 0.75s beats).
-    const pickT = t - 1.25;
+    const pickT = t - .65;
     if (pickT > 0) {
       const pop = springPop(pickT, 0.28);
-      const beat = Math.floor(pickT / 0.75); // 0: 3..., 1: 2..., 2: 1..., 3: FIGHT!
+      const beat = Math.floor(pickT / .5); // 0: 3..., 1: 2..., 2: 1..., 3: FIGHT!
       const numStr = beat <= 0 ? '3...' : beat === 1 ? '2...' : beat === 2 ? '1...' : 'FIGHT!';
-      const sinceChange = pickT - beat * 0.75;
+      const sinceChange = pickT - beat * .5;
       const bump = 1 + 0.12 * Math.exp(-sinceChange * 9) * (sinceChange > 0.001 ? 1 : 0);
       ctx.save();
       ctx.globalAlpha = clamp(pickT / 0.08, 0, 1) * (1 - exitE);
@@ -551,7 +551,7 @@ export class HudRenderer {
     ctx.restore();
     let label=formatClock(e.time);
     if(t.lockActive && !e.finalCountStarted){
-      label=e.time<48?'LATE GAME: CELLS HELD 7s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
+      label=e.time<68?'CELLS HELD 10s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
     }
     if(e.finalCountStarted!==null){
       label=e.countdown>0?`FINAL COUNT IN  ${e.countdown}`:'FINAL COUNT';
@@ -566,6 +566,8 @@ export class HudRenderer {
         }
       }
     }
+    const cutTimes=Array.from(t.cutSince).filter((v,i)=>t.cutKind[i]===2&&v>=0);
+    if(cutTimes.length&&e.finalCountStarted===null)label=`${formatClock(e.time)} · CUT OFF ${Math.max(0,3-(e.time-Math.min(...cutTimes))).toFixed(1)}s`;
     const swap=s.banners.find(b=>b.kind==='weapon_swap'&&s.timelineT-b.startT<b.duration);
     if(swap&&e.finalCountStarted===null)label=`${formatClock(e.time)} · WEAPON SWAP!`;
     drawText(ctx,label,540,298,{size:25,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:width-32,minSize:15});
@@ -585,93 +587,19 @@ export class HudRenderer {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, VIEW.W, VIEW.H);
 
-    // Gold starburst.
-    const pop = Math.max(0.001, springPop(t, 0.26));
-    ctx.save();
-    ctx.translate(OUTRO_GEOM.cx, 755);
-    ctx.scale(pop, pop);
-    starburst(ctx, 0, 0, 360, 256, 18, PALETTE.gold, PALETTE.ink, 9, t * 0.35);
-    starburst(ctx, 0, 0, 292, 218, 18, '#ffe27a', withAlpha(PALETTE.goldDeep, 0.8), 0, -t * 0.2);
+    // Dark-neon champion banner, with the actual victory condition.
+    const pop=clamp(t/.23,0,1),color=o.winnerDef.color;
+    const reason=s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
+    ctx.save();ctx.globalAlpha=pop;ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
+    ctx.shadowColor=color;ctx.shadowBlur=24;
+    drawCard(ctx,-445,-177,890,340,30,{fill:'#101827',stroke:color,strokeWidth:4,shadowY:0});
+    ctx.shadowBlur=0;
+    drawText(ctx,reason,0,-125,{size:28,role:'mono',weight:800,fill:'#dce7fa',strokeWidth:0,shadow:null,maxWidth:830});
+    drawText(ctx,'VICTORY',0,-47,{size:100,role:'display',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:810});
+    drawFighterBadge(ctx,-320,65,48,color,o.winnerDef.accent,{emblem:o.winnerDef.archetype});
+    drawText(ctx,o.winnerDef.name,45,55,{size:58,role:'display',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:650});
+    drawText(ctx,o.winnerDef.title.toUpperCase(),45,111,{size:23,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:650});
     ctx.restore();
-
-    // 100% CONQUERED pill above WINNER!
-    const topPop = springPop(t - 0.05, 0.26);
-    if (topPop > 0.001) {
-      ctx.save();
-      ctx.translate(OUTRO_GEOM.cx, 624);
-      ctx.scale(topPop, topPop);
-      drawCard(ctx, -230, -28, 460, 56, 28, { fill: '#141824', stroke: PALETTE.gold, strokeWidth: 5, shadowColor: '#05070d', shadowY: 8 });
-      drawText(ctx, (s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING'), 0, 1, { size: 25, role: 'mono', weight: 800, fill: '#ffcf3f', strokeWidth: 0, shadow: null, letterSpacing: '1px', maxWidth: 420, minSize: 18 });
-      ctx.restore();
-    }
-
-    // WINNER! stamp.
-    const winPop = springPop(t - 0.02, 0.3);
-    ctx.save();
-    ctx.translate(OUTRO_GEOM.cx, 760);
-    ctx.rotate(-0.07 + Math.sin(t * 5) * 0.006);
-    const ws = Math.max(0.001, winPop);
-    ctx.scale(ws, ws);
-    drawText(ctx, 'WINNER!', 0, 0, {
-      size: 172,
-      role: 'display',
-      fill: '#ffcf3f',
-      stroke: PALETTE.ink,
-      strokeWidth: 18,
-      shadow: { dx: 0, dy: 12, color: PALETTE.ink },
-      maxWidth: 880,
-      minSize: 90,
-    });
-    ctx.restore();
-
-    // Animated champion plate holding cleanly through 2.2s.
-    const namePop = springPop(t - 0.16, 0.28);
-    if (namePop > 0.001) {
-      ctx.save();
-      ctx.translate(OUTRO_GEOM.cx, 968);
-      ctx.scale(Math.max(0.001, namePop), Math.max(0.001, namePop));
-      ctx.rotate(-0.02 + Math.sin(t * 4.5) * 0.006);
-      const name = o.winnerDef.name;
-      const nw = Math.min(860, Math.max(560, measureText(ctx, name, { size: 58, role: 'display' }) + 230));
-      drawCard(ctx, -nw / 2, -66, nw, 132, 28, { fill: '#141824', stroke: PALETTE.gold, strokeWidth: 8, shadowColor: '#05070d', shadowY: 12 });
-      drawCard(ctx, -nw / 2 + 9, -57, nw - 18, 114, 21, { fill: 'rgba(0,0,0,0)', stroke: o.winnerDef.color, strokeWidth: 4, shadowY: 0 });
-      drawCard(ctx, -92, -92, 184, 40, 20, { fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 4, shadowY: 3 });
-      drawText(ctx, 'CHAMPION', 0, -72, { size: 22, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null, letterSpacing: '1.5px' });
-      const sweep = ((t * 0.55) % 1.4) - 0.2;
-      ctx.save();
-      roundRectPath(ctx, -nw / 2 + 9, -57, nw - 18, 114, 21);
-      ctx.clip();
-      const sg = ctx.createLinearGradient(-nw / 2 + sweep * nw, -60, -nw / 2 + sweep * nw + 90, 60);
-      sg.addColorStop(0, 'rgba(255,255,255,0)');
-      sg.addColorStop(0.5, 'rgba(255,255,255,0.16)');
-      sg.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = sg;
-      ctx.fillRect(-nw / 2, -66, nw, 132);
-      ctx.restore();
-      drawFighterBadge(ctx, -nw / 2 + 72, 0, 32, o.winnerDef.color, o.winnerDef.accent, { emblem: o.winnerDef.archetype });
-      drawText(ctx, name, 34, -14, {
-        size: 56,
-        role: 'display',
-        fill: PALETTE.paper,
-        stroke: PALETTE.ink,
-        strokeWidth: 8,
-        shadow: { dx: 0, dy: 4, color: PALETTE.ink },
-        maxWidth: nw - 190,
-        minSize: 32,
-      });
-      drawText(ctx, `${o.winnerDef.title.toUpperCase()} · ${(s.engine.winnerBody ? s.engine.liveStat(s.engine.winnerBody) : 'CONQUEST')}`, 34, 36, {
-        size: 20,
-        role: 'mono',
-        weight: 800,
-        fill: PALETTE.gold,
-        strokeWidth: 0,
-        shadow: null,
-        maxWidth: nw - 190,
-        minSize: 13,
-        letterSpacing: '1px',
-      });
-      ctx.restore();
-    }
 
     // Streak line.
     const streak = o.summary.streakAfter;

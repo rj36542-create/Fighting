@@ -23,6 +23,8 @@ export class SfxEngine {
   events: SfxEvent[] = [];
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private speaker: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private pitchRng: Rng;
   private liveClock = 0;
@@ -48,7 +50,8 @@ export class SfxEngine {
         comp.knee.value = 20;
         comp.ratio.value = 5;
         this.master.connect(comp);
-        comp.connect(this.ctx.destination);
+        this.compressor=comp;
+        this.speaker=this.ctx.createGain();comp.connect(this.speaker);this.speaker.connect(this.ctx.destination);
         const len = Math.floor(this.ctx.sampleRate * 1.2);
         this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const data = this.noiseBuf.getChannelData(0);
@@ -61,6 +64,20 @@ export class SfxEngine {
     }
     if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
     this.prepareSamples();
+  }
+
+  /** Dedicated replay audio mixer; no speaker feedback during video export. */
+  recordingStream():MediaStream {
+    this.unlock();
+    if(!this.ctx||!this.compressor)throw new Error('WebAudio recording is unavailable');
+    const dest=this.ctx.createMediaStreamDestination();
+    this.compressor.connect(dest);
+    if(this.speaker)this.speaker.gain.value=0;
+    return dest.stream;
+  }
+
+  async closeRecording():Promise<void>{
+    if(this.ctx&&this.ctx.state!=='closed')await this.ctx.close();
   }
 
   /** Decode the embedded Kenney CC0 impact samples into AudioBuffers once. */

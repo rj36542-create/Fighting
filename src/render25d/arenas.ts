@@ -54,114 +54,10 @@ export class ArenaArt {
 
   /* --------------------------- table --------------------------- */
 
-  private paintTable(ctx: CanvasRenderingContext2D): void {
-    const x0 = BG_OFFSET_X;
-    const y0 = BG_OFFSET_Y;
-    // Base walnut surface.
-    const g = ctx.createLinearGradient(x0, y0, x0 + BG_W, y0 + BG_H);
-    g.addColorStop(0, '#3a2417');
-    g.addColorStop(0.45, '#2c1a11');
-    g.addColorStop(1, '#1a0f0a');
-    ctx.fillStyle = g;
-    ctx.fillRect(x0, y0, BG_W, BG_H);
-
-    // Horizontal planks with soft grain.
-    const plankH = 150;
-    for (let y = y0; y < y0 + BG_H; y += plankH) {
-      const row = Math.floor((y - y0) / plankH);
-      const tone = 0.9 + ((row * 37) % 17) / 100;
-      ctx.fillStyle = `rgba(${Math.round(70 * tone)}, ${Math.round(42 * tone)}, ${Math.round(26 * tone)}, 0.55)`;
-      ctx.fillRect(x0, y, BG_W, plankH - 3);
-      ctx.fillStyle = 'rgba(8, 5, 3, 0.5)';
-      ctx.fillRect(x0, y + plankH - 3, BG_W, 3);
-      // Grain streaks
-      ctx.strokeStyle = 'rgba(20, 10, 6, 0.22)';
-      for (let s = 0; s < 9; s++) {
-        const gy = y + 12 + this.rng.next() * (plankH - 30);
-        ctx.lineWidth = 1 + this.rng.next() * 1.5;
-        ctx.beginPath();
-        const gx0 = x0 + this.rng.next() * BG_W * 0.6;
-        const len = 200 + this.rng.next() * 700;
-        ctx.moveTo(gx0, gy);
-        ctx.bezierCurveTo(gx0 + len * 0.3, gy + this.rng.range(-6, 6), gx0 + len * 0.6, gy + this.rng.range(-6, 6), gx0 + len, gy);
-        ctx.stroke();
-      }
-    }
-
-    // Warm spotlight from the top + vignette.
-    const spot = ctx.createRadialGradient(VIEW.W / 2, 620, 120, VIEW.W / 2, 900, 1300);
-    spot.addColorStop(0, 'rgba(255, 190, 110, 0.17)');
-    spot.addColorStop(0.5, 'rgba(255, 160, 80, 0.05)');
-    spot.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
-    ctx.fillStyle = spot;
-    ctx.fillRect(x0, y0, BG_W, BG_H);
-
-    // Table props outside the board: poker chips + dice in the corners.
-    this.drawChip(ctx, 70, 1660, 34, '#e0483f', '#fff1d6');
-    this.drawChip(ctx, 118, 1700, 30, '#2f8fd6', '#fff1d6');
-    this.drawChip(ctx, 62, 1722, 28, '#f0b429', '#3a2417');
-    this.drawDie(ctx, 968, 1672, 36, 0.28);
-    this.drawDie(ctx, 1002, 118, 30, -0.4);
-    this.drawChip(ctx, 994, 160, 28, '#3fae6d', '#fff1d6');
-  }
-
-  private drawChip(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, stripe: string): void {
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + r * 0.45, r * 1.04, r * 0.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    for (let i = 0; i < 3; i++) {
-      const cy = y - i * 5;
-      ctx.beginPath();
-      ctx.ellipse(x, cy, r, r * 0.82, 0, 0, Math.PI * 2);
-      ctx.fillStyle = i === 2 ? color : shade(color, 0.72);
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(15,12,10,0.55)';
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.ellipse(x, y - 10, r * 0.72, r * 0.58, 0, 0, Math.PI * 2);
-    ctx.lineWidth = 3;
-    ctx.setLineDash([r * 0.34, r * 0.3]);
-    ctx.strokeStyle = stripe;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.ellipse(x, y - 10, r * 0.36, r * 0.29, 0, 0, Math.PI * 2);
-    ctx.fillStyle = shade(color, 0.8);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawDie(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, rot: number): void {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    roundRectPath(ctx, -s / 2 + 4, -s / 2 + 8, s, s, s * 0.22);
-    ctx.fill();
-    ctx.fillStyle = '#f6ead2';
-    roundRectPath(ctx, -s / 2, -s / 2, s, s, s * 0.22);
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#2a1a12';
-    ctx.stroke();
-    ctx.fillStyle = '#2a1a12';
-    const p = s * 0.24;
-    for (const [dx, dy] of [
-      [-p, -p],
-      [p, p],
-      [p, -p],
-      [-p, p],
-      [0, 0],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(dx, dy, s * 0.075, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
+  private paintTable(ctx:CanvasRenderingContext2D):void {
+    const g=ctx.createLinearGradient(0,0,VIEW.W,VIEW.H);
+    g.addColorStop(0,'#121b2c');g.addColorStop(.5,'#080d17');g.addColorStop(1,'#101724');
+    ctx.fillStyle=g;ctx.fillRect(BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);
   }
 
   /* --------------------------- board frame --------------------------- */
@@ -169,30 +65,9 @@ export class ArenaArt {
   private paintBoardFrame(ctx: CanvasRenderingContext2D): void {
     const { x, y, w, h } = ARENA;
     ctx.save();
-    // Deep drop shadow on the table.
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    roundRectPath(ctx, x - 6, y + 14, w + 28, h + 26, 46);
-    ctx.fill();
-    // Outer wooden frame.
-    const frame = ctx.createLinearGradient(x, y, x + w, y + h);
-    frame.addColorStop(0, '#5a3a24');
-    frame.addColorStop(0.5, '#3a2416');
-    frame.addColorStop(1, '#24150d');
-    ctx.fillStyle = frame;
-    roundRectPath(ctx, x - 26, y - 26, w + 52, h + 52, 44);
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#120b07';
-    ctx.stroke();
-    // Top bevel highlight.
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(255, 205, 140, 0.35)';
-    roundRectPath(ctx, x - 20, y - 20, w + 40, h + 40, 38);
-    ctx.stroke();
-    // Inner lip.
-    ctx.fillStyle = '#0f0a07';
-    roundRectPath(ctx, x - 8, y - 8, w + 16, h + 16, 30);
-    ctx.fill();
+    ctx.fillStyle='#111b2b';roundRectPath(ctx,x-9,y-9,w+18,h+18,24);ctx.fill();
+    ctx.lineWidth=3;ctx.strokeStyle='#62728a';ctx.stroke();
+    ctx.fillStyle='#080c14';roundRectPath(ctx,x-3,y-3,w+6,h+6,16);ctx.fill();
     ctx.restore();
   }
 

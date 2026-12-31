@@ -316,20 +316,20 @@ export class Director {
       this.introCues.add('cardR');
       this.playSfx('card_drop_thud', { pan: 0.55, gain: 0.82 });
     }
-    if (t >= 1.25 && !this.introCues.has('pick')) {
+    if (t >= .65 && !this.introCues.has('pick')) {
       this.introCues.add('pick');
       this.playSfx('whoosh', { gain: 0.5 });
       this.playSfx('scale_up_chime', { gain: 0.34 });
     }
-    if (t >= 2.0 && !this.introCues.has('count2')) {
+    if (t >= 1.15 && !this.introCues.has('count2')) {
       this.introCues.add('count2');
       this.playSfx('card_drop_thud', { gain: 0.28, pitch: 1.18 });
     }
-    if (t >= 2.75 && !this.introCues.has('count1')) {
+    if (t >= 1.65 && !this.introCues.has('count1')) {
       this.introCues.add('count1');
       this.playSfx('card_drop_thud', { gain: 0.32, pitch: 1.32 });
     }
-    if (t >= 3.5 && !this.introCues.has('fight')) {
+    if (t >= 2.15 && !this.introCues.has('fight')) {
       this.introCues.add('fight');
       this.playSfx('scale_up_chime', { gain: 0.4 });
       this.playSfx('card_drop_thud', { gain: 0.36, pitch: 1.45 });
@@ -409,6 +409,12 @@ export class Director {
           this.playSfx('tile_tick',{gain:.24,pitch:1+this.fxRng.range(-.08,.08)});
         }
         break;
+      case 'knockback':
+        this.playSfx('flesh_hit_pop',{pan,gain:.52});break;
+      case 'supply_cut':
+        if(t-this.lastBorderPopAt>=.05){this.lastBorderPopAt=t;this.playSfx('hammer_slam',{gain:.32,pitch:.72});}break;
+      case 'supply_reconnect':
+        this.playSfx('scale_up_chime',{gain:.55});break;
       case 'lock_start':
         this.playSfx('lock_start_chime',{});break;
       case 'cell_lock':

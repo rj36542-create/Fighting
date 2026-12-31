@@ -35,6 +35,8 @@ export class WorldRenderer {
   readonly theme: ArenaTheme;
   private readonly seed: number;
   private boardPaths: Path2D[] | null = null;
+  private boardLayer:HTMLCanvasElement|null=null;
+  private boardTileKeys:Uint8Array|null=null;
 
   constructor(theme: ArenaTheme, seed: number) {
     this.theme = theme;
@@ -65,12 +67,13 @@ export class WorldRenderer {
 
     // Reset to a clean logical transform and clear.
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
     ctx.fillStyle = '#140d0a';
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
 
     ctx.save();
+    ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
     this.camera.apply(ctx);
 
     // 1. Cached table + arena floor.
@@ -147,7 +150,7 @@ export class WorldRenderer {
 
     // 10. Screen-space flash.
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
     this.juice.drawScreen(ctx, W, H);
     ctx.restore();
   }
@@ -800,27 +803,38 @@ export class WorldRenderer {
     const base=engine.sideTiles;
     const locked=engine.sideColors.map(color=>shadeHex(color,0.58));
     const accents=engine.sideColors.map(color=>rgbaHex(color,0.38));
+    // Cache the static polygon texture. Only changed owner/armor/lock tiles
+    // are repainted; warning, contagion, hit flashes and frontline stay live.
+    if(!this.boardLayer){
+      this.boardLayer=document.createElement('canvas');this.boardLayer.width=VIEW.W;this.boardLayer.height=VIEW.H;
+      this.boardTileKeys=new Uint8Array(t.total).fill(255);
+    }
+    const layer=this.boardLayer.getContext('2d')!,keys=this.boardTileKeys!;
     for(let idx=0;idx<t.total;idx++){
-      const path=paths[idx], owner=t.owners[idx], p=t.cells[idx].center;
-      ctx.fillStyle=t.locked[idx]?locked[owner]:base[owner];
-      ctx.fill(path);
-      ctx.lineWidth=1.6;ctx.strokeStyle='#111523';ctx.stroke(path);
-      ctx.save();ctx.clip(path);
-      // Soft color wash and an inset facet follow the actual polygon.
-      ctx.globalAlpha=0.25;ctx.fillStyle=accents[owner];
-      ctx.translate(p.x,p.y);ctx.scale(0.82,0.82);ctx.translate(-p.x,-p.y);
-      ctx.fill(path);ctx.restore();
+      const path=paths[idx],owner=t.owners[idx],p=t.cells[idx].center;
+      const key=owner*8+t.armor[idx]+(t.locked[idx]?4:0);
+      if(keys[idx]===key)continue;keys[idx]=key;
+      layer.save();layer.clip(path);
+      layer.fillStyle=t.locked[idx]?locked[owner]:base[owner];layer.fill(path);
+      layer.lineWidth=3.2;layer.strokeStyle='#111523';layer.stroke(path);
+      layer.save();layer.globalAlpha=.25;layer.fillStyle=accents[owner];
+      layer.translate(p.x,p.y);layer.scale(.82,.82);layer.translate(-p.x,-p.y);layer.fill(path);layer.restore();
       if(t.locked[idx]){
-        ctx.save();ctx.translate(p.x,p.y);ctx.scale(.82,.82);ctx.translate(-p.x,-p.y);
-        ctx.strokeStyle=rgbaHex(engine.sideAccents[owner],0.88);ctx.lineWidth=2.7;ctx.stroke(path);
-        ctx.restore();
-        ctx.save();ctx.clip(path);ctx.strokeStyle='rgba(0,0,0,.28)';ctx.lineWidth=6;ctx.beginPath();for(let q=-70;q<90;q+=15){ctx.moveTo(p.x+q,p.y-65);ctx.lineTo(p.x+q+100,p.y+65);}ctx.stroke();ctx.restore();
-        ctx.strokeStyle='rgba(255,255,255,.78)';ctx.lineWidth=2.4;
-        ctx.beginPath();ctx.moveTo(p.x-6,p.y);ctx.lineTo(p.x-1,p.y+5);ctx.lineTo(p.x+8,p.y-6);ctx.stroke();
-      } else if(t.armor[idx]){
-        ctx.save();ctx.translate(p.x,p.y);ctx.scale(.85,.85);ctx.translate(-p.x,-p.y);
-        ctx.strokeStyle=t.armor[idx]>1?'#67e8f9':'#528b9e';ctx.lineWidth=2;ctx.stroke(path);ctx.restore();
+        layer.save();layer.translate(p.x,p.y);layer.scale(.82,.82);layer.translate(-p.x,-p.y);
+        layer.strokeStyle=rgbaHex(engine.sideAccents[owner],.88);layer.lineWidth=2.7;layer.stroke(path);layer.restore();
+        layer.strokeStyle='rgba(0,0,0,.28)';layer.lineWidth=6;layer.beginPath();
+        for(let q=-70;q<90;q+=15){layer.moveTo(p.x+q,p.y-65);layer.lineTo(p.x+q+100,p.y+65);}layer.stroke();
+        layer.strokeStyle='rgba(255,255,255,.78)';layer.lineWidth=2.4;
+        layer.beginPath();layer.moveTo(p.x-6,p.y);layer.lineTo(p.x-1,p.y+5);layer.lineTo(p.x+8,p.y-6);layer.stroke();
+      }else if(t.armor[idx]){
+        layer.save();layer.translate(p.x,p.y);layer.scale(.85,.85);layer.translate(-p.x,-p.y);
+        layer.strokeStyle=t.armor[idx]>1?'#67e8f9':'#528b9e';layer.lineWidth=2;layer.stroke(path);layer.restore();
       }
+      layer.restore();
+    }
+    ctx.drawImage(this.boardLayer,0,0);
+    for(let idx=0;idx<t.total;idx++){
+      const path=paths[idx],p=t.cells[idx].center;
       if(t.cutSince[idx]>=0&&!t.locked[idx]){
         const age=Math.max(0,time-t.cutSince[idx]);
         ctx.fillStyle=`rgba(255,230,190,${.08+.12*(.5+.5*Math.sin(age*16+idx*.25))})`;ctx.fill(path);
@@ -845,6 +859,16 @@ export class WorldRenderer {
     ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=13;ctx.stroke(border);
     ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=7;ctx.stroke(border);
     ctx.strokeStyle='#fff';ctx.lineWidth=2.8;ctx.stroke(border);
+    // Warning follows the actual perimeter, not the grid or every internal edge.
+    ctx.save();ctx.setLineDash([10,8]);ctx.lineDashOffset=-time*40;
+    ctx.strokeStyle=`rgba(255,205,76,${.72+.28*Math.sin(time*13)})`;
+    ctx.lineWidth=5;ctx.shadowColor='#ffbc32';ctx.shadowBlur=10;ctx.beginPath();
+    for(let i=0;i<t.total;i++)if(t.cutKind[i]===2)for(const edge of t.cells[i].edges){
+      const n=edge.neighbor;
+      if(n>=0&&t.cutKind[n]===2&&t.owners[n]===t.owners[i]&&t.cutBy[n]===t.cutBy[i])continue;
+      ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);
+    }
+    ctx.stroke();ctx.restore();
     // Electric pulse travels across nearby frontier segments, not outer walls.
     for(const ripple of engine.ripples){
       const u=(time-ripple.t)/.3;if(u<0||u>1)continue;

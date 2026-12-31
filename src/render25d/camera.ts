@@ -6,9 +6,9 @@ import { clamp, damp } from '../physics/rng';
  * clamped 1.00 → 1.08 micro-zoom, so the arena, walls and HUD stay centered
  * on every phone aspect ratio. Shake is added around the centered frame.
  */
-export const CAMERA_CENTER = { x: 540, y: 895 } as const;
+export const CAMERA_CENTER = { x: 540, y: 960 } as const;
 export const CAMERA_ZOOM_MIN = 1.0;
-export const CAMERA_ZOOM_MAX = 1.08;
+export const CAMERA_ZOOM_MAX = 1.012;
 
 export class Camera {
   x: number = CAMERA_CENTER.x;
@@ -46,7 +46,7 @@ export class Camera {
     if (shakeTrauma > 0.001) {
       this.shakeSeed = (seed + Math.floor(shakeTrauma * 100000)) | 0;
       const t = Math.min(1.4, shakeTrauma);
-      const amp = 26 * t * t;
+      const amp = 4 * t * t;
       this.shakeX = Math.sin(this.shakeSeed * 12.9898) * amp;
       this.shakeY = Math.cos(this.shakeSeed * 78.233) * amp;
     } else {
