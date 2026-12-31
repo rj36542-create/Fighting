@@ -49,7 +49,7 @@ for(const arch of ['sword','hammer','vampire','laser','clone','shield','poison',
  if(arch==='bow')assert.equal(b.kit.bounces,2);
  if(arch==='clone')assert(e.bodies.some(v=>v.isMini));
  if(arch==='vampire')assert(b.kit.batCount>0);
- if(arch==='boomerang')assert.equal(e.summons.filter(v=>v.kind==='glaive').reduce((n,v)=>n+(v.returnCredits??0),0),2);
+ if(arch==='boomerang')assert.equal(e.chains.rays.filter(v=>v.kind==='glaive').length,3);
  x.flushPendingClaims();
 }
 console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and non-recursive return credits');
@@ -103,5 +103,5 @@ console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and no
    at(e,n*30+5);assert.equal(e.arenaSurge,null);
   }
  }
- assert.equal(found.size,6);console.log('PASS all six surge kinds across deterministic seeds, no immediate repeats');
+ assert.equal(found.size,5);console.log('PASS all five surge kinds across deterministic seeds, no immediate repeats');
 }

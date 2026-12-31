@@ -7,7 +7,7 @@ import { DIRECTOR } from '../src/config/layout';
 const make=(a='sword',b='dagger')=>new MatchEngine(getFighter(a)!,getFighter(b)!,'standard',123,{collectEvents:true});
 const board=(e:MatchEngine,fn:(i:number)=>number)=>{const t=e.territory;t.counts=[0,0,0,0];t.locked.fill(0);t.armor.fill(0);for(let i=0;i<t.total;i++){t.owners[i]=fn(i);t.counts[t.owners[i]]++;t.clearCut(i);}};
 const place=(e:MatchEngine,s:number,i:number)=>Object.assign(e.getPrimary(s)!,CELLS[i].center);
-type TestEngine={flushPendingClaims():void;updateSupplyCuts():void;advanceRecoil(b:ReturnType<MatchEngine['getPrimary']>,dt:number):boolean;canLock(i:number):boolean;fireVolley(b:ReturnType<MatchEngine['getPrimary']>):void;updateArrow(s:MatchEngine['summons'][number],o:null,dt:number,t:TerritoryGrid):void;};
+type TestEngine={flushPendingClaims():void;updateSupplyCuts():void;advanceRecoil(b:ReturnType<MatchEngine['getPrimary']>,dt:number):boolean;canLock(i:number):boolean;fireVolley(b:ReturnType<MatchEngine['getPrimary']>):void;};
 const intern=(e:MatchEngine)=>e as unknown as TestEngine;
 for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.total,384);assert.deepEqual(t.counts.slice(0,n),Array(n).fill(384/n));for(let s=0;s<n;s++)assert.equal(t.pocket(t.owners.indexOf(s),s).size,384/n);}
 {
@@ -44,9 +44,13 @@ for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.to
  const t=new TerritoryGrid();assert.equal(t.updateLocks(99.99),0);t.enableLock(DIRECTOR.OVERTIME_SECONDS);t.heldSince[0]=95;assert.equal(t.updateLocks(99.99),0);assert(t.updateLocks(100)>0);assert.equal(t.locked[0],0);assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS,145);for(let i=0;i<t.total;i++)if(t.locked[i])assert(CELLS[i].edges.some(e=>e.neighbor<0));console.log('PASS no locks before 100s, 10s continuous hold, final 145s');
 }
 {
- const e=make('bow','clone'),t=e.territory,b=e.getPrimary(0)!;intern(e).fireVolley(b);const a=e.summons.find(s=>s.kind==='arrow')!;const count=t.counts[0];
- for(let i=0;i<120&&a.life>0;i++){intern(e).updateArrow(a,null,1/60,t);if(a.life>0)assert.equal(t.counts[0],count);}
- intern(e).flushPendingClaims();assert(t.counts[0]-count<=3);console.log('PASS airborne arrow impact <= 3 cells, no travel paint');
+ const e=make('bow','clone'),t=e.territory,b=e.getPrimary(0)!;intern(e).fireVolley(b);const a=e.chains.rays[0];
+ assert.equal(a.remaining,5*t.tileW);
+ const y=a.y;
+ e.chains.advance(t,16,1/60,e.sideColors,()=>true,()=>{});
+ assert.notEqual(a.y,y);assert(a.remaining<5*t.tileW);
+ console.log('PASS piercing arrow travels over time with finite range');
+
 }
 {
  const e=make(),t=e.territory;

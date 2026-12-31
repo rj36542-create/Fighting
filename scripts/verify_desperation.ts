@@ -37,21 +37,16 @@ for(const arch of archs){
     b.kit.hitCount=arch==='clone'?1:3;
     const idx=12*t.cols+8,p=CELLS[idx].center;
     let measure=0;
-    const wrap=(obj:object,key:string,arg:number)=>{const r=obj as Record<string,(...args:unknown[])=>unknown>;const fn=r[key].bind(obj);r[key]=(...args:unknown[])=>{measure=Number(args[arg]);return fn(...args);};};
-    switch(arch){
-      case 'hammer':wrap(t,'claimCircle',2);break;
-      case 'sword':case 'shield':break;
-      case 'vampire':case 'bow':case 'boomerang':break;
-      case 'laser':wrap(e,'fireBeamVolley',4);break;
-      case 'clone':wrap(e,'splitColony',1);break;
-      case 'poison':wrap(e,'infectArea',2);break;
-      case 'dagger':case 'wildcard':wrap(t,'claimNearestEnemy',3);break;
-      case 'magnet':wrap(e,'ripNearest',3);break;
-    }
     x.dispatchAttack(b,p.x,p.y,Math.PI/2,idx%t.cols,Math.floor(idx/t.cols));
-    if(arch==='sword')measure=e.fx.find(f=>f.kind==='cleave')!.value;
-    if(arch==='shield')measure=e.fx.find(f=>f.kind==='shieldWave')!.value;
-    if(['vampire','bow','boomerang'].includes(arch))measure=e.summons.reduce((sum,s)=>sum+s.mega,0);
+    switch(arch){
+      case 'hammer':case 'sword':case 'poison':measure=e.chains.waves[0].reach;break;
+      case 'shield':e.chains.queue.drain(Infinity,f=>measure=Math.max(measure,f.chainStep));break;
+      case 'vampire':measure=e.summons.reduce((sum,s)=>sum+s.mega,0);break;
+      case 'clone':measure=e.bodies.filter(v=>v.isMini).length;break;
+      case 'wildcard':measure=b.kit.wildRoll;break;
+      case 'magnet':measure=b.kit.magnetRadius;break;
+      default:measure=e.chains.rays.reduce((sum,r)=>sum+r.weight,0);
+    }
     assert(measure>0,arch+' produced no measurable attack');
     return measure;
   };
