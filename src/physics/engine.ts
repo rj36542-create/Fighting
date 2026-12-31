@@ -1,4 +1,4 @@
-import { ARENA, DT, DIRECTOR } from '../config/layout';
+import { ARENA, DT, DIRECTOR, ARENA_SURGE } from '../config/layout';
 import { getFighter } from '../fighters/registry';
 import {
   type Archetype,
@@ -38,8 +38,15 @@ export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
 export const HITSTOP_35MS_FRAMES = 2;
 export const PARRY_HITSTOP_FRAMES = 3;
-export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches finish by 109.35s
+export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches finish by 149.35s
 
+export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','shockwave_bounce'] as const;
+export type ArenaSurgeKind = typeof SURGE_SEQUENCE[number];
+export const SURGE_LABELS:Record<ArenaSurgeKind,string> = {
+  hyper_speed:'HYPER SPEED',double_impact:'DOUBLE IMPACT',frontline_orb:'FRONTLINE ORB',shockwave_bounce:'SHOCKWAVE BOUNCE',
+};
+export interface ArenaSurgeState { kind:ArenaSurgeKind;start:number;end:number; }
+export interface FrontlineOrb {x:number;y:number;cells:[number,number];expires:number;}
 export const WILD_FORMS: Archetype[] = [
   'sword',
   'dagger',
@@ -179,6 +186,7 @@ export interface FighterBody {
   durability: number;
   surge: number;
   surgeActive: boolean;
+  arenaBoost: number;
 }
 
 export interface Projectile {
@@ -309,6 +317,7 @@ export type EngineEventType =
   | 'lock_start'
   | 'cell_lock'
   | 'supply_cut' | 'supply_unstable' | 'supply_reconnect' | 'knockback'
+  | 'surge_warning' | 'surge_start' | 'surge_end' | 'surge_orb_collect' | 'surge_orb_pop' | 'surge_shockwave'
   | 'final_countdown'
   | 'final_count'
   | 'victory'
@@ -551,6 +560,13 @@ export class MatchEngine {
   private sawSuddenDeath = false;
   private sweepFrames = 0;
   private trailingSample = 0;
+  arenaSurge:ArenaSurgeState|null=null;
+  surgeWarning:ArenaSurgeState|null=null;
+  frontlineOrb:FrontlineOrb|null=null;
+  overdriveSide:number|null=null;
+  overdriveUntil=0;
+  private nextSurge=ARENA_SURGE.INTERVAL;
+  private surgeIndex=0;
   private nextSwap=WEAPON_SWAP_SECONDS;
   private swapCount=0;
   private readonly pendingClaims=new Map<number,{side:number;prev:number;opts:ClaimOpts}>();
@@ -700,7 +716,7 @@ export class MatchEngine {
       weaponCount: 1,
       tierPulse: 0,
       megaStacks: 0,
-      durability:3,surge:0,surgeActive:false,
+      durability:3,surge:0,surgeActive:false,arenaBoost:1,
     };
     return body;
   }
@@ -853,6 +869,91 @@ export class MatchEngine {
     }
   }
 
+  private updateArenaSurge():void {
+    const eps=1e-7;
+    if(this.overdriveSide!==null&&this.time>=this.overdriveUntil-eps){
+      this.overdriveSide=null;this.overdriveUntil=0;
+    }
+    if(this.arenaSurge&&this.time>=this.arenaSurge.end-eps){
+      if(this.frontlineOrb){
+        const o=this.frontlineOrb;
+        this.addFx({kind:'ring',x:o.x,y:o.y,side:0,life:.3,size:1.4,color:'#ffe8a2',accent:'#fff'});
+        this.emit({type:'surge_orb_pop',x:o.x,y:o.y});this.frontlineOrb=null;
+      }
+      this.emit({type:'surge_end',value:this.arenaSurge.kind});
+      this.arenaSurge=null;
+    }
+    if(this.nextSurge>=DIRECTOR.SUDDEN_DEATH_SECONDS)return;
+    const kind=SURGE_SEQUENCE[this.surgeIndex%SURGE_SEQUENCE.length];
+    if(!this.surgeWarning&&this.time>=this.nextSurge-ARENA_SURGE.WARNING-eps&&this.time<this.nextSurge-eps){
+      this.surgeWarning={kind,start:this.nextSurge,end:this.nextSurge+ARENA_SURGE.DURATION};
+      this.emit({type:'surge_warning',value:kind});
+    }
+    if(this.time>=this.nextSurge-eps){
+      const start=this.nextSurge;this.arenaSurge={kind,start,end:start+ARENA_SURGE.DURATION};
+      this.surgeWarning=null;this.nextSurge+=ARENA_SURGE.INTERVAL;this.surgeIndex++;
+      if(kind==='frontline_orb')this.spawnFrontlineOrb(this.arenaSurge.end);
+      this.emit({type:'surge_start',value:kind});
+    }
+  }
+
+  private spawnFrontlineOrb(expires:number):void {
+    const t=this.territory;
+    const cores=this.bodies.filter(b=>b.alive&&b.role==='primary');
+    let best=Infinity,orb:FrontlineOrb|null=null;
+    for(let i=0;i<t.total;i++)for(const edge of CELLS[i].edges){
+      const j=edge.neighbor;
+      if(j<=i||t.owners[i]===t.owners[j])continue;
+      if(!this.primaryOf(t.owners[i])||!this.primaryOf(t.owners[j]))continue;
+      const x=(edge.a.x+edge.b.x)/2,y=(edge.a.y+edge.b.y)/2;
+      const ds=cores.map(b=>Math.hypot(x-b.x,y-b.y)).sort((a,b)=>a-b);
+      const score=(ds[0]??0)+(ds[1]??0)+.25*Math.abs((ds[0]??0)-(ds[1]??0))+(t.locked[i]||t.locked[j]?100000:0);
+      if(score<best){best=score;orb={x,y,cells:[i,j],expires};}
+    }
+    this.frontlineOrb=orb;
+  }
+
+  private collectFrontlineOrb(side:number):void {
+    const orb=this.frontlineOrb;
+    if(!orb||this.time>=orb.expires-1e-7||!this.primaryOf(side))return;
+    this.frontlineOrb=null;this.overdriveSide=side;this.overdriveUntil=this.time+ARENA_SURGE.DURATION;
+    this.addFx({kind:'ring',x:orb.x,y:orb.y,side,life:.45,size:2,color:'#ffcc59',accent:'#fff'});
+    this.emit({type:'surge_orb_collect',side,x:orb.x,y:orb.y,value:'OVERDRIVE'});
+  }
+
+  private sweepOrb(b:FighterBody,x:number,y:number,ex:number,ey:number):void {
+    const o=this.frontlineOrb;if(!o||b.role!=='primary')return;
+    const dx=ex-x,dy=ey-y,d2=dx*dx+dy*dy;
+    const u=d2?clamp(((o.x-x)*dx+(o.y-y)*dy)/d2,0,1):0;
+    if(Math.hypot(o.x-x-dx*u,o.y-y-dy*u)<=b.radius+19)this.collectFrontlineOrb(b.side);
+  }
+
+  private arenaImpact(b:FighterBody,ix:number,iy:number):void {
+    const t=this.territory,unit=Math.max(t.tileW,t.tileH);
+    if(this.frontlineOrb&&Math.hypot(ix-this.frontlineOrb.x,iy-this.frontlineOrb.y)<=unit*1.1)this.collectFrontlineOrb(b.side);
+    if(this.overdriveSide===b.side&&this.time<this.overdriveUntil-1e-7&&b.role==='primary'){
+      // Extra local shoulder around the border strike; projectiles still
+      // fly to their own localized impacts, no wall-to-wall paint.
+      t.claimCircle(ix,iy,unit*1.25,b.side);
+    }
+    if(this.arenaSurge?.kind==='shockwave_bounce'){
+      const radius=unit*2.15;
+      this.addFx({kind:'ring',x:ix,y:iy,side:b.side,life:.34,size:2.2,color:'#fef3c7',accent:b.color});
+      this.shatterMinis(b.side,(x,y)=>Math.hypot(x-ix,y-iy)<=radius);
+      for(const enemy of this.bodies){
+        if(!enemy.alive||enemy.role!=='primary'||enemy.side===b.side||Math.hypot(enemy.x-ix,enemy.y-iy)>radius||this.recoilPaths.has(enemy.uid))continue;
+        this.recoilRequests.set(enemy.uid,{x:ix,y:iy,side:b.side});
+      }
+      this.emit({type:'surge_shockwave',side:b.side,uid:b.uid,x:ix,y:iy});
+    }
+  }
+
+  private updateArenaBoost(b:FighterBody,dt:number):void {
+    const target=this.arenaSurge?.kind==='hyper_speed'?1.85:this.overdriveSide===b.side&&this.time<this.overdriveUntil-1e-7?1.8:1;
+    // Start immediately, then ease back to the unmodified base speed.
+    b.arenaBoost=target>1?target:Math.max(1,b.arenaBoost-dt*.85/ARENA_SURGE.FADE);
+  }
+
   /* ----------------------------- Step ------------------------------ */
 
   step(): void {
@@ -888,6 +989,7 @@ export class MatchEngine {
       if(age>=4.35) this.finishByCount();
       return;
     }
+    this.updateArenaSurge();
     if (!t.lockActive && this.time >= DIRECTOR.OVERTIME_SECONDS - 1e-7) {
       t.enableLock(this.time);
       this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=DIRECTOR.OVERTIME_SECONDS;
@@ -992,6 +1094,8 @@ export class MatchEngine {
     if (this.finished) return;
     const t = this.territory;
     this.finished = true;
+    this.arenaSurge=null;this.surgeWarning=null;this.frontlineOrb=null;this.overdriveSide=null;this.overdriveUntil=0;
+    for(const body of this.bodies)body.arenaBoost=1;
     this.timedOut = timedOut;
     this.winnerSide = winnerSide;
     this.winnerBody = this.primaryOf(winnerSide) ?? this.getPrimary(winnerSide) ?? null;
@@ -1068,7 +1172,7 @@ export class MatchEngine {
   }
 
   private flushPendingClaims():void {
-    if(!this.pendingClaims.size)return;
+    if(!this.pendingClaims.size&&!this.recoilRequests.size)return;
     const t=this.territory;
     for(const [idx,p] of this.pendingClaims)if(t.owners[idx]!==p.prev||t.locked[idx]||!this.primaryOf(p.side))this.pendingClaims.delete(idx);
     const reserved=new Set<number>();
@@ -1147,7 +1251,7 @@ export class MatchEngine {
       const step=Math.min(d,budget),x=b.x+dx*step/d,y=b.y+dy*step/d;
       let safe=true;traceCells(b.x,b.y,x,y,i=>{if(!t.passable(i,b.side))safe=false;return safe;});
       if(!safe){this.recoilPaths.delete(b.uid);this.recoilRequests.set(b.uid,{x:b.x-dx,y:b.y-dy,side:this.pendingClaims.get(cellAt(b.x,b.y))?.side??-1});break;}
-      b.heading=Math.atan2(dy,dx);b.angle=b.heading;b.x=x;b.y=y;budget-=step;
+      this.sweepOrb(b,b.x,b.y,x,y);b.heading=Math.atan2(dy,dx);b.angle=b.heading;b.x=x;b.y=y;budget-=step;
       if(step>=d-1e-6&&!edge)path.shift();
     }
     if(!path.length)this.recoilPaths.delete(b.uid);
@@ -1160,6 +1264,7 @@ export class MatchEngine {
     // A single restored seam tile must cancel the fuse immediately, even
     // when another attack severs it again later in the same physics tick.
     const t=this.territory,core=this.primaryOf(side);
+    if(this.frontlineOrb?.cells.includes(idx))this.collectFrontlineOrb(side);
     if(core&&CELLS[idx].neighbors.some(n=>t.owners[n]===side&&t.cutKind[n])){
       const main=t.pocket(cellAt(core.x,core.y),side);
       if(main.has(idx)){
@@ -1326,6 +1431,7 @@ export class MatchEngine {
     b.aimTimer=Math.max(0,b.aimTimer-dt);
     b.snapBoost=Math.max(0,b.snapBoost-dt);
     if(b.actionDur>0 && (b.actionT+=dt)>=b.actionDur){b.actionDur=0;b.actionKind='';}
+    this.updateArenaBoost(b,dt);
     if(this.advanceRecoil(b,dt))return;
     const kit=b.kit;
     kit.fireTimer-=dt; kit.magnetTimer=Math.max(0,kit.magnetTimer-dt);
@@ -1343,7 +1449,7 @@ export class MatchEngine {
     if(share>.35)b.surgeActive=false;
     const desiredSurge=b.surgeActive?1:0;
     b.surge+=clamp(desiredSurge-b.surge,-dt*3,dt*3);
-    let speed=b.baseSpeed*(1+.35*b.surge);
+    let speed=b.baseSpeed*(1+.35*b.surge)*b.arenaBoost;
     let remaining=dt;
     while(remaining>1e-7&&b.alive){
       const sub=Math.min(remaining,Math.min(t.tileW,t.tileH)*.35/speed);
@@ -1356,13 +1462,13 @@ export class MatchEngine {
       });
       const hit=collision as {idx:number,edge:CellEdge|null,u:number}|null;
       if(!hit&&t.passable(cellAt(ex,ey),b.side)){
-        b.x=ex;b.y=ey;
+        b.x=ex;b.y=ey;this.sweepOrb(b,x,y,ex,ey);
         if(b.isMini&&this.crossesBeam(b.side,x,y,ex,ey)){this.popBody(b);break;}
         remaining-=sub;continue;
       }
       const u=Math.max(0,(hit?.u??0)-.02/Math.max(.02,Math.hypot(ex-x,ey-y)));
       const sx=x+(ex-x)*u,sy=y+(ey-y)*u;
-      if(t.passable(cellAt(sx,sy),b.side)){b.x=sx;b.y=sy;}
+      if(t.passable(cellAt(sx,sy),b.side)){b.x=sx;b.y=sy;this.sweepOrb(b,x,y,sx,sy);}
       if(b.isMini&&this.crossesBeam(b.side,x,y,b.x,b.y)){this.popBody(b);break;}
       const edge=hit?.edge,nx=edge?.nx??Math.cos(b.heading),ny=edge?.ny??Math.sin(b.heading);
       const incoming=b.heading,dot=vx*nx+vy*ny;
@@ -1370,7 +1476,7 @@ export class MatchEngine {
       // Only a real rebound accelerates; dominant territory halts ramping,
       // without changing the accumulated base speed.
       if(dot>1e-6&&t.frac(b.side)<.65)b.baseSpeed+=this.effectiveArchetype(b)==='dagger'?36:18;
-      speed=b.baseSpeed*(1+.35*b.surge);
+      speed=b.baseSpeed*(1+.35*b.surge)*b.arenaBoost;
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
       b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>26)b.trail.shift();
       if(hit&&hit.idx>=0&&t.owners[hit.idx]!==b.side&&!t.locked[hit.idx]){
@@ -1409,6 +1515,7 @@ export class MatchEngine {
     const t=this.territory;
     const p=CELLS[br*t.cols+bc].center;
     b.weaponAngle=ang; b.aimTimer=0.24;
+    this.arenaImpact(b,p.x,p.y);
     if(b.role==='clone'){
       const primary=this.primaryOf(b.side);
       if(!primary)return;
@@ -1421,6 +1528,9 @@ export class MatchEngine {
       return;
     }
     this.dispatchAttack(b,p.x,p.y,ang,bc,br);
+    // Two genuine scaling credits, including modulo thresholds and one
+    // main-fighter return per Boomerang throw (never recursive).
+    if(this.arenaSurge?.kind==='double_impact')this.dispatchAttack(b,p.x,p.y,ang,bc,br);
   }
 
   /* --------------------------- Attack dispatch --------------------- */
@@ -1468,7 +1578,7 @@ export class MatchEngine {
         {
           // The shockwave ring at the impact flips the nearest (2*half+1)^2 enemy tiles,
           // so its yield never drops as the target pocket shrinks.
-          const radius=half*Math.max(tw,th)+Math.min(tw,th)*.15;
+          const radius=(half*Math.max(tw,th)+Math.min(tw,th)*.15)*(this.arenaSurge?.kind==='double_impact'?1.25:1);
           this.shatterMinis(side,(x,y)=>Math.hypot(x-ix,y-iy)<=radius);
           t.claimCircle(ix,iy,radius,side);
           this.addFx({ kind: 'crack', x: ix, y: iy, angle: ang, life: 0.5, size: 1 + half * 0.7, value: power, side, color: b.color, accent: '#ffb020' });
@@ -1518,7 +1628,7 @@ export class MatchEngine {
           accent: '#fff1f1',
         });
         const cellSize=Math.max(tw,th),length=depth*cellSize;
-        const halfWidth=cellSize*1.25;
+        const halfWidth=cellSize*(this.arenaSurge?.kind==='double_impact'?1.55:1.25);
         const candidates=CELLS.map((c,i)=>({i,along:(c.center.x-ix)*dx+(c.center.y-iy)*dy,across:Math.abs(-(c.center.x-ix)*dy+(c.center.y-iy)*dx)}))
           .filter(p=>p.along>=-cellSize*.5&&p.along<=length&&p.across<=halfWidth);
         candidates.sort((a,b)=>a.along-b.along||a.across-b.across);
@@ -1565,7 +1675,7 @@ export class MatchEngine {
         const span = wave ? 4+2*Math.floor(kit.hitCount/4) : 0;
         b.actionKind='bash'; b.actionT=0; b.actionDur=wave?0.32:0.22;
         if(wave){
-          const reach=span*Math.max(tw,th)/2;
+          const reach=span*Math.max(tw,th)/2*(this.arenaSurge?.kind==='double_impact'?1.25:1);
           const strip:number[]=[];
           // Each polygon intersects the flat wave at most once.
           for(let i=0;i<t.total;i++){

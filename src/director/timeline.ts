@@ -409,6 +409,16 @@ export class Director {
           this.playSfx('tile_tick',{gain:.24,pitch:1+this.fxRng.range(-.08,.08)});
         }
         break;
+      case 'surge_warning':
+        this.playSfx('scale_up_chime',{gain:.56,pitch:.82});break;
+      case 'surge_start':
+        this.playSfx('lock_start_chime',{gain:.62,pitch:1.2});break;
+      case 'surge_orb_collect':
+        this.playSfx('victory_chord',{gain:.42,pitch:1.28});break;
+      case 'surge_orb_pop':
+        this.playSfx('border_pop',{gain:.5});break;
+      case 'surge_shockwave':
+        this.playSfx('hammer_slam',{gain:.35,pitch:1.18});break;
       case 'knockback':
         this.playSfx('flesh_hit_pop',{pan,gain:.52});break;
       case 'supply_cut':

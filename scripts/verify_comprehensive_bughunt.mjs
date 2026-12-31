@@ -43,12 +43,12 @@ for(const match of matches){
   const step=e.step.bind(e);
   e.step=()=>{
    const wasFinished=e.finished,prevTime=e.time,oldLocks=e.territory.locked.slice(),oldOwners=e.territory.owners.slice();
-   const before=new Map(e.bodies.filter(f=>f.alive).map(f=>[f.uid,{x:f.x,y:f.y,speed:f.baseSpeed,surge:f.surge}]));
+   const before=new Map(e.bodies.filter(f=>f.alive).map(f=>[f.uid,{x:f.x,y:f.y,speed:f.baseSpeed,surge:f.surge,boost:f.arenaBoost}]));
    step();if(wasFinished||e.time===prevTime)return;simulated++;
    for(const f of e.bodies){
     const prev=before.get(f.uid);if(prev&&f.role==='primary'){
       const dist=Math.hypot(f.x-prev.x,f.y-prev.y);maxDisplacement=Math.max(maxDisplacement,dist);
-      const bound=Math.max(1350,f.baseSpeed*1.35,prev.speed*1.35)/60+.2;
+      const bound=Math.max(1350,f.baseSpeed*1.35,prev.speed*1.35,f.baseSpeed*(1+.35*f.surge)*f.arenaBoost,prev.speed*(1+.35*prev.surge)*prev.boost)/60+.2;
       if(dist>bound){teleports++;if(errors.length<12)errors.push('teleport '+e.time+' '+dist+' > '+bound);}
       if(f.alive&&!e.finished&&e.finalCountStarted===null){const last=dist<.2?(stuck.get(f.uid)??0)+1:0;stuck.set(f.uid,last);if(last===120){stalls++;errors.push('stalled core '+f.uid+' at '+e.time);}
         const history=spanHistory.get(f.uid)??[];history.push([f.x,f.y]);spanHistory.set(f.uid,history);
@@ -60,7 +60,7 @@ for(const match of matches){
     }
     if(!f.alive)continue;
     if(!e.territory.passable(cellAt(f.x,f.y),f.side)){leaks++;if(errors.length<12)errors.push('border/solid wall leak '+e.time+' '+f.uid);}
-    if(![f.x,f.y,f.vx,f.vy,f.baseSpeed,f.surge].every(Number.isFinite)||/NaN|Infinity/.test(e.liveStat(f))){nonfinite++;if(errors.length<12)errors.push('non-finite body '+f.uid);}
+    if(![f.x,f.y,f.vx,f.vy,f.baseSpeed,f.surge,f.arenaBoost].every(Number.isFinite)||/NaN|Infinity/.test(e.liveStat(f))){nonfinite++;if(errors.length<12)errors.push('non-finite body '+f.uid);}
     maxSpeed=Math.max(maxSpeed,f.baseSpeed);
     if(f.role==='primary'&&f.kit.archetype==='boomerang'){
       returnCredits=Math.max(returnCredits,f.kit.boomCatches);peakGlaives=Math.max(peakGlaives,1+Math.floor(f.kit.boomCatches/3));
@@ -69,6 +69,7 @@ for(const match of matches){
    }
    for(let i=0;i<oldLocks.length;i++)if(oldLocks[i]&&(!e.territory.locked[i]||oldOwners[i]!==e.territory.owners[i]))errors.push('permanent wall mutated');
    if(e.finished&&e.time<2&&e.territory.counts.some((c,i)=>i<2&&c>0))errors.push('early occupied core eliminated');
+   if(e.time<100-1e-7&&e.territory.locked.some(Boolean))errors.push('premature lock');
    if(e.territory.counts.reduce((n,c)=>n+c,0)!==384)errors.push('tile accounting');
    peakMini=Math.max(peakMini,e.bodies.filter(f=>f.alive&&f.isMini).length);
    if(!e.summons.every(s=>[s.x,s.y,s.mega,s.life].every(Number.isFinite)))errors.push('non-finite summon');
@@ -81,6 +82,8 @@ for(const match of matches){
     if(e.time>2.5)await save('fight');
     if(logs.knockback)await save('knockback');
     if(e.territory.cutKind.some(k=>k===2))await save('cut_warning');
+    if(e.surgeWarning)await save('surge_warning_'+e.surgeWarning.kind);
+    if(e.arenaSurge)await save('surge_event_'+e.arenaSurge.kind);
     if(logs.supply_cut)await save('supply_cut');
     if(e.bodies.some(f=>f.alive&&f.isMini))await save('mini');
     if(e.bodies.some(f=>f.alive&&f.surge>.7))await save('surge');

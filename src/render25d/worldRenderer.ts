@@ -84,6 +84,7 @@ export class WorldRenderer {
     // 2. Voronoi Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine, time);
     this.drawTrails(ctx, engine, time);
+    this.drawArenaSurge(ctx,engine,time);
 
     // 3. Chaos hazards + Sudden Death closing walls.
     if (engine.hazardInsetPx > 0) {
@@ -155,6 +156,24 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  private drawArenaSurge(ctx:CanvasRenderingContext2D,e:MatchEngine,time:number):void{
+    const o=e.frontlineOrb;
+    if(o){
+      ctx.save();const r=22+3*Math.sin(time*12);
+      const glow=ctx.createRadialGradient(o.x,o.y,1,o.x,o.y,r*2.3);
+      glow.addColorStop(0,'#fff');glow.addColorStop(.3,'#ffecae');glow.addColorStop(.55,'#ffc83b');glow.addColorStop(1,'rgba(255,188,46,0)');
+      ctx.fillStyle=glow;ctx.beginPath();ctx.arc(o.x,o.y,r*2.3,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#fff7df';ctx.lineWidth=3;ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.stroke();
+      ctx.strokeStyle='#ffd65a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(o.x,o.y,r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*clamp((o.expires-e.time)/5,0,1));ctx.stroke();
+      ctx.restore();
+    }
+    if(e.overdriveSide!==null)for(const b of e.bodies){
+      if(!b.alive||b.side!==e.overdriveSide||b.role!=='primary')continue;
+      ctx.save();ctx.strokeStyle='#ffe4a6';ctx.shadowColor='#ffc83b';ctx.shadowBlur=15;ctx.lineWidth=4;ctx.setLineDash([11,9]);ctx.lineDashOffset=-time*48;
+      ctx.beginPath();ctx.arc(b.x,b.y,b.radius*1.5+5*Math.sin(time*8),0,Math.PI*2);ctx.stroke();ctx.restore();
+    }
+  }
+
   /** Clean geometric neon bounce trail behind each fighter (own tiles are never painted). */
   private drawTrails(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     const t=engine.territory;
@@ -169,9 +188,11 @@ export class WorldRenderer {
         ctx.strokeStyle=b.color;
         for(let i=1;i<b.trail.length;i++){
           const p0=b.trail[i-1],p1=b.trail[i];
-          const alpha=Math.max(0,1-(time-p1.t)/(0.34+Math.log1p(b.baseSpeed/400)*.22))*(i/b.trail.length);
+          const boost=b.arenaBoost??1;
+          const alpha=Math.max(0,1-(time-p1.t)/(0.34+Math.log1p(b.baseSpeed/400)*.22+(boost-1)*.25))*(i/b.trail.length);
           if(alpha<=0.02)continue;
-          ctx.globalAlpha=alpha*0.65;ctx.lineWidth=3+alpha*(7+Math.log1p(b.baseSpeed/400)*2);
+          ctx.globalAlpha=alpha*(boost>1.05?.95:.65);ctx.lineWidth=3+alpha*(7+Math.log1p(b.baseSpeed/400)*2)*boost;
+          ctx.shadowColor=b.color;ctx.shadowBlur=boost>1.05?12:0;
           ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
         }
       }

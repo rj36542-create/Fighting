@@ -373,8 +373,8 @@ export class TerritoryGrid {
 
   enableLock(time: number): void {
     this.lockActive=true;
-    this.heldSince.fill(time);
-    this.nextLockWave=time+10;
+    // Ownership age is continuous from the start; no locks before activation.
+    this.nextLockWave=time;
   }
 
   /** Edge-first layers. Snapshot eligibility so an entire board cannot

@@ -1,3 +1,4 @@
+import { SURGE_LABELS } from '../physics/engine';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { DIRECTOR, SAFE, VIEW } from '../config/layout';
 import { PALETTE } from '../config/palette';
@@ -551,7 +552,7 @@ export class HudRenderer {
     ctx.restore();
     let label=formatClock(e.time);
     if(t.lockActive && !e.finalCountStarted){
-      label=e.time<68?'CELLS HELD 10s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
+      label=e.time<103?'CELLS HELD 10s LOCK · LOCK HALF TO WIN':`${formatClock(e.time)}  ·  LOCK HALF TO WIN`;
     }
     if(e.finalCountStarted!==null){
       label=e.countdown>0?`FINAL COUNT IN  ${e.countdown}`:'FINAL COUNT';
@@ -571,6 +572,20 @@ export class HudRenderer {
     const swap=s.banners.find(b=>b.kind==='weapon_swap'&&s.timelineT-b.startT<b.duration);
     if(swap&&e.finalCountStarted===null)label=`${formatClock(e.time)} · WEAPON SWAP!`;
     drawText(ctx,label,540,298,{size:25,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:width-32,minSize:15});
+    // Fits into the 42px header gutter, never hides the arena or stat cards.
+    if(e.finalCountStarted===null&&(e.surgeWarning||e.arenaSurge||e.overdriveSide!==null)){
+      const warning=e.surgeWarning,active=e.arenaSurge,over=e.overdriveSide;
+      const remain=warning?Math.max(0,warning.start-e.time):over!==null?Math.max(0,e.overdriveUntil-e.time):active?Math.max(0,active.end-e.time):0;
+      const title=warning?'⚡ SURGE INCOMING':over!==null?`${e.defs[over].name} · OVERDRIVE`:active?SURGE_LABELS[active.kind]:'';
+      const color=warning?'#fbbf24':over!==null?'#ffe4a6':'#86eaff';
+      ctx.save();
+      drawCard(ctx,75,2,930,38,11,{fill:'#101826',stroke:color,strokeWidth:1.8,shadowY:0});
+      if(warning){ctx.globalAlpha=.86+.14*Math.sin(e.time*16)**2;}
+      drawText(ctx,`${title}  ·  ${remain.toFixed(1)}s`,540,20,{size:29,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:900,minSize:21});
+      ctx.globalAlpha=1;
+      ctx.fillStyle=color;ctx.fillRect(89,36,902*clamp(remain/(warning?1.5:5),0,1),3);
+      ctx.restore();
+    }
   }
 
 
