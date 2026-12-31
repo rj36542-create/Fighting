@@ -1,9 +1,11 @@
+import {clarityBus,crispLayers} from './crispSynthEngine';
 import { Rng } from '../physics/rng';
 import { bytesToBase64, decodeSample, DEFAULT_GAINS, renderSfxToWav, SAMPLE_LAYERS, type SfxEvent, type SfxType } from './sfxSynth';
 
 export type { SfxEvent, SfxType } from './sfxSynth';
 
 interface PlayOptions {
+  chainStep?:number;
   /** Timeline time (seconds). Required for deterministic logs. */
   t?: number;
   /** Pan in [-1, 1]. */
@@ -23,7 +25,7 @@ export class SfxEngine {
   events: SfxEvent[] = [];
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private compressor: DynamicsCompressorNode | null = null;
+  private compressor: AudioNode | null = null;
   private speaker: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private pitchRng: Rng;
@@ -45,17 +47,7 @@ export class SfxEngine {
         this.ctx = new Ctor();
         this.master = this.ctx.createGain();
         this.master.gain.value = this.muted ? 0 : 0.62;
-        const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -16;
-        comp.knee.value = 20;
-        comp.ratio.value = 5;
-        this.master.connect(comp);
-        // Keep existing master loudness; fast peak limiting protects Android's
-        // output and recording track from clipping without flattening hits.
-        comp.attack.value=.005;comp.release.value=.12;
-        const limiter=this.ctx.createDynamicsCompressor();
-        limiter.threshold.value=-1.5;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.055;
-        comp.connect(limiter);this.compressor=limiter;
+        const limiter=clarityBus(this.ctx,this.master);this.compressor=limiter;
         this.speaker=this.ctx.createGain();limiter.connect(this.speaker);this.speaker.connect(this.ctx.destination);
         const len = Math.floor(this.ctx.sampleRate * 1.2);
         this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -138,6 +130,7 @@ export class SfxEngine {
     const ev: SfxEvent = {
       t: opts.t ?? this.liveClock,
       type,
+      chainStep:opts.chainStep,
       pitch,
       pan: Math.max(-1, Math.min(1, opts.pan ?? 0)),
       gain: opts.gain ?? DEFAULT_GAINS[type],
@@ -262,15 +255,9 @@ export class SfxEngine {
     const g = ev.gain;
     const layers = SAMPLE_LAYERS[ev.type];
     if (layers) for (const [name, lvl] of layers) this.sampleLayer(dest, when, name, lvl * g, p);
-    switch (ev.type) {
-      case 'border_pop':
-        this.tone(dest,when,.065,1180*p,480*p,.65*g,'triangle');
-        this.noise(dest,when,.025,.22*g,{hp:1600,lp:5500});
-        break;
-      case 'tile_tick':
-        this.tone(dest,when,.045,1280*p,620*p,.65*g,'sine');
-        this.tone(dest,when,.025,320*p,150*p,.4*g,'triangle');
-        break;
+    crispLayers(ctx,dest,ev,when,this.noiseBuf);
+    switch(ev.type){
+      case 'ambient_pulse': case 'border_pop': case 'tile_tick':break;
       case 'surge_warning_stinger':
         this.tone(dest,when,.36,240*p,980*p,.58*g,'triangle');
         this.tone(dest,when+.16,.24,480*p,1260*p,.27*g,'sine');

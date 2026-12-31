@@ -7,6 +7,7 @@
 import { SAMPLE_BANK_B64 } from './sampleBank';
 
 export type SfxType =
+  | 'ambient_pulse'
   | 'border_pop'
   | 'surge_warning_stinger' | 'surge_stinger' | 'evolution_stinger'
   | 'tile_tick'
@@ -49,6 +50,7 @@ export type SfxType =
   | 'boomerang_catch';
 
 export interface SfxEvent {
+  chainStep?:number;
   /** Timeline time in seconds (director clock, including intro offset). */
   t: number;
   type: SfxType;
@@ -62,7 +64,7 @@ export interface SfxEvent {
 
 export const DEFAULT_GAINS: Record<SfxType, number> = {
   surge_warning_stinger:.85,surge_stinger:.95,evolution_stinger:.9,
-  border_pop: 0.42, tile_tick: 0.23, lock_start_chime: 0.68, lock_click: 0.43, countdown_tick: 0.62, victory_chord: 0.7,
+  ambient_pulse:.12,border_pop: 0.42, tile_tick: 0.23, lock_start_chime: 0.68, lock_click: 0.43, countdown_tick: 0.62, victory_chord: 0.7,
   card_drop_thud: 0.85,
   bell_start: 0.7,
   weapon_clash: 0.5,
@@ -349,14 +351,14 @@ function playEvent(L: Float32Array, R: Float32Array, sr: number, ev: SfxEvent, r
     for (const [name, lvl] of layers) addSample(L, R, sr, t, name, lvl * g, pan, p);
   }
   switch (ev.type) {
+    case 'ambient_pulse':
+      addTone(L,R,sr,t,.42,{f0:55*p,f1:55*p,wave:'sine',gain:g,pan,decay:9});break;
     case 'border_pop':
-      addTone(L,R,sr,t,.065,{f0:1180*p,f1:480*p,wave:'tri',gain:.65*g,pan,decay:34});
-      addNoise(L,R,sr,t,.025,rand,{gain:.22*g,pan,hp:1600,lp:5500,decay:64});
-      break;
+      addTone(L,R,sr,t,.045,{f0:180,f1:65,wave:'sine',gain:g,pan,decay:42});
+      addNoise(L,R,sr,t,.018,rand,{gain:.62*g,pan,hp:2400,lp:9000,decay:64});break;
     case 'tile_tick':
-      addTone(L,R,sr,t,.045,{f0:1280*p,f1:620*p,wave:'sine',gain:.65*g,pan,decay:45});
-      addTone(L,R,sr,t,.025,{f0:320*p,f1:150*p,wave:'tri',gain:.4*g,pan,decay:55});
-      break;
+      addTone(L,R,sr,t,.06,{f0:261.625565*p,f1:261.625565*p,wave:'tri',gain:.85*g,pan,decay:48});
+      addTone(L,R,sr,t,.06,{f0:523.25113*p,f1:523.25113*p,wave:'sine',gain:.55*g,pan,decay:48});break;
     case 'surge_warning_stinger':
       addTone(L,R,sr,t,.36,{f0:240*p,f1:980*p,wave:'tri',gain:.58*g,pan,decay:5});
       addTone(L,R,sr,t+.16,.24,{f0:480*p,f1:1260*p,wave:'sine',gain:.27*g,pan,decay:7});break;

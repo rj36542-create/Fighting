@@ -1,3 +1,4 @@
+import {chainPitch} from '../audio/crispSynthEngine';
 import { SfxEngine, type SfxType } from '../audio/sfxEngine';
 import { DT, DIRECTOR } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
@@ -264,12 +265,12 @@ export class Director {
 
   private sfxTriggerTimes:number[]=[];
 
-  private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number } = {}): void {
+  private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number;chainStep?:number } = {}): void {
     // Audio throttle: max 3 SFX triggers per 50 ms so huge slams/swarms never overload WebAudio.
     this.sfxTriggerTimes=this.sfxTriggerTimes.filter(t=>this.timelineT-t<.05-1e-8);
     if(this.sfxTriggerTimes.length>=3)return;
     this.sfxTriggerTimes.push(this.timelineT);
-    this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch });
+    this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch,chainStep:opts.chainStep });
   }
 
   private panFor(x: number | undefined): number {
@@ -338,7 +339,14 @@ export class Director {
 
   /* ------------------------------ fight ----------------------------- */
 
+  private beatAt=0;
+  private beat=0;
   private stepFight(dt: number): void {
+    if(this.timelineT>=this.beatAt){
+      const interval=this.engine.arenaSurge ? .34 : this.engine.territory.lockActive ? .44 : .64;
+      this.sfx.play('ambient_pulse',{t:this.timelineT,gain:.12,pitch:this.beat++%4===3?82.4/55:1});
+      this.beatAt=this.timelineT+interval;
+    }
     this.exitT = Math.min(99, this.exitT + dt);
     this.fightElapsed += dt;
     this.engine.step();
@@ -393,7 +401,7 @@ export class Director {
         // Coalesce bursts to one tactile tick per frame, <= 3 in any 50ms.
         if(t-this.lastTileTickAt>=0.025){
           this.lastTileTickAt=t;
-          this.playSfx('tile_tick',{gain:.3,pitch:1+this.fxRng.range(-.08,.08)});
+          const step=Number(ev.value??0);this.playSfx('tile_tick',{gain:.34,chainStep:step,pitch:chainPitch(step%10)});
         }
         break;
       case 'last_stand':
@@ -656,8 +664,8 @@ export class Director {
 
   private stepKo(dt: number): void {
     this.koT += dt;
-    // 2.2s slow-motion victory celebration (0.35x time dilation).
-    this.renderer.juice.update(dt * 0.35);
+    this.renderer.koAge=this.koT;
+    this.renderer.juice.update(dt*(this.koT<=.45?.25:1));
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
   }
