@@ -129,15 +129,10 @@ function startStaticServer(rootDir) {
 
 /* --------------------- leaderboard helpers (batch) ------------------- */
 
-function sortRatings(lb) {
-  const ids = new Set([...Object.keys(lb.ratings ?? {}), ...Object.keys(lb.records ?? {})]);
-  return [...ids]
-    .map((id) => ({
-      id,
-      rating: lb.ratings?.[id] ?? 1300,
-      wins: lb.records?.[id]?.wins ?? 0,
-    }))
-    .sort((a, b) => b.rating - a.rating || b.wins - a.wins || a.id.localeCompare(b.id));
+function sortStandings(lb) {
+  return Object.entries(lb.records ?? {}).filter(([,r])=>r.wins+r.losses>0)
+    .map(([id,r])=>({id,wins:r.wins,losses:r.losses,streak:r.streak}))
+    .sort((a,b)=>b.wins-a.wins||b.streak-a.streak||a.id.localeCompare(b.id));
 }
 
 function nextPair(lb, validIds) {

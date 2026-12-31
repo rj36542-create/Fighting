@@ -55,6 +55,14 @@ export class TerritoryGrid {
   sideCount = 2;
   armoredSides=new Set<number>();
   armorCracks: number[]=[];
+  /** A contested cell may be held until the occupant exits through a friendly edge. */
+  claimGuard?: (idx:number, side:number, opts:ClaimOpts)=>boolean;
+  onFlip?: (idx:number, prev:number, side:number)=>void;
+  readonly previousOwner=new Int8Array(this.total).fill(-1);
+  readonly changedAt=new Float64Array(this.total).fill(-Infinity);
+  readonly cutSince=new Float64Array(this.total).fill(-1);
+  readonly cutBy=new Int8Array(this.total).fill(-1);
+  private nextLockWave=0;
   private nextPoolId = 1;
 
   constructor(trackFlips = true) {
@@ -70,7 +78,7 @@ export class TerritoryGrid {
 
   reset(sideCount = this.sideCount): void {
     this.sideCount = sideCount;
-    this.locked.fill(0); this.heldSince.fill(0);
+    this.locked.fill(0); this.heldSince.fill(0); this.previousOwner.fill(-1); this.changedAt.fill(-Infinity); this.cutSince.fill(-1); this.cutBy.fill(-1); this.nextLockWave=0;
     this.lockedCounts = [0, 0, 0, 0]; this.lockActive = false; this.time = 0; this.flipsThisStep = 0;
     const c = Array<number>(sideCount).fill(0);
     const cx = this.cols / 2;
@@ -166,6 +174,9 @@ export class TerritoryGrid {
       this.armorCracks.push(idx);
       return 'armor';
     }
+    if(this.claimGuard && !this.claimGuard(idx,side,opts))return 'none';
+    this.previousOwner[idx]=prev; this.changedAt[idx]=this.time;
+    this.cutSince[idx]=-1; this.cutBy[idx]=-1;
     this.owners[idx] = side;
     this.heldSince[idx] = this.time;
     this.flipsThisStep++;
@@ -174,6 +185,7 @@ export class TerritoryGrid {
     if (this.trackFlips) this.flipTimers[idx] = FLIP_TIME;
     this.counts[prev] = Math.max(0, (this.counts[prev] ?? 0) - 1);
     this.counts[side] = (this.counts[side] ?? 0) + 1;
+    this.onFlip?.(idx,prev,side);
     return 'flip';
   }
 
@@ -330,18 +342,44 @@ export class TerritoryGrid {
     return flipped;
   }
 
+  /** Graph traversal uses real polygon edges, never grid-diagonal guesses. */
+  pocket(start:number, side:number, passableOnly=false, excluded=-1): Set<number> {
+    const seen=new Set<number>();
+    if(start<0 || start===excluded || this.owners[start]!==side || (passableOnly && this.locked[start]))return seen;
+    const queue=[start]; seen.add(start);
+    for(let i=0;i<queue.length;i++)for(const n of CELLS[queue[i]].neighbors){
+      if(n===excluded || seen.has(n) || this.owners[n]!==side || (passableOnly && this.locked[n]))continue;
+      queue.push(n);seen.add(n);
+    }
+    return seen;
+  }
+
+  passable(idx:number,side:number):boolean {
+    return idx>=0 && this.owners[idx]===side && !this.locked[idx];
+  }
+
   enableLock(time: number): void {
     this.lockActive=true;
     this.heldSince.fill(time);
+    this.nextLockWave=time+7;
   }
 
-  updateLocks(time: number): number {
-    if(!this.lockActive)return 0;
-    let newly=0;
+  /** Edge-first layers. Snapshot eligibility so an entire board cannot
+   * become a solid wall in one tick. Engine vetoes unsafe occupied/cutoff cells. */
+  updateLocks(time: number, canLock:(idx:number)=>boolean=()=>true): number {
+    if(!this.lockActive || time+1e-7<this.nextLockWave)return 0;
+    this.nextLockWave=time+.25;
+    const eligible:number[]=[];
     for(let i=0;i<this.total;i++){
-      if(!this.locked[i] && time-this.heldSince[i]>=7-1e-7){
-        this.locked[i]=1; this.infected[i]=0; this.lockedCounts[this.owners[i]]++; newly++;
-      }
+      if(this.locked[i] || time-this.heldSince[i]<7-1e-7)continue;
+      if(CELLS[i].edges.some(e=>e.neighbor<0 || (this.locked[e.neighbor] && this.owners[e.neighbor]===this.owners[i])))eligible.push(i);
+    }
+    let newly=0;
+    for(const i of eligible){
+      if(!canLock(i))continue;
+      this.locked[i]=1; this.infected[i]=0;
+      this.cutSince[i]=-1;this.cutBy[i]=-1;
+      this.lockedCounts[this.owners[i]]++; newly++;
     }
     return newly;
   }

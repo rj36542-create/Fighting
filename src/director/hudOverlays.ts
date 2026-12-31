@@ -1,3 +1,4 @@
+import { POWER_LABELS } from '../fighters/powerLabels';
 import { DIRECTOR, SAFE, VIEW } from '../config/layout';
 import { PALETTE } from '../config/palette';
 import { getFighter } from '../fighters/registry';
@@ -113,6 +114,12 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
+/** Light tint of the signature color, keeping muted colors readable on the dark HUD. */
+function hudInk(hex:string):string{
+  const n=parseInt(hex.replace('#',''),16);
+  const tint=(c:number)=>Math.round(c*.58+255*.42);
+  return `rgb(${tint((n>>16)&255)},${tint((n>>8)&255)},${tint(n&255)})`;
+}
 function ink(alpha = 1): string {
   return `rgba(20, 24, 36, ${alpha})`;
 }
@@ -330,7 +337,7 @@ export class HudRenderer {
         drawCard(ctx,x,y,w,h,18,{fill:'#151c27',stroke:s.engine.sideColors[i],strokeWidth:4,shadowY:4});
         drawFighterBadge(ctx,x+92,y+94,54,d.color,d.accent,{emblem:d.archetype});
         drawText(ctx,d.name,x+182,y+68,{size:44,role:'display',fill:s.engine.sideColors[i],align:'left',maxWidth:w-195,minSize:26,strokeWidth:0,shadow:null});
-        drawText(ctx,d.powerLine,x+w/2,y+193,{size:24,role:'mono',fill:'#fff',maxWidth:w-22,minSize:15,strokeWidth:0,shadow:null});
+        drawText(ctx,POWER_LABELS[d.archetype],x+w/2,y+193,{size:24,role:'mono',fill:'#fff',maxWidth:w-22,minSize:15,strokeWidth:0,shadow:null});
         ctx.restore();
       }
     } else {
@@ -494,7 +501,7 @@ export class HudRenderer {
 
     // Power explanation (2 lines).
     const bodyStyle = { size: 21, role: 'ui' as const, weight: 600 };
-    const lines = wrapLines(ctx, def.powerLine, bodyStyle, w - 52).slice(0, 2);
+    const lines = wrapLines(ctx, POWER_LABELS[def.archetype], bodyStyle, w - 52).slice(0, 2);
     lines.forEach((line, i) => {
       drawText(ctx, line, 24, 270 + i * 26, { ...bodyStyle, fill: ink(0.74), align: 'left', strokeWidth: 0, shadow: null, maxWidth: w - 48, minSize: 17 });
     });
@@ -524,13 +531,13 @@ export class HudRenderer {
     for(let side=0;side<e.sideCount;side++){
       const def=e.defs[side], b=e.getPrimary(side), left=margin+side*columns;
       const center=left+columns/2;
-      drawFighterBadge(ctx,left+42,82,22,colors[side],def.accent,{emblem:def.archetype});
+      drawFighterBadge(ctx,left+42,82,22,colors[side],def.accent,{emblem:e.liveArchetype(side)});
       drawText(ctx,def.name,left+76,82,{size:28,role:'display',align:'left',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-92,minSize:18});
-      drawText(ctx,def.powerLine.toUpperCase(),center,117,{size:23,role:'mono',weight:800,fill:colors[side],strokeWidth:0,shadow:null,maxWidth:columns-24,minSize:12});
-      drawText(ctx,b?e.liveStat(b):'',center,150,{size:27,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:columns-28,minSize:16});
+      drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),center,117,{size:23,role:'mono',weight:800,fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-24,minSize:12});
+      drawText(ctx,b&&b.alive?e.liveStat(b):'ELIMINATED',center,150,{size:27,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:columns-28,minSize:16});
       drawText(ctx,`${t.counts[side]} CELLS  ·  AVG ${avg[side].toFixed(1)}`,center,235,{size:25,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-24,minSize:14});
-      const lock=t.lockActive?`LOCKED ${t.lockedCounts[side]} / ${half}`:'';
-      drawText(ctx,lock,center,264,{size:24,role:'mono',weight:800,fill:colors[side],strokeWidth:0,shadow:null,maxWidth:columns-20});
+      const lock=[b&&b.surge>.05&&b.alive?'LAST STAND':'',t.lockActive?`LOCKED ${t.lockedCounts[side]} / ${half}`:''].filter(Boolean).join(' · ');
+      drawText(ctx,lock,center,264,{size:24,role:'mono',weight:800,fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-20});
     }
     const x=margin+15,y=172,w=width-30,h=38;
     ctx.save();roundRectPath(ctx,x,y,w,h,12);ctx.clip();
@@ -555,10 +562,12 @@ export class HudRenderer {
           const total=count+average*progress;
           drawCard(ctx,margin+side*columns+8,154,columns-16,125,12,{fill:'#141b29',stroke:colors[side],strokeWidth:2,shadowY:0});
           drawText(ctx,`${count} + ${(average*progress).toFixed(1)} AVG`,center,185,{size:23,role:'mono',weight:800,fill:'#e4eaf5',strokeWidth:0,shadow:null,maxWidth:columns-40,minSize:14});
-          drawText(ctx,total.toFixed(1),center,237,{size:42,role:'mono',weight:800,fill:colors[side],strokeWidth:0,shadow:null,maxWidth:columns-40});
+          drawText(ctx,total.toFixed(1),center,237,{size:42,role:'mono',weight:800,fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-40});
         }
       }
     }
+    const swap=s.banners.find(b=>b.kind==='weapon_swap'&&s.timelineT-b.startT<b.duration);
+    if(swap&&e.finalCountStarted===null)label=`${formatClock(e.time)} · WEAPON SWAP!`;
     drawText(ctx,label,540,298,{size:25,role:'mono',weight:800,fill:'#ffffff',strokeWidth:0,shadow:null,maxWidth:width-32,minSize:15});
   }
 
@@ -592,7 +601,7 @@ export class HudRenderer {
       ctx.translate(OUTRO_GEOM.cx, 624);
       ctx.scale(topPop, topPop);
       drawCard(ctx, -230, -28, 460, 56, 28, { fill: '#141824', stroke: PALETTE.gold, strokeWidth: 5, shadowColor: '#05070d', shadowY: 8 });
-      drawText(ctx, (s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':'100% TERRITORY CONQUERED'), 0, 1, { size: 25, role: 'mono', weight: 800, fill: '#ffcf3f', strokeWidth: 0, shadow: null, letterSpacing: '1px', maxWidth: 420, minSize: 18 });
+      drawText(ctx, (s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING'), 0, 1, { size: 25, role: 'mono', weight: 800, fill: '#ffcf3f', strokeWidth: 0, shadow: null, letterSpacing: '1px', maxWidth: 420, minSize: 18 });
       ctx.restore();
     }
 
@@ -682,7 +691,7 @@ export class HudRenderer {
       ctx.translate(OUTRO_GEOM.cx, 1052);
       ctx.scale(streakPop, streakPop);
       drawCard(ctx, -190, -26, 380, 52, 26, { fill: '#141824', stroke: withAlpha(PALETTE.gold, 0.6), strokeWidth: 4, shadowColor: '#05070d', shadowY: 6 });
-      drawText(ctx, `+${o.summary.winnerDelta} RATING · ${o.summary.streakAfter} WIN STREAK`, 0, 1, { size: 24, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null, maxWidth: 356, minSize: 16 });
+      drawText(ctx, `+1 WIN · ${o.summary.streakAfter} WIN STREAK`, 0, 1, { size: 24, role: 'mono', weight: 800, fill: PALETTE.paper, strokeWidth: 0, shadow: null, maxWidth: 356, minSize: 16 });
       ctx.restore();
     }
     ctx.restore();
@@ -729,7 +738,7 @@ export class HudRenderer {
     if (subA > 0) {
       ctx.save();
       ctx.globalAlpha = subA;
-      const sub = `RANKED LADDER  ·  SEASON ${o.summary.seasonAfter}  ·  +${o.summary.winnerDelta} RP / -${Math.abs(Math.min(o.summary.loserDelta, -1))} RP`.replace('--', '-');
+      const sub = 'TOTAL WINS  ·  SEASON 1';
       drawText(ctx, sub, G.cx, G.subY, { size: 21, role: 'mono', weight: 800, fill: withAlpha(PALETTE.paper, 0.82), strokeWidth: 0, shadow: null, letterSpacing: '1px', maxWidth: 840, minSize: 15 });
       ctx.restore();
     }
@@ -838,7 +847,7 @@ export class HudRenderer {
           void vsW;
         }
       } else {
-        drawText(ctx, 'NEW SEASON LOADING', 680, ny + 46, { size: 30, role: 'display', fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 6, align: 'left' });
+        drawText(ctx, 'NEXT MATCH LOADING', 680, ny + 46, { size: 30, role: 'display', fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 6, align: 'left' });
       }
       ctx.restore();
     }
@@ -867,8 +876,7 @@ export class HudRenderer {
     const isWinner = row.id === o.summary.winnerId;
     const isLoser = row.id === o.summary.loserId;
     const before = o.rowsBefore.find((r) => r.id === row.id);
-    const beforeRating = before?.rating ?? row.rating;
-    const delta = row.rating - beforeRating;
+    const delta = row.wins - (before?.wins ?? 0);
     const y = cy - h / 2;
     ctx.save();
     ctx.globalAlpha *= alpha;
@@ -933,7 +941,7 @@ export class HudRenderer {
       minSize: 22,
     });
     if (!compact) {
-      drawText(ctx, `${row.wins}W · ${row.losses}L`, nameX, cy + 24, { size: 21, role: 'ui', weight: 600, fill: withAlpha(PALETTE.paper, 0.62), align: 'left', strokeWidth: 0, shadow: null });
+      drawText(ctx, `STREAK ${row.streak}`, nameX, cy + 24, { size: 21, role: 'ui', weight: 600, fill: withAlpha(PALETTE.paper, 0.62), align: 'left', strokeWidth: 0, shadow: null });
     }
     // Streak flame chip.
     if (row.streak >= 2) {
@@ -951,24 +959,9 @@ export class HudRenderer {
       drawText(ctx, label, chipX + 48, chipY + 1, { size: 22, role: 'mono', weight: 800, fill: '#ffd75e', strokeWidth: 0, shadow: null });
     }
 
-    // Rating + delta.
-    const rightX = x + w - 22;
-    drawText(ctx, String(row.rating), rightX, compact ? cy - 2 : cy - 11, { size: compact ? 32 : 34, role: 'mono', weight: 800, fill: PALETTE.paper, align: 'right', strokeWidth: 0, shadow: null });
-    if (delta !== 0) {
-      const col = delta > 0 ? '#4ade80' : '#ff8a80';
-      const txt = `${delta > 0 ? '+' : ''}${delta} RP`;
-      if (compact || isWinner) {
-        const cw = measureText(ctx, txt, { size: 20, role: 'mono', weight: 800 }) + 22;
-        roundRectPath(ctx, rightX - cw, cy + 8, cw, 28, 14);
-        ctx.fillStyle = withAlpha(col, 0.16);
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = withAlpha(col, 0.8);
-        ctx.stroke();
-        drawText(ctx, txt, rightX - cw / 2, cy + 23, { size: 20, role: 'mono', weight: 800, fill: col, strokeWidth: 0, shadow: null });
-      }
-    }
-
+    // W–L only, including compact rows.
+    const rightX=x+w-22;
+    drawText(ctx,`${row.wins}W–${row.losses}L`,rightX,cy,{size:compact?29:32,role:'mono',weight:800,fill:PALETTE.paper,align:'right',strokeWidth:0,shadow:null});
     // +RANK UP badge for the winner.
     if (isWinner && o.summary.rankUp && t >= 1.62) {
       const local = t - 1.62;
@@ -988,7 +981,7 @@ export class HudRenderer {
       ctx.translate(x + w - 110, plateY);
       ctx.scale(pop * beat, pop * beat);
       drawCard(ctx, -92, -19, 184, 38, 19, { fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 4, shadowColor: '#04060c', shadowY: 4 });
-      drawText(ctx, `+${delta} RATING`, 0, 1, { size: 22, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
+      drawText(ctx, `+${delta} WIN`, 0, 1, { size: 22, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
       ctx.restore();
     }
     ctx.restore();

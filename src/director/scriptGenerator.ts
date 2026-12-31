@@ -140,7 +140,7 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
   const climaxStart = Math.max(facts.fightStart, doubleEnd ?? nextAfterEarly);
   sections.push({
     key: 'climax',
-    tag: '100% CONQUEST',
+    tag: 'MATCH RESULT',
     start: Math.min(climaxStart, facts.koT),
     end: facts.koT,
     text: climaxText,
@@ -160,7 +160,7 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
     }
   }
   const remainingCount = result.remaining.length;
-  const seasonLead = result.seasonReset ? `That wraps Season ${result.seasonBefore} — ` : '';
+  const seasonLead = '';
   const outroText = `${seasonLead}${summary.winnerName} climbs to rank #${result.winnerRankAfter} on the leaderboard, with ${remainingCount} fighters still standing—and ${nextLabel} is up next. Drop a fighter name and power in the comments—top comment fights next!`;
   sections.push({
     key: 'outro',
@@ -177,7 +177,7 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
     'ARENA CHAOS — SHORTS VOICEOVER SCRIPT',
     `Match: ${title} · Chaos: ${chaos} · Seed ${seed}`,
     `Video: ${formatScriptClock(totalDuration)} (${totalDuration.toFixed(1)}s = intro ${facts.fightStart.toFixed(1)}s + fight ${Math.max(0, facts.koT - facts.fightStart).toFixed(1)}s + victory 2.2s + outro 7.3s)`,
-    `Result: ${summary.winnerName} 100% Territory Conquest in ${facts.koEngineTime.toFixed(1)}s · hits ${summary.hits[0]}–${summary.hits[1]} · rank #${result.winnerRankBefore} → #${result.winnerRankAfter} (${result.rankUp ? 'RANK UP' : `+${result.winnerDelta} RP`})`,
+    `Result: ${summary.winnerName} Territory battle in ${facts.koEngineTime.toFixed(1)}s · hits ${summary.hits[0]}–${summary.hits[1]} · rank #${result.winnerRankBefore} → #${result.winnerRankAfter} (${result.rankUp ? 'RANK UP' : ' +1 WIN'})`,
   ].join('\n');
 
   const body = sections
@@ -217,8 +217,6 @@ export function buildMatchScript(args: BuildScriptArgs): MatchScript {
       parries: summary.parries,
       winnerRankBefore: result.winnerRankBefore,
       winnerRankAfter: result.winnerRankAfter,
-      winnerDelta: result.winnerDelta,
-      loserDelta: result.loserDelta,
       rankUp: result.rankUp,
       streakAfter: result.streakAfter,
       seasonReset: result.seasonReset,

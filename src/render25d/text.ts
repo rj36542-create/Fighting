@@ -190,7 +190,7 @@ export function clampText(text: string, max: number): string {
 }
 
 export function formatClock(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
+  const s = Math.max(0, Math.floor(seconds+1e-7));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;

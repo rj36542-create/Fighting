@@ -182,7 +182,6 @@ export class Director {
     const rec = this.leaderboardBefore.records[def.id];
     const games = (rec?.wins ?? 0) + (rec?.losses ?? 0);
     if (def.kind === 'custom' && games === 0) return null;
-    if (this.leaderboardBefore.ratings[def.id] === undefined) return null;
     return this.ranksBefore[def.id] ?? null;
   }
 
@@ -407,19 +406,19 @@ export class Director {
         // Coalesce bursts to one tactile tick per frame, <= 3 in any 50ms.
         if(t-this.lastTileTickAt>=0.025){
           this.lastTileTickAt=t;
-          this.sfx.play('tile_tick',{t,gain:.24,pitch:1+this.fxRng.range(-.08,.08)});
+          this.playSfx('tile_tick',{gain:.24,pitch:1+this.fxRng.range(-.08,.08)});
         }
         break;
       case 'lock_start':
-        this.sfx.play('lock_start_chime',{t});break;
+        this.playSfx('lock_start_chime',{});break;
       case 'cell_lock':
-        this.sfx.play('lock_click',{t});break;
+        this.playSfx('lock_click',{});break;
       case 'final_countdown':
-        this.sfx.play('countdown_tick',{t,pitch:1+(3-Number(ev.value??3))*.12});break;
+        this.playSfx('countdown_tick',{pitch:1+(3-Number(ev.value??3))*.12});break;
       case 'final_count':
-        this.sfx.play('lock_start_chime',{t});break;
+        this.playSfx('lock_start_chime',{});break;
       case 'victory':
-        this.sfx.play('victory_chord',{t});break;
+        this.playSfx('victory_chord',{});break;
       case 'hit': {
         const kind = ev.kind ?? 'melee';
         const arch = ev.side === 0 || ev.side === 1 ? this.engine.liveArchetype(ev.side) : 'sword';
@@ -608,8 +607,7 @@ export class Director {
       case 'weapon_swap':
         if (this.timelineT - this.lastSwapBannerAt > 1.25) {
           this.lastSwapBannerAt = this.timelineT;
-          const who = (this.engine.defs[ev.side??0]??this.opts.defA).name;
-          this.addBanner('weapon_swap', 'WEAPON SWAP!', `${who} → ${(ev.value ?? 'NEW WEAPON').toUpperCase()}`, '#32d6ff', 1.35);
+          this.addBanner('weapon_swap', 'WEAPON SWAP!', 'WEAPONS & POWERS EXCHANGED', '#32d6ff', 1.35);
         }
         break;
       case 'lava_spread':

@@ -39,7 +39,16 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
   const sprite=getCachedSprite(spriteUrl('weapons',arch));
   if(!sprite)return;
   const p=weaponPose(b,time);
-  const size=b.radius*(b.isMini?3.4*(1+Math.log1p(b.megaStacks)*.13):4.9);
+  // Last Stand is a subtle additive aura; only a real Clone core gets the
+  // bright crown outline. No solid puck or disc is introduced.
+  if(b.surge>.01){
+    ctx.save();const r=b.radius*2.7;
+    const glow=ctx.createRadialGradient(b.x,b.y,r*.15,b.x,b.y,r);
+    glow.addColorStop(0,'rgba(255,255,255,.22)');glow.addColorStop(.48,b.color+'88');glow.addColorStop(1,b.color+'00');
+    ctx.globalAlpha=b.surge*.8;ctx.fillStyle=glow;ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);ctx.fill();ctx.restore();
+  }
+
+  const size=b.radius*4.9*(b.isMini?b.sizeMult:1);
   const ang=b.aimTimer>0?b.weaponAngle:b.heading;
   const draw=(x:number,y:number,alpha:number,rot:number,ghost=false)=>{
     ctx.save();ctx.translate(x,y);
@@ -64,6 +73,11 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
     ctx.translate(b.x,b.y);ctx.rotate(p.rotation);ctx.drawImage(sprite,-size*.52,-size*.52,size*1.04,size*1.04);ctx.restore();
   }
   draw(b.x+Math.cos(ang)*p.kick,b.y+Math.sin(ang)*p.kick,b.alive?1:.4,p.rotation);
+  if(arch==='clone'&&!b.isMini){
+    ctx.save();ctx.translate(b.x,b.y);ctx.strokeStyle='#e6ffff';ctx.shadowColor='#06d6e8';ctx.shadowBlur=12;ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(0,0,size*.37,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-13,-size*.48);ctx.lineTo(-7,-size*.40);ctx.lineTo(0,-size*.51);ctx.lineTo(7,-size*.40);ctx.lineTo(13,-size*.48);ctx.stroke();ctx.restore();
+  }
   // Specific accent strokes are short-lived and don't introduce permanent pucks.
   if(p.intensity<=0)return;
   ctx.save();ctx.translate(b.x,b.y);ctx.rotate(ang);

@@ -1,0 +1,589 @@
+{
+  "purpose": "Bug hunt only; no balance or win-rate evaluation. Seven full matchups and three full targeted retests through the actual browser Director.",
+  "firstPass": {
+    "fixtures": [
+      "in-place pocket shatter",
+      "pending local capture",
+      "supply cut delay and reconnect",
+      "edge lock layers",
+      "no lock entrapment",
+      "solid wall sweep",
+      "mini size, durability and AoE",
+      "destructible bat",
+      "volley return credit",
+      "Dagger hit scaling",
+      "10s / 20s swap",
+      "Last Stand and 65% freeze",
+      "wins-only migration"
+    ],
+    "matches": [
+      {
+        "match": "sword_dagger_standard",
+        "seed": 123,
+        "frames": 1488,
+        "simulated": 675,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 0,
+        "returnCredits": 0,
+        "peakMini": 0,
+        "maxSpeed": 1364,
+        "maxDisplacement": 22.1,
+        "cutCells": 25,
+        "locked": 0,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 26,
+          "hit": 26,
+          "cell_flip": 31,
+          "wall_bounce": 9,
+          "supply_cut": 6,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "supply_cut",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "clone_shield_standard",
+        "seed": 123,
+        "frames": 4008,
+        "simulated": 3195,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 0,
+        "returnCredits": 0,
+        "peakMini": 11,
+        "maxSpeed": 5362,
+        "maxDisplacement": 98.8,
+        "cutCells": 49,
+        "locked": 161,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 390,
+          "hit": 390,
+          "cell_flip": 221,
+          "clone_spawn": 70,
+          "wall_bounce": 208,
+          "shockwave": 13,
+          "mini_ko": 66,
+          "supply_cut": 17,
+          "last_stand": 21,
+          "lock_start": 1,
+          "cell_lock": 6,
+          "victory": 1,
+          "ko": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "mini",
+          "supply_cut",
+          "surge",
+          "lock",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "hammer_bow_standard",
+        "seed": 123,
+        "frames": 1502,
+        "simulated": 661,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 0,
+        "returnCredits": 0,
+        "peakMini": 0,
+        "maxSpeed": 714,
+        "maxDisplacement": 14.3,
+        "cutCells": 48,
+        "locked": 0,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 27,
+          "shoot": 13,
+          "cell_flip": 166,
+          "hit": 15,
+          "supply_cut": 8,
+          "wall_bounce": 4,
+          "last_stand": 1,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "supply_cut",
+          "surge",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "boomerang_vampire_standard",
+        "seed": 123,
+        "frames": 1475,
+        "simulated": 662,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 6,
+        "returnCredits": 16,
+        "peakMini": 0,
+        "maxSpeed": 962,
+        "maxDisplacement": 21.6,
+        "cutCells": 20,
+        "locked": 0,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 29,
+          "shoot": 78,
+          "hit": 29,
+          "cell_flip": 152,
+          "ricochet": 22,
+          "supply_cut": 20,
+          "wall_bounce": 9,
+          "last_stand": 1,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "supply_cut",
+          "surge",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "laser_magnet_standard",
+        "seed": 123,
+        "frames": 1958,
+        "simulated": 1145,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 0,
+        "returnCredits": 0,
+        "peakMini": 0,
+        "maxSpeed": 1032,
+        "maxDisplacement": 16.9,
+        "cutCells": 37,
+        "locked": 0,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 46,
+          "hit": 28,
+          "cell_flip": 58,
+          "shoot": 18,
+          "wall_bounce": 15,
+          "supply_cut": 13,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "supply_cut",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "poison_wildcard_standard",
+        "seed": 123,
+        "frames": 1735,
+        "simulated": 922,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 0,
+        "returnCredits": 0,
+        "peakMini": 0,
+        "maxSpeed": 924,
+        "maxDisplacement": 20.4,
+        "cutCells": 2,
+        "locked": 0,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 32,
+          "hit": 32,
+          "cell_flip": 51,
+          "dot": 18,
+          "wall_bounce": 13,
+          "supply_cut": 2,
+          "last_stand": 1,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "supply_cut",
+          "surge",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "boomerang_shield_weapon_swap",
+        "seed": 123,
+        "frames": 3981,
+        "simulated": 3168,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 23,
+        "returnCredits": 68,
+        "peakMini": 0,
+        "maxSpeed": 3032,
+        "maxDisplacement": 50.5,
+        "cutCells": 19,
+        "locked": 129,
+        "swapTimes": [
+          {
+            "t": 10,
+            "side": 0,
+            "weapon": "shield"
+          },
+          {
+            "t": 10,
+            "side": 1,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 20,
+            "side": 0,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 20,
+            "side": 1,
+            "weapon": "shield"
+          },
+          {
+            "t": 30,
+            "side": 0,
+            "weapon": "shield"
+          },
+          {
+            "t": 30,
+            "side": 1,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 40,
+            "side": 0,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 40,
+            "side": 1,
+            "weapon": "shield"
+          },
+          {
+            "t": 50,
+            "side": 0,
+            "weapon": "shield"
+          },
+          {
+            "t": 50,
+            "side": 1,
+            "weapon": "boomerang"
+          }
+        ],
+        "events": {
+          "border_bounce": 155,
+          "hit": 155,
+          "cell_flip": 162,
+          "shoot": 475,
+          "ricochet": 355,
+          "wall_bounce": 114,
+          "shockwave": 17,
+          "weapon_swap": 10,
+          "supply_cut": 9,
+          "lock_start": 1,
+          "cell_lock": 4,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "swap10",
+          "swap20",
+          "supply_cut",
+          "lock",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      }
+    ],
+    "browserErrors": [
+      "Failed to load resource: net::ERR_EMPTY_RESPONSE"
+    ]
+  },
+  "retests": {
+    "fixtures": [
+      "in-place pocket shatter",
+      "pending local capture",
+      "supply cut delay and reconnect",
+      "edge lock layers",
+      "no lock entrapment",
+      "solid wall sweep",
+      "mini size, durability and AoE",
+      "destructible bat",
+      "volley return credit",
+      "Dagger hit scaling",
+      "10s / 20s swap",
+      "Last Stand and 65% freeze",
+      "wins-only migration"
+    ],
+    "matches": [
+      {
+        "match": "clone_shield_standard",
+        "seed": 123,
+        "frames": 4008,
+        "simulated": 3195,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 0,
+        "returnCredits": 0,
+        "peakMini": 11,
+        "maxSpeed": 5362,
+        "maxDisplacement": 98.8,
+        "cutCells": 49,
+        "locked": 161,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 390,
+          "hit": 390,
+          "cell_flip": 221,
+          "clone_spawn": 70,
+          "wall_bounce": 208,
+          "shockwave": 13,
+          "mini_ko": 66,
+          "supply_cut": 17,
+          "last_stand": 21,
+          "lock_start": 1,
+          "cell_lock": 6,
+          "victory": 1,
+          "ko": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "mini",
+          "supply_cut",
+          "surge",
+          "lock",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "boomerang_vampire_standard",
+        "seed": 123,
+        "frames": 1475,
+        "simulated": 662,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 6,
+        "returnCredits": 16,
+        "peakMini": 0,
+        "maxSpeed": 962,
+        "maxDisplacement": 21.6,
+        "cutCells": 20,
+        "locked": 0,
+        "swapTimes": [],
+        "events": {
+          "border_bounce": 29,
+          "shoot": 78,
+          "hit": 29,
+          "cell_flip": 152,
+          "ricochet": 22,
+          "supply_cut": 20,
+          "wall_bounce": 9,
+          "last_stand": 1,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "supply_cut",
+          "surge",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      },
+      {
+        "match": "boomerang_shield_weapon_swap",
+        "seed": 123,
+        "frames": 3981,
+        "simulated": 3168,
+        "finished": true,
+        "teleports": 0,
+        "leaks": 0,
+        "stalls": 0,
+        "nonfinite": 0,
+        "peakGlaives": 23,
+        "returnCredits": 68,
+        "peakMini": 0,
+        "maxSpeed": 3032,
+        "maxDisplacement": 50.5,
+        "cutCells": 19,
+        "locked": 129,
+        "swapTimes": [
+          {
+            "t": 10,
+            "side": 0,
+            "weapon": "shield"
+          },
+          {
+            "t": 10,
+            "side": 1,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 20,
+            "side": 0,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 20,
+            "side": 1,
+            "weapon": "shield"
+          },
+          {
+            "t": 30,
+            "side": 0,
+            "weapon": "shield"
+          },
+          {
+            "t": 30,
+            "side": 1,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 40,
+            "side": 0,
+            "weapon": "boomerang"
+          },
+          {
+            "t": 40,
+            "side": 1,
+            "weapon": "shield"
+          },
+          {
+            "t": 50,
+            "side": 0,
+            "weapon": "shield"
+          },
+          {
+            "t": 50,
+            "side": 1,
+            "weapon": "boomerang"
+          }
+        ],
+        "events": {
+          "border_bounce": 155,
+          "hit": 155,
+          "cell_flip": 162,
+          "shoot": 475,
+          "ricochet": 355,
+          "wall_bounce": 114,
+          "shockwave": 17,
+          "weapon_swap": 10,
+          "supply_cut": 9,
+          "lock_start": 1,
+          "cell_lock": 4,
+          "ko": 1,
+          "victory": 1
+        },
+        "keyframes": [
+          "intro",
+          "fight",
+          "swap10",
+          "swap20",
+          "supply_cut",
+          "lock",
+          "ko",
+          "standings"
+        ],
+        "errors": []
+      }
+    ],
+    "browserErrors": [],
+    "ui": {
+      "emptyStandings": true,
+      "season1": true,
+      "homeNoRepeatedSubtitle": true,
+      "localFonts": true
+    }
+  },
+  "totals": {
+    "simulated": 17453,
+    "teleports": 0,
+    "leaks": 0,
+    "stalls": 0,
+    "nonfinite": 0,
+    "cutCells": 288,
+    "locked": 580,
+    "completedMatches": 10
+  },
+  "fixedDuringBugHunt": [
+    "External Google Fonts CSS failed offline; bundle local fonts and OFL licenses.",
+    "Dark fighter labels were hard to read; lighten HUD labels while preserving signature territory colors.",
+    "Clock showed 51 at t=52 due to floating point flooring; fix clock rounding.",
+    "Swap event was visually ambiguous; add explicit timed HUD flash label.",
+    "Outdated 100% conquest text could mislabel a core elimination; select actual finish reason and real final percentage.",
+    "Animated laser beam now checks swept mini-clone and bat crossings, not just initial impact; removed dead mini bodies after their pop.",
+    "Tile and lock event sounds previously bypassed the central throttle; route them through the existing limiter."
+  ],
+  "finalUiFixture": {
+    "winLabel": "LAST CORE STANDING",
+    "actualCells": 223,
+    "hammerTitleOccurrences": 1,
+    "browserErrors": []
+  }
+}

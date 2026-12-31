@@ -423,33 +423,15 @@ export class WorldRenderer {
           break;
         }
         case 'cleave': {
-          // Straight glowing trench smear sliced deep along the attack direction.
-          const e = Math.min(1, f.t / Math.max(0.001, f.life * 0.45));
-          const len = 75 * S * e;
-          const dx = Math.cos(f.angle), dy = Math.sin(f.angle);
-          const nx = -dy, ny = dx;
-          ctx.globalAlpha = 0.85 * fade;
-          const lg = ctx.createLinearGradient(f.x, f.y, f.x + dx * len, f.y + dy * len);
-          lg.addColorStop(0, '#ffffff');
-          lg.addColorStop(0.4, f.color);
-          lg.addColorStop(1, f.accent);
-          ctx.strokeStyle = lg;
-          ctx.lineWidth = 26 * fade + 5;
-          ctx.beginPath(); ctx.moveTo(f.x - dx * 12, f.y - dy * 12); ctx.lineTo(f.x + dx * len, f.y + dy * len); ctx.stroke();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 4;
-          ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + dx * len * 0.95, f.y + dy * len * 0.95); ctx.stroke();
-          // Crescent edge sparks along the trench.
-          ctx.strokeStyle = f.accent;
-          ctx.lineWidth = 2.4;
-          for (let k = 1; k <= 4; k++) {
-            const tpos = (k / 5) * len;
-            const sideK = k % 2 === 0 ? 1 : -1;
-            ctx.beginPath();
-            ctx.moveTo(f.x + dx * tpos + nx * sideK * 6, f.y + dy * tpos + ny * sideK * 6);
-            ctx.lineTo(f.x + dx * tpos + nx * sideK * 24 * fade, f.y + dy * tpos + ny * sideK * 24 * fade);
-            ctx.stroke();
-          }
+          const e=Math.min(1,f.t/Math.max(.001,f.life*.55));
+          const cellSize=Math.max(engine.territory.tileW,engine.territory.tileH);
+          const len=cellSize*f.value*e,wide=cellSize*1.25;
+          ctx.translate(f.x,f.y);ctx.rotate(f.angle);
+          ctx.globalAlpha=.5*fade;ctx.fillStyle=f.color;
+          ctx.beginPath();ctx.moveTo(0,-wide);ctx.quadraticCurveTo(len*.72,-wide*1.25,len,0);
+          ctx.quadraticCurveTo(len*.72,wide*1.25,0,wide);ctx.quadraticCurveTo(len*.33,0,0,-wide);ctx.fill();
+          ctx.globalAlpha=.95*fade;ctx.strokeStyle='#ffbbc2';ctx.shadowColor=f.color;ctx.shadowBlur=14;ctx.lineWidth=7;
+          ctx.beginPath();ctx.moveTo(0,-wide);ctx.quadraticCurveTo(len*.72,-wide*1.25,len,0);ctx.quadraticCurveTo(len*.72,wide*1.25,0,wide);ctx.stroke();
           break;
         }
         case 'beamCharge': {
@@ -832,11 +814,16 @@ export class WorldRenderer {
         ctx.save();ctx.translate(p.x,p.y);ctx.scale(.82,.82);ctx.translate(-p.x,-p.y);
         ctx.strokeStyle=rgbaHex(engine.sideAccents[owner],0.88);ctx.lineWidth=2.7;ctx.stroke(path);
         ctx.restore();
+        ctx.save();ctx.clip(path);ctx.strokeStyle='rgba(0,0,0,.28)';ctx.lineWidth=6;ctx.beginPath();for(let q=-70;q<90;q+=15){ctx.moveTo(p.x+q,p.y-65);ctx.lineTo(p.x+q+100,p.y+65);}ctx.stroke();ctx.restore();
         ctx.strokeStyle='rgba(255,255,255,.78)';ctx.lineWidth=2.4;
         ctx.beginPath();ctx.moveTo(p.x-6,p.y);ctx.lineTo(p.x-1,p.y+5);ctx.lineTo(p.x+8,p.y-6);ctx.stroke();
       } else if(t.armor[idx]){
         ctx.save();ctx.translate(p.x,p.y);ctx.scale(.85,.85);ctx.translate(-p.x,-p.y);
         ctx.strokeStyle=t.armor[idx]>1?'#67e8f9':'#528b9e';ctx.lineWidth=2;ctx.stroke(path);ctx.restore();
+      }
+      if(t.cutSince[idx]>=0&&!t.locked[idx]){
+        const age=Math.max(0,time-t.cutSince[idx]);
+        ctx.fillStyle=`rgba(255,230,190,${.08+.12*(.5+.5*Math.sin(age*16+idx*.25))})`;ctx.fill(path);
       }
       if(t.infected[idx]){
         ctx.fillStyle=`rgba(132,204,22,${0.2+0.14*Math.sin(time*8+idx)})`;ctx.fill(path);

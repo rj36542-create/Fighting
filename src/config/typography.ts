@@ -1,6 +1,6 @@
 /**
  * Font pairings and kinetic text styles.
- * Fonts are loaded in index.html from Google Fonts.
+ * Fonts are bundled with the APK and work offline.
  */
 export const FONT = {
   display: "'Lilita One', 'Titan One', Impact, system-ui, sans-serif",
@@ -27,8 +27,8 @@ export const FONT_LOAD_SPECS = [
 ] as const;
 
 /**
- * Wait for the three Google Fonts to be ready for canvas drawing.
- * Resolves after a short timeout even on slow networks so the app never hangs.
+ * Wait for the three local font families to be ready for canvas drawing.
+ * Resolves after a short timeout even on a slow device so the app never hangs.
  */
 export async function ensureFontsLoaded(timeoutMs = 6000): Promise<boolean> {
   if (typeof document === 'undefined' || !('fonts' in document)) return false;

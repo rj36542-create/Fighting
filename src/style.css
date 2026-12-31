@@ -797,7 +797,7 @@ select.text-input {
   text-overflow: ellipsis;
 }
 
-.lb-rating {
+.lb-record {
   font-family: var(--mono);
   font-weight: 800;
   font-size: 21px;

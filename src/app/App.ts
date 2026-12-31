@@ -1,3 +1,4 @@
+import { POWER_LABELS } from '../fighters/powerLabels';
 import { SfxEngine } from '../audio/sfxEngine';
 import { DT } from '../config/layout';
 import { ensureFontsLoaded } from '../config/typography';
@@ -327,7 +328,7 @@ export class App {
           'div',
           { class: 'next-head' },
           h('span', { class: 'eyebrow' }, 'NEXT RANKED FIGHT'),
-          h('span', { class: 'pill gold' }, `SEASON ${this.leaderboard.season ?? 1}`),
+          h('span', { class: 'pill gold' }, `SEASON 1`),
         ),
         h(
           'div',
@@ -350,7 +351,7 @@ export class App {
         'div',
         { class: 'menu-grid' },
         this.menuTile('SANDBOX', 'Pick 2–4 fighters and a chaos rule', svgIcon(ICONS.crate), () => this.showSandbox(true)),
-        this.menuTile('LEADERBOARD', 'Ratings, streaks and the season queue', svgIcon(ICONS.trophy), () => this.showLeaderboard()),
+        this.menuTile('LEADERBOARD', 'Wins, streaks and the season queue', svgIcon(ICONS.trophy), () => this.showLeaderboard()),
         this.menuTile('CUSTOM FIGHTER', 'Build a fan fighter from a comment', svgIcon(ICONS.plus), () => this.showBuilder()),
       );
 
@@ -453,7 +454,7 @@ export class App {
       h('span', { class: 'fb-rank' }, rank ? `#${rank}` : 'NEW'),
       h('span', { class: 'fb-name' }, def.name),
       h('span', { class: 'fb-title' }, def.title.toUpperCase()),
-      h('span', { class: 'fb-hook' }, h('span', null, def.directionStyle ?? 'DIRECTIONAL'), ' · ', def.hook),
+      h('span', { class: 'fb-hook' }, POWER_LABELS[def.archetype]),
     );
   }
 
@@ -526,7 +527,7 @@ export class App {
             'div',
             { class: 'mu-power' },
             h('span', { class: 'mu-power-k' }, 'WIN CONDITION'),
-            h('span', { class: 'mu-power-v' }, '100% CONQUEST'),
+            h('span', { class: 'mu-power-v' }, 'POCKET CONQUEST'),
             h('span', { class: 'mu-hook' }, def.hook),
           ),
           h('p', { class: 'mu-line' }, h('b', null, 'POWER · '), def.powerLine),
@@ -719,8 +720,8 @@ export class App {
         h(
           'div',
           { class: 'lb-meta' },
-          h('span', { class: 'pill gold' }, `SEASON ${this.leaderboard.season ?? 1}`),
-          h('span', { class: 'tiny muted' }, '+26 RP win · −20 RP loss · real matches only'),
+          h('span', { class: 'pill gold' }, `SEASON 1`),
+          h('span', { class: 'tiny muted' }, 'Total wins · streak tiebreaker'),
         ),
       );
 
@@ -749,9 +750,9 @@ export class App {
               'span',
               { class: 'lb-main' },
               h('span', { class: 'lb-name' }, e.name),
-              h('span', { class: 'lb-sub' }, `${def?.title ?? e.title} · ${e.wins}W ${e.losses}L${e.streak >= 2 ? ` · ${e.streak} WIN STREAK` : ''}`),
+              h('span', { class: 'lb-sub' }, `${def?.title ?? e.title}${e.streak >= 2 ? ` · ${e.streak} WIN STREAK` : ''}`),
             ),
-            h('span', { class: 'lb-rating' }, String(e.rating)),
+            h('span', { class: 'lb-record' }, `${e.wins}W–${e.losses}L`),
           ),
         );
       }
@@ -771,7 +772,7 @@ export class App {
       screen.append(strip);
 
       const next = nextMatchup(this.leaderboard);
-      const nextLabel = next ? `${getFighter(next[0])?.name ?? next[0]} vs ${getFighter(next[1])?.name ?? next[1]}` : 'Fresh season';
+      const nextLabel = next ? `${getFighter(next[0])?.name ?? next[0]} vs ${getFighter(next[1])?.name ?? next[1]}` : 'Next match';
       screen.append(
         h(
           'div',
@@ -805,7 +806,7 @@ export class App {
           { class: 'muted small' },
           'Turn a viewer comment into a playable fighter. Saved slots: ',
           h('strong', null, `${savedCount} / ${maxSlots}`),
-          '. Fighters live in your browser and appear in Sandbox + the leaderboard at 1300 RP.',
+          '. Fighters live in your browser and appear in Sandbox + the leaderboard after their first match.',
         ),
       );
 
@@ -1275,7 +1276,7 @@ export class App {
 
   private showResultModal(res: DirectorResult): void {
     const r = res.result;
-    const rankLine = r.rankUp ? `RANK UP  #${r.winnerRankBefore} → #${r.winnerRankAfter}` : `Rank #${r.winnerRankAfter} · +${r.winnerDelta} RP`;
+    const rankLine = r.rankUp ? `RANK UP  #${r.winnerRankBefore} → #${r.winnerRankAfter}` : `Rank #${r.winnerRankAfter} · +1 WIN`;
     const snapUrl = this.captureToPng();
     const img = h('img', { class: 'result-frame', alt: 'Final victory frame', src: snapUrl });
 
@@ -1331,7 +1332,7 @@ export class App {
           'div',
           { class: 'result-chips' },
           h('span', { class: 'pill gold' }, rankLine),
-          h('span', { class: 'pill' }, '100% TERRITORY'),
+          h('span', { class: 'pill' }, res.summary.finishReason==='lock'?'HALF BOARD LOCKED':res.summary.finishReason==='count'?'FINAL COUNT':`${Math.round(res.summary.finalTerritoryPct[res.summary.winnerSide??0]??0)}% TERRITORY · CORE WIN`),
           h('span', { class: 'pill' }, `MAX ${res.summary.maxMultiplier}x`),
           h('span', { class: 'pill' }, `${res.summary.duration.toFixed(1)}s`),
         ),

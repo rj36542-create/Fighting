@@ -1,20 +1,6 @@
 {
-  "version": 2,
+  "version": 3,
   "updatedAt": "2026-12-30T00:00:00.000Z",
-  "ratings": {
-    "hammer": 1300,
-    "vampire": 1300,
-    "sword": 1300,
-    "laser": 1300,
-    "clone": 1300,
-    "shield": 1300,
-    "poison": 1300,
-    "boomerang": 1300,
-    "dagger": 1300,
-    "bow": 1300,
-    "magnet": 1300,
-    "wildcard": 1300
-  },
   "records": {
     "hammer": {
       "wins": 0,
@@ -90,5 +76,6 @@
     "bow",
     "magnet",
     "wildcard"
-  ]
+  ],
+  "season": 1
 }

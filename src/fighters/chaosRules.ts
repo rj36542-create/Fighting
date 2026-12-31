@@ -34,7 +34,7 @@ export const CHAOS_RULES: readonly ChaosRuleDef[] = [
     id: 'weapon_swap',
     name: 'WEAPON SWAP EVERY 10s',
     shortName: 'WEAPON SWAP',
-    description: 'Fighters randomly swap weapons mid-match.',
+    description: 'Fighters exchange weapons and powers every 10 seconds.',
     arena: 'wood',
   },
   {

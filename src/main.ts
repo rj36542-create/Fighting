@@ -1,3 +1,9 @@
+import '@fontsource/lilita-one/latin-400.css';
+import '@fontsource/space-grotesk/latin-500.css';
+import '@fontsource/space-grotesk/latin-600.css';
+import '@fontsource/space-grotesk/latin-700.css';
+import '@fontsource/jetbrains-mono/latin-700.css';
+import '@fontsource/jetbrains-mono/latin-800.css';
 import './style.css';
 import { App } from './app/App';
 import { startExportSession } from './app/exportSession';
