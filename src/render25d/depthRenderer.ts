@@ -8,14 +8,19 @@ import {roundRectPath} from './text';
 type C=CanvasRenderingContext2D;
 export function slab(c:C){
   const {x,y,w,h}=ARENA;
-  c.save();c.shadowColor='#000b';c.shadowOffsetY=10;
-  roundRectPath(c,x-13,y-6,w+26,h+24,15);c.fillStyle='#03050b';c.fill();
-  c.shadowOffsetY=0;
-  const bevel=c.createLinearGradient(x,y,x+w,y+h);
-  bevel.addColorStop(0,'#667483');bevel.addColorStop(.34,'#242c39');bevel.addColorStop(.74,'#101723');bevel.addColorStop(1,'#475063');
-  roundRectPath(c,x-13,y-12,w+26,h+24,15);c.fillStyle=bevel;c.fill();
-  c.lineWidth=1.5;c.strokeStyle='#9daabc';c.stroke();
-  c.fillStyle='#060a10';c.fillRect(x-6,y-6,w+12,h+12);c.restore();
+  c.save();
+  function layer(pad:number,fill:string,dx=0,dy=0){
+    roundRectPath(c,x-pad+dx,y-pad+dy,w+pad*2,h+pad*2,pad+1);
+    c.fillStyle=fill;c.fill();
+  }
+  layer(17,'#100d0c',4,6);layer(17,'#191313');
+  layer(14,'#c68d58');layer(12,'#815036');layer(7,'#432920');layer(4,'#21171a');
+  c.fillStyle='#e3b677';
+  for(const i of [-1,1]){
+    c.fillRect(x+w/2+i*365-28,y-12,56,4);
+    c.fillRect(x+w/2+i*365-28,y+h+8,56,4);
+  }
+  c.restore();
 }
 function stroke(c:C,color:string,width:number){
   c.strokeStyle=color;c.lineWidth=width;c.stroke();c.strokeStyle='#F6F1E7';c.lineWidth=width*.32;c.stroke();

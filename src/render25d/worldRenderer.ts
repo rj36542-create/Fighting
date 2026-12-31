@@ -81,8 +81,8 @@ export class WorldRenderer {
     ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
     // Keep the paper frame and all combat effects below the fixed HUD.
     // Draw the full backdrop first, then constrain the camera pass in screen space.
-    this.arenaArt.drawBackground(ctx);
-    ctx.beginPath();ctx.rect(0,ARENA.y-17,W,ARENA.h+42);ctx.clip();
+    ctx.beginPath();ctx.rect(0,0,W,ARENA.y);ctx.save();ctx.clip();this.arenaArt.drawBackground(ctx);ctx.restore();
+    ctx.beginPath();ctx.rect(0,ARENA.y-17,W,H-ARENA.y+17);ctx.clip();
     this.camera.apply(ctx);
     this.arenaArt.drawBackground(ctx);
 

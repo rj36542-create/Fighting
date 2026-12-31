@@ -110,6 +110,13 @@ export class App {
 
   constructor(root: HTMLElement) {
     this.canvas = h('canvas', { id: 'stage', width: 1080, height: 1920, 'aria-label': 'Arena Chaos battle stage' });
+    const resizeBattle=()=>{
+      const dpr=Math.min(window.devicePixelRatio || 1, 1.5);
+      const width=Math.min(innerWidth,innerHeight*9/16);
+      this.canvas.width=Math.floor(width*dpr);this.canvas.height=Math.floor(width*16/9*dpr);
+    };
+    resizeBattle();window.addEventListener('resize',resizeBattle);
+    document.addEventListener('visibilitychange',()=>this.background(document.hidden));
     const c = this.canvas.getContext('2d', { alpha: false });
     if (!c) throw new Error('Canvas 2D is not supported in this browser');
     this.ctx = c;
@@ -1040,8 +1047,17 @@ export class App {
     this.raf = requestAnimationFrame(this.tick);
   }
 
+  private hidden=false;
+  background(hidden:boolean){
+    if(this.hidden===hidden)return;
+    this.hidden=hidden;this.lastTs=0;this.acc=0;
+    this.sfx.background(hidden);
+    cancelAnimationFrame(this.raf);
+    if(!hidden&&this.mode==='match'&&this.director)this.raf=requestAnimationFrame(this.tick);
+  }
+
   private tick = (ts: number): void => {
-    if (this.mode !== 'match' || !this.director) return;
+    if (this.hidden || this.mode !== 'match' || !this.director) return;
     if (!this.lastTs) this.lastTs = ts;
     let dt = (ts - this.lastTs) / 1000;
     this.lastTs = ts;

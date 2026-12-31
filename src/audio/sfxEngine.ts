@@ -242,7 +242,13 @@ export class SfxEngine {
     src.stop(when + dur + 0.03);
   }
 
+  private hidden=false;
+  background(hidden:boolean){
+    this.hidden=hidden;
+    if(this.ctx)void (hidden?this.ctx.suspend():this.ctx.resume()).catch(()=>undefined);
+  }
   private playLive(ev: SfxEvent): void {
+    if(this.hidden)return;
     if (!this.ctx || !this.master) return;
     if (this.ctx.state !== 'running') {
       void this.ctx.resume().catch(() => undefined);

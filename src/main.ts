@@ -25,6 +25,7 @@ async function initNativeShell(app: App): Promise<void> {
     }
     try {
       const { App: CapApp } = await import('@capacitor/app');
+      await CapApp.addListener('appStateChange',({isActive})=>app.background(!isActive||document.hidden));
       await CapApp.addListener('backButton', () => {
         const handled = app.onNativeBack();
         if (!handled) void CapApp.exitApp();

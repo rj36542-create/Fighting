@@ -565,7 +565,8 @@ export class HudRenderer {
     ctx.beginPath();ctx.rect(22,166,1036,ARENA.y-17-166);ctx.clip();
     ctx.translate(540,186);ctx.rotate(p.rotation);ctx.scale(p.scale,p.scale);ctx.globalAlpha=clamp(p.alpha,0,1);
     drawCard(ctx,-285,-16,570,32,7,{fill:'#283237',stroke:color,strokeWidth:2.5,shadowColor:'#080a0b',shadowY:3});
-    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-1,{size:24,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:548,minSize:16});
+    for(const side of [-1,1])drawTape(ctx,side*270,-7,42,13,side*.32,'#fce2a6');
+    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-1,{size:24,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:474,minSize:16});
     ctx.fillStyle=color;ctx.fillRect(-270,11,540*clamp(remain/(warning?1.5:5),0,1),2.5);
     ctx.restore();
   }
@@ -576,19 +577,11 @@ export class HudRenderer {
     if(s.koT<.45)return;
     const t = s.koT-.45;
     ctx.save();
-    // Soft vignette so the stamp pops across the 2.2s celebration.
-    const v = clamp(t / 0.25, 0, 1);
-    const g = ctx.createRadialGradient(OUTRO_GEOM.cx, 840, 180, OUTRO_GEOM.cx, 900, 1000);
-    g.addColorStop(0, 'rgba(10,13,22,0)');
-    g.addColorStop(1, `rgba(10,13,22,${0.58 * v})`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, VIEW.W, VIEW.H);
-
     // Dark-neon champion banner, with the actual victory condition.
     const pop=clamp(springEase(clamp(t/.32,0,1)),0,1.1),color=o.winnerDef.color;
     const reason=s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
     ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
-    ctx.shadowColor=color;
+    ctx.scale(pop,pop);
     drawCard(ctx,-445,-177,890,340,30,{fill:'#292d30',stroke:'#0b0d10',strokeWidth:7,shadowColor:'#060709',shadowY:12});
     
     ctx.fillStyle=color;ctx.fillRect(-416,-150,832,8);
@@ -929,6 +922,14 @@ export class HudRenderer {
     ctx.rotate(rot);
     ctx.translate(-G.cx, -(cy + G.bannerH / 2));
 
+    // Slips share the card transform, so they stay tucked in throughout the drop.
+    for(const n of [-1,0,1]){
+      ctx.save();ctx.translate(G.cx+n*235,cy+26);ctx.rotate(n*.19);
+      drawCard(ctx,-158,-129,316,160,12,{fill:'#f5e7be',stroke:'#221921',strokeWidth:5});
+      ctx.fillStyle=['#cc4e3a','#299982','#f7a22c'][n+1];ctx.fillRect(-132,-100,26,26);
+      ctx.fillStyle='#a59074';ctx.fillRect(-92,-94,193,8);ctx.fillRect(-132,-53,240,6);
+      ctx.restore();
+    }
     // Cut-out paper banner.
     drawCard(ctx, G.x, cy, G.w, G.bannerH, 26, { fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 8, shadowColor: '#04060c', shadowY: 14 });
     // Inner dashed frame.

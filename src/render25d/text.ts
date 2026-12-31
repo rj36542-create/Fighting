@@ -164,8 +164,8 @@ export function drawCard(
   opts: { fill: string; stroke?: string; strokeWidth?: number; shadowColor?: string; shadowX?: number; shadowY?: number; alpha?: number },
 ): void {
   const sw = opts.strokeWidth ?? 5;
-  const sx = opts.shadowX ?? 0;
-  const sy = opts.shadowY ?? 8;
+  const sx = opts.shadowX ?? (opts.shadowY===0?0:4);
+  const sy = opts.shadowY===0?0:6;
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
   if (sy !== 0 || sx !== 0) {
