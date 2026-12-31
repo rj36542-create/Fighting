@@ -53,6 +53,9 @@ export class BoardCache {
     this.boardCache.width=ARENA.w;this.boardCache.height=ARENA.h;
     this.layer=this.boardCache.getContext('2d',{alpha:false})!;
   }
+  frontline(c:C){
+    c.save();c.lineWidth=3;c.strokeStyle=cream;c.stroke(this.outlines);c.restore();
+  }
   draw(c:C,e:MatchEngine){
     const t=e.territory;
     if(this.match!==e){
@@ -93,6 +96,6 @@ export class BoardCache {
       c.drawImage(this.tiles[t.owners[i]],S,0,S,S,x,y,d,d);
     }
     c.save();c.translate(4,6);c.lineWidth=4;c.strokeStyle='#23131865';c.stroke(this.outlines);c.restore();
-    c.lineWidth=3;c.strokeStyle=cream;c.stroke(this.outlines);c.restore();
+    this.frontline(c);c.restore();
   }
 }

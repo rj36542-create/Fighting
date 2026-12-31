@@ -265,7 +265,35 @@ export function commentBaitLine2Anchors(): WordAnchor[] {
 /* ------------------------------------------------------------------ */
 
 export class HudRenderer {
-  reset(): void {}
+  private strip?: HTMLCanvasElement;
+  private lastSecond=-1;
+  private lastState=new Int32Array(4).fill(-1);
+  private emblems:string[]=[];
+  private match?:MatchEngine;
+  reset(): void {this.match=undefined;}
+
+  private cachedHud(c:CanvasRenderingContext2D,s:HudState){
+    const e=s.engine;
+    if(e.finalCountStarted!==null){this.drawFightHud(c,s);return;}
+    if(!this.strip){
+      this.strip=document.createElement('canvas');this.strip.width=VIEW.W;this.strip.height=166;
+    }
+    const second=Math.floor(e.time);
+    let changed=this.match!==e||this.lastSecond!==second;
+    for(let i=0;i<e.sideCount;i++){
+      const stage=evolutionStage(e.getPrimary(i)?.evolutionHits??0);
+      const key=Math.round(e.territory.pct(i))+128*stage+(e.desperationActive(i)?1024:0);
+      const emblem=e.liveArchetype(i);
+      if(key!==this.lastState[i]||emblem!==this.emblems[i])changed=true;
+      this.lastState[i]=key;this.emblems[i]=emblem;
+    }
+    if(changed){
+      const layer=this.strip.getContext('2d')!;
+      layer.clearRect(0,0,VIEW.W,166);
+      this.drawFightHud(layer,s);this.match=e;this.lastSecond=second;
+    }
+    c.drawImage(this.strip,0,0);
+  }
 
   draw(ctx: CanvasRenderingContext2D, s: HudState): void {
     ctx.save();
@@ -273,7 +301,7 @@ export class HudRenderer {
     if (s.phase === 'intro') {
       this.drawIntro(ctx, s);
     } else if (s.phase === 'fight') {
-      this.drawFightHud(ctx, s);
+      this.cachedHud(ctx,s);
       this.drawSurgeStamp(ctx,s);
     } else if (s.phase === 'ko') {
       this.drawKo(ctx, s);

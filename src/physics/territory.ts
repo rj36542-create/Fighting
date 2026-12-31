@@ -408,7 +408,7 @@ export class TerritoryGrid {
   step(time: number, _rng: Rng, _poisonBleedRate: number): { spawnedPowerTile: PowerTileState | null } {
     for (let i = 0; i < this.total; i++) {
       if(this.reconnectTimers[i]>0)this.reconnectTimers[i]=Math.max(0,this.reconnectTimers[i]-1/60);
-      if (this.flipTimers[i] > 0) this.flipTimers[i] = Math.max(0, this.flipTimers[i] - 1 / 60);
+      if (this.flipTimers[i] > 0 && this.changedAt[i]!==time) this.flipTimers[i] = Math.max(0, this.flipTimers[i] - 1 / 60);
     }
     for (let i = this.toxicPools.length - 1; i >= 0; i--) {
       const p = this.toxicPools[i];

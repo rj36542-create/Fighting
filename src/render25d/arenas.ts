@@ -7,7 +7,7 @@ import type { ArenaTheme } from '../fighters/types';
 import { roundRectPath } from './text';
 
 /** Background margin drawn around the logical canvas so camera moves never show blank space. */
-export const BG_MARGIN = { x: 340, y: 220 } as const;
+export const BG_MARGIN = { x: 16, y: 16 } as const;
 const BG_OFFSET_X = -BG_MARGIN.x;
 const BG_OFFSET_Y = -BG_MARGIN.y;
 const BG_W = VIEW.W + BG_MARGIN.x * 2;
@@ -38,9 +38,7 @@ export class ArenaArt {
     const bg = this.ensureBackground();
     if (!bg) return;
     ctx.drawImage(bg, BG_OFFSET_X, BG_OFFSET_Y);
-    ctx.save();
-    // Subtle animated lamp flicker for warmth.
-    ctx.restore();
+
   }
 
   /** Lava hazard zones occupying the outer band of the arena (V2 bubbling magma). */

@@ -41,7 +41,8 @@ export class WorldRenderer {
   private particleBudget=40;
   private useParticle():boolean {if(this.particleBudget<=0)return false;this.particleBudget--;this.particleCount++;return true;}
   private visible:MatchEngine["bodies"]=[];
-  readonly grid=new BoardCache();
+  private cache?:BoardCache;
+  get grid(){return this.cache??=new BoardCache();}
 
   constructor(theme: ArenaTheme, seed: number) {
     this.theme = theme;
@@ -71,32 +72,20 @@ export class WorldRenderer {
     const H = VIEW.H;
     this.particleCount=this.juice.sparks.length+this.juice.fragments.length+this.juice.confettiPieces.length;this.particleBudget=Math.max(0,40-this.particleCount);
 
-    // Reset to a clean logical transform and clear.
+    // The overscanned opaque mat covers the entire viewport, including shake.
     ctx.save();
     ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
-    ctx.fillStyle = '#140d0a';
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-
-    ctx.save();
-    ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
-    // Keep the paper frame and all combat effects below the fixed HUD.
-    // Draw the full backdrop first, then constrain the camera pass in screen space.
-    ctx.beginPath();ctx.rect(0,0,W,ARENA.y);ctx.save();ctx.clip();this.arenaArt.drawBackground(ctx);ctx.restore();
-    ctx.beginPath();ctx.rect(0,ARENA.y-17,W,H-ARENA.y+17);ctx.clip();
     this.camera.apply(ctx);
     this.arenaArt.drawBackground(ctx);
 
+    ctx.beginPath();ctx.rect(0,ARENA.y-12,W,H-ARENA.y+12);ctx.clip();
     const outer = engine.arena;
 
     // 2. Square Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine);
     if(engine.arenaSurge?.kind==='neon_blackout'){
       ctx.save();ctx.fillStyle='rgba(3,5,13,.29)';ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
-      ctx.save();ctx.strokeStyle='#fff';ctx.shadowColor='#9deaff';ctx.lineWidth=4;
-      ctx.beginPath();for(let i=0;i<engine.territory.total;i++)for(const edge of engine.territory.cells[i].edges){
-        if(edge.neighbor>i&&engine.territory.owners[i]!==engine.territory.owners[edge.neighbor]){ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);}
-      }ctx.stroke();ctx.restore();
+      this.grid.frontline(ctx);
     }
     this.drawTrails(ctx, engine, engine.time);
     this.drawArenaSurge(ctx,engine,time);
