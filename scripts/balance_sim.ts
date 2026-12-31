@@ -223,7 +223,7 @@ function auditLaws(fighters: FighterDef[], seedBase: number, matchesPerRule: num
         engine.step();
         steps++;
         result.frames++;
-        if (engine.hitstopFrames > 0 && !engine.finished) {
+        if (engine.inHitstop && !engine.finished) {
           // Still verify no overlap on frozen frames (positions unchanged).
         }
         const bounds = engine.bounds;

@@ -41,7 +41,10 @@ for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.to
  console.log('PASS enclosed interior capture, core-containing pocket protected');
 }
 {
- const t=new TerritoryGrid();assert.equal(t.updateLocks(99.99),0);t.enableLock(DIRECTOR.OVERTIME_SECONDS);t.heldSince[0]=95;assert.equal(t.updateLocks(99.99),0);assert(t.updateLocks(100)>0);assert.equal(t.locked[0],0);assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS,145);for(let i=0;i<t.total;i++)if(t.locked[i])assert(CELLS[i].edges.some(e=>e.neighbor<0));console.log('PASS no locks before 100s, 10s continuous hold, final 145s');
+ const t=new TerritoryGrid();assert.equal(t.updateLocks(54.99),0);t.enableLock(DIRECTOR.OVERTIME_SECONDS);t.heldSince[0]=52;assert.equal(t.updateLocks(54.99),0);assert(t.updateLocks(55)>0);assert.equal(t.locked[0],0);assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS,85);for(let i=0;i<t.total;i++)if(t.locked[i])assert(CELLS[i].edges.some(e=>e.neighbor<0));
+ // Hold is 2.5s once the timer is past 1:10.
+ const t2=new TerritoryGrid();t2.enableLock(DIRECTOR.OVERTIME_SECONDS);t2.heldSince.fill(68);assert.equal(t2.updateLocks(70.4),0);assert(t2.updateLocks(70.76)>0);
+ console.log('PASS no locks before 55s, 4s hold (2.5s after 1:10), final 85s');
 }
 {
  const e=make('bow','clone'),t=e.territory,b=e.getPrimary(0)!;intern(e).fireVolley(b);const a=e.chains.rays[0];
@@ -54,11 +57,11 @@ for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.to
 }
 {
  const e=make(),t=e.territory;
- e.time=100-2/60;e.step();assert(!t.lockActive);assert.equal(t.lockedCounts.reduce((a,b)=>a+b,0),0);
- e.hitstopFrames=0;e.step();assert(t.lockActive);assert(Math.abs(e.time-100)<1e-6);
+ e.time=55-2/60;e.step();assert(!t.lockActive);assert.equal(t.lockedCounts.reduce((a,b)=>a+b,0),0);
+ e.hitstopLeft=0;e.step();assert(t.lockActive);assert(Math.abs(e.time-55)<1e-6);
  const core=e.getPrimary(0)!;assert(!intern(e).canLock(cellAt(core.x,core.y)));
- e.time=145-1/60;e.hitstopFrames=0;e.step();assert(Math.abs(e.finalCountStarted!-145)<1e-6);assert.equal(e.countdown,3);
- console.log('PASS real engine lock activation at 100s, occupied-cell lock veto, final count at 145s');
+ e.time=85-1/60;e.hitstopLeft=0;e.step();assert(Math.abs(e.finalCountStarted!-85)<1e-6);assert.equal(e.countdown,3);
+ console.log('PASS real engine lock activation at 55s, occupied-cell lock veto, final count at 85s');
 }
 {
  const e=new MatchEngine(getFighter('sword')!,getFighter('hammer')!,'weapon_swap',123,{collectEvents:true});

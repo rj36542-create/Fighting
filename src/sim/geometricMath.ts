@@ -122,6 +122,14 @@ export class Chains {
     Object.assign(ray,{speed,weight,kind,side,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,bounces,remaining:range,step:0,last:-1,flash:0,age:0});
     ray.vertices.length=0;ray.vertices.push({x,y});this.rays.push(ray);
   }
+  /** Return one live ray to the pool immediately (used by live-projectile caps). */
+  retire(index:number):void{
+    if(index<0||index>=this.rays.length)return;
+    const r=this.rays[index];
+    this.free.push(r);
+    this.rays[index]=this.rays[this.rays.length-1];
+    this.rays.pop();
+  }
   advance(t:TerritoryGrid,now:number,dt:number,colors:string[],alive:(side:number)=>boolean,beam:(r:Ray,a:Point,b:Point)=>void){
     for(let k=this.waves.length-1;k>=0;k--)if(now/1000-this.waves[k].start>this.waves[k].duration)this.waves.splice(k,1);
     for(let k=this.rays.length-1;k>=0;k--){

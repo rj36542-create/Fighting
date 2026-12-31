@@ -13,7 +13,7 @@ import {
 } from '../fighters/types';
 import { matchPalette } from '../fighters/colors';
 import { Escalation, type CrateState, type EscalationHost } from './escalation';
-import { Rng, clamp, hashSeed } from './rng';
+import { Rng, ShuffleBag, clamp, hashSeed } from './rng';
 import { createSteeringState, type SteeringState } from './steering';
 import { Chains,nearestFront,bfs } from '../sim/geometricMath';
 import { attack,advanceChains,volley } from '../sim/attacks';
@@ -27,24 +27,46 @@ import { CELLS, cellAt, traceCells, type CellEdge } from './boardGeometry';
 export const MIN_SPEED = 240;
 /** Legacy offline balance-script comparison reference; never used by physics. */
 export const MAX_SPEED = 720;
-export const DESPERATION_SECONDS = 60;
+/** 6-second clutch overdrive at <=12% tiles, once per fighter per match. */
+export const DESPERATION_SECONDS = 6.0;
 export const DESPERATION_THRESHOLD = .12;
 export const DESPERATION_REARM = .30;
 export const WALL_RESTITUTION = 1.0;
 export const DOUBLE_INTERVAL_SECONDS = 5.0;
 export const WIN_TERRITORY_PCT = 100.0;
-/** Above this many active summons, new units merge into Mega units (power stays uncapped). */
+/** Above this many active summons per fighter, new units merge into Mega units (power stays uncapped). */
 export const SQUADRON_MERGE_LIMIT = 40;
-/** Above this many clone bodies, new clones merge into existing Mega clones (power stays uncapped). */
-export const CLONE_MERGE_LIMIT = 45;
+/** Above this many clone bodies per fighter, new clones merge into existing Mega clones (power stays uncapped). */
+export const CLONE_MERGE_LIMIT = 40;
+/** Hard visual/perf caps: <=40 live rays/comets/clones/bats per fighter, <=80 total. */
+export const PER_FIGHTER_PROJECTILES = 40;
+export const MAX_LIVE_PROJECTILES = 80;
+/** Rebound angle from the wall normal stays inside 38deg..58deg. */
+export const REBOUND_MIN_DEG = 38;
+export const REBOUND_MAX_DEG = 58;
+/** Minimum |vx| and |vy| share of total speed after every bounce (anti-flat drift). */
+export const MIN_AXIS_FLOOR = .34;
+/** Sub-step length as a fraction of the smaller tile edge. */
+export const SUBSTEP_TILE = .45;
+/** Gradual speed ramp: starts at 25.0s and doubles over ~35s (1.0x -> 2.0x). */
+export const SPEED_RAMP_START = 25.0;
+export const SPEED_RAMP_DURATION = 35.0;
+/** Flat px/s added to a fighter's base speed per border clash or fighter clash. */
+export const CLASH_SPEED_BUMP = 4;
+/** Flat px/s added once per second after the speed ramp starts. */
+export const SPEED_INCREMENT_PER_SECOND = 1;
+/** Real-time hitstop durations, always measured in milliseconds. */
+export const HITSTOP_HAMMER_MS = 35;
+export const HITSTOP_CLASH_MS = 40;
+export const HITSTOP_RECOIL_MS = 40;
+export const HITSTOP_HIJACK_MS = 35;
+export const HITSTOP_EVOLUTION_MS = 50;
 export const LAVA_STEP_SECONDS = 8;
 export const LAVA_STEP_PX = 24;
 export const LAVA_STEP_CAP = 220;
 export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
-export const HITSTOP_35MS_FRAMES = 2;
-export const PARRY_HITSTOP_FRAMES = 3;
-export const MAX_FRAMES = 10800; // 180s legacy caller safety timeout; normal matches finish by 149.35s
+export const MAX_FRAMES = 10800; // legacy caller safety timeout; normal matches finish by ~89.35s
 
 export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','neon_blackout','shockwave_bounce'] as const;
 export type ArenaSurgeKind = typeof SURGE_SEQUENCE[number];
@@ -261,7 +283,14 @@ export type FxKind =
   | 'arrowFire'
   | 'glaiveCatch'
   | 'spark'
-  | 'morph';
+  | 'morph'
+  | 'clashStar'
+  | 'clutchBurst'
+  | 'dominoPop'
+  | 'savedRipple'
+  | 'evoRing'
+  | 'imprint'
+  | 'hijackSnap';
 
 export interface EngineFx {
   uid: number;
@@ -541,7 +570,8 @@ export class MatchEngine {
 
   time = 0;
   frame = 0;
-  hitstopFrames = 0;
+  /** Remaining real-time hitstop in seconds; decremented by the fixed 1/60s timestep. */
+  hitstopLeft = 0;
   finished = false;
   timedOut = false;
   winnerSide: number | null = null;
@@ -580,7 +610,16 @@ export class MatchEngine {
   overdriveUntil=0;
   private nextSurge=ARENA_SURGE.INTERVAL;
   private readonly surgeRng:Rng;
-  private lastSurge:ArenaSurgeKind|null=null;
+  private readonly surgeBag:ShuffleBag<ArenaSurgeKind>;
+  private lastSpeedTick=0;
+  private clutchSide:number|null=null;
+  private clutchTime:number|null=null;
+  private clutchHp:number|null=null;
+  private lastStandSide:0|1|null=null;
+  private lastStandTime:number|null=null;
+  private wildBag:number[]=[];
+  private wildLowStreak=0;
+  private readonly clashCooldown=new Map<number,number>();
 
   private nextSwap=WEAPON_SWAP_SECONDS;
   private swapCount=0;
@@ -607,6 +646,7 @@ export class MatchEngine {
     this.maxFrames = opts.maxFrames ?? MAX_FRAMES;
     this.rng = new Rng(this.seed);
     this.surgeRng = new Rng(this.seed ^ 0x35ca05);
+    this.surgeBag = new ShuffleBag<ArenaSurgeKind>(SURGE_SEQUENCE, this.surgeRng);
     this.defs = [defA, defB, ...(opts.third ? [opts.third] : []), ...(opts.fourth ? [opts.fourth] : [])];
     this.sideCount = this.defs.length;
     this.arena = { x: ARENA.x, y: ARENA.y, w: ARENA.w, h: ARENA.h };
@@ -890,6 +930,9 @@ export class MatchEngine {
     }
   }
 
+  /** Public FX hook for attack patterns simulated outside the engine file. */
+  spawnFx(part: Partial<EngineFx> & { kind: FxKind; x: number; y: number }): void { this.addFx(part); }
+
   private updateArenaSurge():void {
     const eps=1e-7;
     if(this.overdriveSide!==null&&this.time>=this.overdriveUntil-eps){
@@ -905,16 +948,16 @@ export class MatchEngine {
       this.arenaSurge=null;
     }
     if(this.nextSurge>=DIRECTOR.SUDDEN_DEATH_SECONDS)return;
-    const options=SURGE_SEQUENCE.filter(k=>k!==this.lastSurge);
+    // Shuffle-bag deck: every surge type appears once in random order before any repeats.
     if(!this.surgeWarning&&this.time>=this.nextSurge-ARENA_SURGE.WARNING-eps&&this.time<this.nextSurge-eps){
-      const kind=this.surgeRng.pick(options);
+      const kind=this.surgeBag.draw();
       this.surgeWarning={kind,start:this.nextSurge,end:this.nextSurge+ARENA_SURGE.DURATION};
       this.emit({type:'surge_warning',value:kind});
     }
     if(this.time>=this.nextSurge-eps){
-      const kind=this.surgeWarning?.kind??this.surgeRng.pick(options);
+      const kind=this.surgeWarning?.kind??this.surgeBag.draw();
       const start=this.nextSurge;this.arenaSurge={kind,start,end:start+ARENA_SURGE.DURATION};
-      this.surgeWarning=null;this.nextSurge+=ARENA_SURGE.INTERVAL;this.lastSurge=kind;
+      this.surgeWarning=null;this.nextSurge+=ARENA_SURGE.INTERVAL;
       if(kind==='frontline_orb')this.spawnFrontlineOrb(this.arenaSurge.end);
       this.emit({type:'surge_start',value:kind});
     }
@@ -985,16 +1028,25 @@ export class MatchEngine {
   }
   desperationRemaining(side:number):number {return this.desperationActive(side)?this.desperationUntil[side]-this.time:0;}
   powerFactor(side:number):number {return this.desperationActive(side)?2:1;}
-  movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost;}
+  /** Time-based speed ramp: 1.0x before 25s, climbing steadily to 2.0x over ~35s. */
+  speedRampMult():number {return 1+clamp((this.time-SPEED_RAMP_START)/SPEED_RAMP_DURATION,0,1);}
+  movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost*this.speedRampMult();}
+  /** Real-time hitstop, measured in milliseconds (never frame counts). */
+  addHitstop(ms:number):void {this.hitstopLeft=Math.max(this.hitstopLeft,ms/1000);}
+  get inHitstop():boolean {return this.hitstopLeft>0;}
   private updateDesperation(side:number):void {
     const core=this.primaryOf(side);
     if(!core)return;
     const share=this.territory.frac(side);
-    if(share>DESPERATION_REARM)this.desperationArmed[side]=true;
+    // 6-second clutch overdrive: triggers at most ONCE per fighter per match.
     if(share>0&&share<=DESPERATION_THRESHOLD&&this.desperationArmed[side]&&!this.desperationActive(side)){
       this.desperationArmed[side]=false;
       this.desperationUntil[side]=this.time+DESPERATION_SECONDS;
+      if(this.clutchSide===null){this.clutchSide=side;this.clutchTime=this.time;this.clutchHp=this.territory.pct(side);}
+      if(this.lastStandSide===null&&side<2){this.lastStandSide=side as 0|1;this.lastStandTime=this.time;}
+      this.addFx({kind:'clutchBurst',x:core.x,y:core.y,side,life:.45,size:1.7,color:core.color,accent:'#ffb020'});
       this.emit({type:'last_stand',side,uid:core.uid,x:core.x,y:core.y});
+      this.emit({type:'clutch',side,uid:core.uid,x:core.x,y:core.y,value:String(DESPERATION_SECONDS)});
     }
     for(const b of this.bodies)if(b.side===side&&b.alive)b.surgeActive=this.desperationActive(side);
   }
@@ -1012,12 +1064,21 @@ export class MatchEngine {
       this.territory.step(this.time, this.rng, 0);
       return;
     }
-    if (this.hitstopFrames > 0) {
-      this.hitstopFrames--;
+    if (this.hitstopLeft > 0) {
+      // Real-time hitstop: freeze the simulation for the remaining milliseconds.
+      this.hitstopLeft = Math.max(0, this.hitstopLeft - DT);
       return;
     }
     this.time += DT;
     this.frame++;
+    // Gradual speed ramp: +1 px/s per second once the ramp starts at 25s.
+    if (this.time >= SPEED_RAMP_START) {
+      const sec = Math.floor(this.time);
+      if (sec !== this.lastSpeedTick) {
+        this.lastSpeedTick = sec;
+        for (const b of this.bodies) if (b.alive) b.baseSpeed += SPEED_INCREMENT_PER_SECOND;
+      }
+    }
     const dt = DT;
     const t = this.territory;
     t.time = this.time;
@@ -1052,6 +1113,7 @@ export class MatchEngine {
       this.flushPendingClaims();
       if(this.checkCoreEnd())return;
     }
+    this.resolveClashes();
 
     this.chainStep=0;
     advanceChains(this,dt,(side,hit)=>this.shatterMinis(side,hit));
@@ -1069,6 +1131,7 @@ export class MatchEngine {
     // Beams + FX + tile flip timers.
     this.updateBeams(dt);
     this.updateFx(dt);
+    this.capProjectiles();
     this.territory.step(this.time, this.rng, 0);
 
     // No relocation: a captured occupied pocket is handled at the claim site.
@@ -1259,7 +1322,7 @@ export class MatchEngine {
           path=[];for(let i=target;i!==-1;i=parent.get(i)??-1)path.unshift(i);
           this.recoilPaths.set(core.uid,path);
           if(request){
-            core.flashFrames=15;core.snapBoost=.25;this.hitstopFrames=Math.max(this.hitstopFrames,HITSTOP_35MS_FRAMES);
+            core.flashFrames=15;core.snapBoost=.25;this.addHitstop(HITSTOP_RECOIL_MS);
             this.addFx({kind:'spark',x:core.x,y:core.y,side:core.side,life:.25,size:1.6,color:'#fff',accent:core.color});
             this.emit({type:'knockback',side:core.side,otherSide:request.side,uid:core.uid,x:core.x,y:core.y});
           }
@@ -1332,6 +1395,8 @@ export class MatchEngine {
         let saved=0;
         for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2){saved++;t.reconnectTimers[n]=.34;}t.clearCut(n);}
         if(saved){
+          // White-gold SAVED pulse ripple rushing across the rescued tiles.
+          this.addFx({kind:'savedRipple',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.5,size:2.4,value:saved,color:'#fff7df',accent:'#ffd65a'});
           this.emit({type:'supply_reconnect',side,damage:saved,x:CELLS[idx].center.x,y:CELLS[idx].center.y});
         }
       }
@@ -1366,6 +1431,7 @@ export class MatchEngine {
         t.clearCut(i);
       }
       if(saved&&core){
+        this.addFx({kind:'savedRipple',x:core.x,y:core.y,side,life:.5,size:2.4,value:saved,color:'#fff7df',accent:'#ffd65a'});
         this.emit({type:'supply_reconnect',side,damage:saved,x:core.x,y:core.y});
       }
       for(let idx=0;idx<t.total;idx++){
@@ -1410,11 +1476,14 @@ export class MatchEngine {
       }
     }
     const totals=new Map<string,number>();
+    let dominoStep=0;
     for(const f of flips){
       if(t.owners[f.idx]!==f.prev||t.locked[f.idx])continue;
       if(t.tryClaim(f.idx,f.side,{ignoreArmor:true})!=='flip')continue;
       const p=CELLS[f.idx].center;
       this.addFx({kind:'split',x:p.x,y:p.y,side:f.side,life:.24,size:.46,color:this.sideColors[f.side],accent:'#fff'});
+      // Staggered domino wave pop with rising pitch (value carries the step index).
+      this.addFx({kind:'dominoPop',x:p.x,y:p.y,side:f.side,life:.4,size:1,value:dominoStep++,color:this.sideColors[f.side],accent:'#fff7df'});
       const k=f.side+':'+f.prev;totals.set(k,(totals.get(k)??0)+1);
     }
     for(const [k,n] of totals){const [side,otherSide]=k.split(':').map(Number);this.emit({type:'supply_cut',side,otherSide,damage:n});}
@@ -1526,7 +1595,7 @@ export class MatchEngine {
     let speed=this.movementSpeed(b);
     let remaining=dt;
     while(remaining>1e-7&&b.alive){
-      const sub=Math.min(remaining,Math.min(t.tileW,t.tileH)*.35/speed);
+      const sub=Math.min(remaining,Math.min(t.tileW,t.tileH)*SUBSTEP_TILE/speed);
       const vx=Math.cos(b.heading)*speed,vy=Math.sin(b.heading)*speed;
       const x=b.x,y=b.y,ex=x+vx*sub,ey=y+vy*sub;
       let collision:{idx:number,edge:CellEdge|null,u:number}|null=null;
@@ -1548,11 +1617,19 @@ export class MatchEngine {
       const incoming=b.heading,dot=vx*nx+vy*ny;
       const inward=Math.atan2(-ny,-nx),reflected=Math.atan2(vy-2*dot*ny,vx-2*dot*nx);
       const delta=wrapAngle(reflected-inward);
-      b.heading=inward+Math.sign(delta||1)*clamp(Math.abs(delta),35*Math.PI/180,65*Math.PI/180);
-      // Positive, unbounded growth at every real rebound. The incremental
-      // gain eases gradually, not the accumulated speed (no speed ceiling).
       const genuine=dot>1e-6&&(hit?.u??0)>1e-5;
-      if(genuine)b.baseSpeed+=(this.effectiveArchetype(b)==='dagger'?36:18)/Math.sqrt(1+b.baseSpeed/3500);
+      b.heading=inward+Math.sign(delta||1)*clamp(Math.abs(delta),REBOUND_MIN_DEG*Math.PI/180,REBOUND_MAX_DEG*Math.PI/180);
+      // 45deg corner bevels: corner hits always deflect cleanly back into the board.
+      if(genuine){
+        const cw=Math.max(t.tileW,t.tileH)*1.35;
+        const nearL=b.x-ARENA.x<cw,nearR=ARENA.x+ARENA.w-b.x<cw;
+        const nearT=b.y-ARENA.y<cw,nearB=ARENA.y+ARENA.h-b.y<cw;
+        if((nearL||nearR)&&(nearT||nearB))b.heading=Math.atan2(nearT?1:-1,nearL?1:-1);
+      }
+      // Enforce both a minimum X and Y velocity floor after every bounce.
+      b.heading=this.enforceAxisFloors(b.heading);
+      // Positive, unbounded growth at every real rebound (+4 px/s per clash).
+      if(genuine)b.baseSpeed+=CLASH_SPEED_BUMP;
       speed=this.movementSpeed(b);
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
       b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>26)b.trail.shift();
@@ -1575,6 +1652,51 @@ export class MatchEngine {
     b.vx=Math.cos(b.heading)*speed; b.vy=Math.sin(b.heading)*speed;
     this.maxSpeedSeen=Math.max(this.maxSpeedSeen,speed);
     this.minSpeedSeen=Math.min(this.minSpeedSeen,speed);
+  }
+
+  /** Never let a fighter ride flat along a wall or drift with near-zero X or Y speed. */
+  private enforceAxisFloors(heading: number): number {
+    let vx = Math.cos(heading), vy = Math.sin(heading);
+    if (Math.abs(vx) < MIN_AXIS_FLOOR) vx = Math.sign(vx || 1) * MIN_AXIS_FLOOR;
+    if (Math.abs(vy) < MIN_AXIS_FLOOR) vy = Math.sign(vy || 1) * MIN_AXIS_FLOOR;
+    return Math.atan2(vy, vx);
+  }
+
+  /** Direct fighter-vs-fighter frontline clash: 40ms hitstop, recoil, ink star + shock ring. */
+  private resolveClashes(): void {
+    const cores = this.bodies.filter((b) => b.alive && b.role === 'primary');
+    const t = this.territory;
+    for (let i = 0; i < cores.length; i++) {
+      for (let j = i + 1; j < cores.length; j++) {
+        const a = cores[i], c = cores[j];
+        if (a.side === c.side) continue;
+        const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
+        const min = a.radius + c.radius + 4;
+        if (d >= min || d < 1e-4) continue;
+        const last = Math.max(this.clashCooldown.get(a.uid) ?? -1, this.clashCooldown.get(c.uid) ?? -1);
+        if (this.time - last < 0.4) continue;
+        this.clashCooldown.set(a.uid, this.time); this.clashCooldown.set(c.uid, this.time);
+        const nx = dx / d, ny = dy / d, overlap = (min - d) * 0.5 + 0.5;
+        const ax = a.x - nx * overlap, ay = a.y - ny * overlap;
+        const cx = c.x + nx * overlap, cy = c.y + ny * overlap;
+        if (t.passable(cellAt(ax, ay), a.side)) { a.x = ax; a.y = ay; }
+        if (t.passable(cellAt(cx, cy), c.side)) { c.x = cx; c.y = cy; }
+        const recoil = (b: FighterBody, sx: number, sy: number) => {
+          const hx = Math.cos(b.heading), hy = Math.sin(b.heading), dot = hx * sx + hy * sy;
+          const h = dot > 0 ? Math.atan2(hy - 2 * dot * sy, hx - 2 * dot * sx) : b.heading;
+          b.heading = this.enforceAxisFloors(h);
+          b.angle = b.heading; b.weaponAngle = b.heading; b.aimTimer = Math.max(b.aimTimer, 0.22);
+          b.snapBoost = 0.22; b.flashFrames = 12; b.baseSpeed += CLASH_SPEED_BUMP;
+        };
+        recoil(a, nx, ny); recoil(c, -nx, -ny);
+        const ix = (a.x + c.x) / 2, iy = (a.y + c.y) / 2;
+        this.addHitstop(HITSTOP_CLASH_MS);
+        // Sharp 4-point comic-ink star burst + white shock ring at the impact point.
+        this.addFx({ kind: 'clashStar', x: ix, y: iy, side: a.side, angle: Math.atan2(ny, nx), life: 0.32, size: 1.35, color: '#fff7df', accent: '#fbb429' });
+        this.addFx({ kind: 'ring', x: ix, y: iy, side: a.side, life: 0.26, size: 1.5, color: '#ffffff', accent: '#fbb429' });
+        this.emit({ type: 'clash', side: a.side, otherSide: c.side, uid: a.uid, x: ix, y: iy, damage: (this.hits[a.side] ?? 0) + (this.hits[c.side] ?? 0) });
+      }
+    }
   }
 
   private onWallBounce(b: FighterBody): void {
@@ -1625,7 +1747,9 @@ export class MatchEngine {
     if(stage>oldStage){
       this.emit({type:'evolution',side,uid:b.uid,x:b.x,y:b.y,value:String(stage),label:EVOLUTION_STAGES[stage]});
       b.tierPulse=.4;
-      if(stage===3)this.hitstopFrames=Math.max(this.hitstopFrames,7);
+      // 0.35s upward cardstock aura ring on the weapon itself.
+      this.addFx({kind:'evoRing',x:b.x,y:b.y,side,angle:b.weaponAngle,life:.35,size:1.5+stage*.22,value:stage,color:b.color,accent:'#fff3c4'});
+      if(stage===3)this.addHitstop(HITSTOP_EVOLUTION_MS);
     }
     this.noteHit(side,b);
     const pose:Partial<Record<Archetype,string>>={hammer:'slam',sword:'lunge',clone:'pulse',vampire:'slash',shield:'bash',bow:'draw',laser:'recoil',boomerang:'fling',poison:'bite',dagger:'flurry'};
@@ -1637,8 +1761,10 @@ export class MatchEngine {
     }else attack(this,b,_br*t.cols+_bc,ang);
     if(arch==='clone'&&kit.hitCount%2===0)this.splitColony(b,factor);
     if(arch==='hammer'){
-      this.hitstopFrames=Math.max(this.hitstopFrames,HITSTOP_35MS_FRAMES);
+      this.addHitstop(HITSTOP_HAMMER_MS);
       this.addFx({kind:'crack',x:ix,y:iy,side,angle:ang,life:.38,size:1.2,color:b.color,accent:'#ffb020'});
+      // Fading crater imprint on the captured tiles.
+      this.addFx({kind:'imprint',x:ix,y:iy,side,angle:ang,life:1.5,size:1.25,color:'#211820',accent:'#ffb020'});
     }
     const projectile=arch==='laser'||arch==='boomerang';
     this.emit({type:projectile?'shoot':'hit',side,uid:b.uid,x:ix,y:iy,kind:arch==='hammer'?'slam':projectile?arch:'melee',heavy:arch==='hammer'});
@@ -1748,10 +1874,112 @@ export class MatchEngine {
     return fresh;
   }
 
-  private activeSummonsCount(): number {
+  private activeSummonsCount(side?: number): number {
     let n = 0;
-    for (const s of this.summons) if (s.kind !== 'orb') n++;
+    for (const s of this.summons) if (s.kind !== 'orb' && s.life > 0 && (side === undefined || s.side === side)) n++;
     return n;
+  }
+
+  /** Live visual projectiles (rays + summons + clones) for one fighter. */
+  liveProjectiles(side: number): number {
+    let n = 0;
+    for (const r of this.chains.rays) if (r.side === side) n++;
+    for (const s of this.summons) if (s.side === side && s.life > 0) n++;
+    for (const b of this.bodies) if (b.alive && b.isMini && b.side === side) n++;
+    return n;
+  }
+
+  /** Enforce <=40 live entities per fighter and <=80 total; excess merges into existing entities. */
+  private capProjectiles(): void {
+    for (let guard = 0; guard < 400; guard++) {
+      let dropSide = -1, count = 0;
+      for (let s = 0; s < this.sideCount; s++) {
+        const n = this.liveProjectiles(s);
+        if (n > PER_FIGHTER_PROJECTILES && n > count) { count = n; dropSide = s; }
+      }
+      const total = this.liveProjectiles(0) + (this.sideCount > 1 ? this.liveProjectiles(1) : 0) + (this.sideCount > 2 ? this.liveProjectiles(2) : 0) + (this.sideCount > 3 ? this.liveProjectiles(3) : 0);
+      if (dropSide < 0 && total <= MAX_LIVE_PROJECTILES) break;
+      if (!this.collapseOneProjectile(dropSide >= 0 ? dropSide : undefined)) break;
+    }
+  }
+
+  /** Merge or retire the oldest live projectile; returns false when nothing can be collapsed. */
+  private collapseOneProjectile(onlySide?: number): boolean {
+    const rays = this.chains.rays;
+    let victimIdx = -1, best = -1;
+    for (let i = 0; i < rays.length; i++) {
+      const r = rays[i];
+      if (onlySide !== undefined && r.side !== onlySide) continue;
+      if (r.age > best) { best = r.age; victimIdx = i; }
+    }
+    if (victimIdx >= 0) {
+      const victim = rays[victimIdx];
+      const host = rays.find((r) => r !== victim && r.side === victim.side && r.kind === victim.kind);
+      if (host) host.weight += victim.weight;
+      this.chains.retire(victimIdx);
+      return true;
+    }
+    // No rays: merge the oldest bat into a same-side Mega bat (power preserved).
+    let bat: (typeof this.summons)[number] | null = null;
+    for (const s of this.summons) {
+      if (s.kind !== 'bat' || s.life <= 0) continue;
+      if (onlySide !== undefined && s.side !== onlySide) continue;
+      if (!bat || s.mega < bat.mega) bat = s;
+    }
+    if (bat) {
+      let host: (typeof this.summons)[number] | null = null;
+      for (const s of this.summons) {
+        if (s === bat || s.kind !== 'bat' || s.side !== bat.side || s.life <= 0) continue;
+        if (!host || s.mega > host.mega) host = s;
+      }
+      if (host) { host.mega += bat.mega; host.life = Math.max(host.life, 3); }
+      bat.life = 0;
+      return true;
+    }
+    // No summons: merge the oldest mini clone into a same-side Mega clone.
+    let mini: FighterBody | null = null;
+    for (const b of this.bodies) {
+      if (!b.alive || !b.isMini) continue;
+      if (onlySide !== undefined && b.side !== onlySide) continue;
+      if (!mini || b.megaStacks > mini.megaStacks) mini = b;
+    }
+    if (mini) {
+      const host = this.bodies.find((b) => b !== mini && b.alive && b.isMini && b.side === mini.side);
+      if (host) {
+        host.megaStacks += mini.megaStacks + 1;
+        host.sizeMult = 1 + Math.log1p(host.megaStacks) * 0.16;
+        host.tierPulse = 0.5;
+      }
+      mini.alive = false;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Wildcard Gambler roll with mild shuffle-bag variance: normal rolls stay
+   * uncapped and chaotic, but three 1-2 cell duds in a row never happen.
+   */
+  rollWildcard(max: number, factor: number): number {
+    if (max <= 2) return Math.max(1, max) * factor;
+    if (this.wildBag.length === 0) {
+      this.wildBag = [0.02, 0.22, 0.45, 0.68, 0.92];
+      for (let i = this.wildBag.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng.next() * (i + 1));
+        [this.wildBag[i], this.wildBag[j]] = [this.wildBag[j], this.wildBag[i]];
+      }
+    }
+    const frac = this.wildBag.pop() as number;
+    const roll = 1 + Math.floor(frac * max);
+    if (roll <= 2) {
+      this.wildLowStreak++;
+      if (this.wildLowStreak >= 2) {
+        this.wildLowStreak = 0;
+        const rerolled = Math.max(3, 1 + Math.floor((0.45 + this.rng.next() * 0.5) * max));
+        return rerolled * factor;
+      }
+    } else this.wildLowStreak = 0;
+    return roll * factor;
   }
 
   /** Merge one more unit into the smallest active Mega candidate of the same kind/side. */
@@ -1770,7 +1998,7 @@ export class MatchEngine {
   private spawnBat(owner: FighterBody, count=1): void {
     const side = owner.side;
     count*=this.powerFactor(side);
-    const visual=Math.min(count,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount()));
+    const visual=Math.min(count,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount(side)));
     for(let v=0;v<visual;v++){
     const weight=Math.floor(count/visual)+(v<count%visual?1:0);
     const target = this.pickEnemyTileNear(owner.x, owner.y, side, 2.5, 7.5);
@@ -1778,7 +2006,7 @@ export class MatchEngine {
     const dx = target.x - owner.x;
     const dy = target.y - owner.y;
     const len = Math.hypot(dx, dy) || 1;
-    if (this.activeSummonsCount() >= SQUADRON_MERGE_LIMIT) {
+    if (this.activeSummonsCount(side) >= SQUADRON_MERGE_LIMIT) {
       const mega = this.mergeIntoMega(side, 'bat',weight);
       if (mega) {
         this.addFx({ kind: 'spark', x: mega.x, y: mega.y, side, life: 0.22, size: 0.8, color: '#ef4444', accent: '#ffffff' });
@@ -1874,6 +2102,9 @@ export class MatchEngine {
     s.color=magnet.color;s.accent=magnet.accent;
     magnet.kit.hijacks+=s.mega;
     this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: '#38bdf8', accent: '#fca5a5' });
+    // Electric polarity-swap ring snap + 35ms freeze.
+    this.addFx({ kind: 'hijackSnap', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: magnet.color, accent: '#38bdf8' });
+    this.addHitstop(HITSTOP_HIJACK_MS);
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
     const speed=Math.hypot(s.vx,s.vy)||520;
     const reverse=Math.atan2(-s.vy,-s.vx);
@@ -2014,11 +2245,11 @@ export class MatchEngine {
       powerTilesClaimed: [0, 0],
       comebackWinner: false,
       lowestHp: [this.lowestPct[0] ?? 100, this.lowestPct[1] ?? 100],
-      clutchSide: null,
-      clutchHp: null,
-      clutchTime: null,
-      lastStandSide: null,
-      lastStandTime: null,
+      clutchSide: this.clutchSide,
+      clutchHp: this.clutchHp,
+      clutchTime: this.clutchTime,
+      lastStandSide: this.lastStandSide,
+      lastStandTime: this.lastStandTime,
       lowHpSeen: [false, false],
       lowHpRecovered: [false, false],
       sub15ComebackSides: [false, false],

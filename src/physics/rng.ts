@@ -50,6 +50,29 @@ export class Rng {
   }
 }
 
+/**
+ * Shuffle-bag deck: draws every item once in random order before reshuffling.
+ * Guarantees variety without ever repeating an item until the deck is empty.
+ */
+export class ShuffleBag<T> {
+  private deck: T[] = [];
+
+  constructor(private readonly items: readonly T[], private readonly rng: Rng) {}
+
+  draw(): T {
+    if (this.deck.length === 0) {
+      this.deck = this.items.slice();
+      for (let i = this.deck.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng.next() * (i + 1));
+        [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
+      }
+    }
+    return this.deck.pop() as T;
+  }
+
+  get remaining(): number { return this.deck.length; }
+}
+
 /** Hash up to four integers into a 32-bit seed (xmur3-style mixing). */
 export function hashSeed(...parts: number[]): number {
   let h = 1779033703 ^ parts.length;

@@ -386,8 +386,10 @@ export class TerritoryGrid {
     if(!this.lockActive || time+1e-7<this.nextLockWave)return 0;
     this.nextLockWave=time+.25;
     const eligible:number[]=[];
+    // Lock-In hold shortens from 4.0s to 2.5s after 1:10.
+    const hold = time >= 70 ? 2.5 : 4.0;
     for(let i=0;i<this.total;i++){
-      if(this.locked[i] || this.cutKind[i] || time-this.heldSince[i]<10-1e-7)continue;
+      if(this.locked[i] || this.cutKind[i] || time-this.heldSince[i]<hold-1e-7)continue;
       if(CELLS[i].edges.some(e=>e.neighbor<0 || (this.locked[e.neighbor] && this.owners[e.neighbor]===this.owners[i])))eligible.push(i);
     }
     let newly=0;

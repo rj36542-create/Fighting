@@ -15,16 +15,17 @@ function setShare(e:MatchEngine,n:number){
 {
   const e=make('sword'),b=e.getPrimary(0)!,x=intern(e);
   assert.equal(b.baseSpeed,getFighter('sword')!.baseSpeed*1.35);
-  e.time=20;setShare(e,57);assert.equal(e.powerFactor(0),1);
-  setShare(e,56);assert.equal(e.desperationRemaining(0),60);assert.equal(e.powerFactor(0),2);
+  e.time=5;setShare(e,57);assert.equal(e.powerFactor(0),1);
+  setShare(e,56);assert.equal(e.desperationRemaining(0),6);assert.equal(e.powerFactor(0),2);
   assert.equal(e.movementSpeed(b),b.baseSpeed*2*b.arenaBoost);
-  e.time=30;setShare(e,150);assert.equal(e.desperationRemaining(0),50);
-  e.time=35;setShare(e,56);assert.equal(e.desperationRemaining(0),45);
-  e.time=79.999;assert(e.desperationActive(0));e.time=80;assert(!e.desperationActive(0));
-  x.updateDesperation(0);assert.equal(e.desperationRemaining(0),60);
-  e.time=140;x.updateDesperation(0);assert(!e.desperationActive(0));
-  assert.equal(e.drainEvents().filter(v=>v.type==='last_stand').length,2);
-  console.log('PASS exactly 60s, <=12% threshold, 2x movement, >30% rearm, no stacking or repeated low-episode activation');
+  e.time=8;setShare(e,150);assert.equal(e.desperationRemaining(0),3);
+  e.time=10;setShare(e,56);assert.equal(e.desperationRemaining(0),1);
+  e.time=10.999;assert(e.desperationActive(0));e.time=11;assert(!e.desperationActive(0));
+  // Once per fighter: recovering and dropping low again never re-arms the clutch.
+  x.updateDesperation(0);assert.equal(e.desperationRemaining(0),0);
+  e.time=40;setShare(e,150);setShare(e,56);assert(!e.desperationActive(0));
+  const ev=e.drainEvents();assert.equal(ev.filter(v=>v.type==='last_stand').length,1);assert.equal(ev.filter(v=>v.type==='clutch').length,1);
+  console.log('PASS exactly 6s clutch, <=12% threshold, 2x movement/power, once per fighter');
 }
 // Compare actual attack geometry/weighted summon production, not match results.
 const archs:Archetype[]=['sword','hammer','vampire','laser','clone','shield','poison','bow','boomerang','dagger','magnet','wildcard'];
