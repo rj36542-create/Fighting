@@ -71,7 +71,7 @@ export const MAX_FRAMES = 10800; // legacy caller safety timeout; normal matches
 export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','neon_blackout','shockwave_bounce'] as const;
 export type ArenaSurgeKind = typeof SURGE_SEQUENCE[number];
 export const SURGE_LABELS:Record<ArenaSurgeKind,string> = {
-  hyper_speed:'HYPER SPEED',double_impact:'DOUBLE IMPACT',frontline_orb:'FRONTLINE ORB',neon_blackout:'NEON BLACKOUT',shockwave_bounce:'SHOCKWAVE BOUNCE',
+  hyper_speed:'⚡ HYPER TRAIL',double_impact:'DOUBLE IMPACT',frontline_orb:'FRONTLINE ORB',neon_blackout:'NEON BLACKOUT',shockwave_bounce:'SHOCKWAVE BOUNCE',
 };
 export const EVOLUTION_STAGES = ['BASE','AWAKENED','OVERCHARGED','ASCENDED','MYTHIC'] as const;
 export function evolutionStage(hits:number):number {return hits>=48?4:hits>=26?3:hits>=12?2:hits>=4?1:0;}

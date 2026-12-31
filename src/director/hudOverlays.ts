@@ -556,6 +556,10 @@ export class HudRenderer {
       if(side){ctx.fillStyle='#111418';ctx.fillRect(left,24,2,77);}
       drawFighterBadge(ctx,left+33,36,18,colors[side],def.accent,{emblem:e.liveArchetype(side)});
       drawText(ctx,def.name,left+57,36,{size:e.sideCount>2?29:34,role:'display',align:'left',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-83,minSize:16});
+      // Short plain-English power hook right-aligned on the name row, clear of the big % readout.
+      if(columns>=380){
+        drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),left+columns-8,35,{size:14,role:'mono',weight:800,fill:withAlpha(colors[side],0.95),align:'right',strokeWidth:0,shadow:null,maxWidth:columns/2-95,minSize:10});
+      }
       for(let i=0;i<stage;i++){
         ctx.fillStyle=colors[side];ctx.beginPath();ctx.arc(left+columns-16-i*8,53,2.7,0,Math.PI*2);ctx.fill();
       }
