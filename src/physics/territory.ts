@@ -38,6 +38,7 @@ export class TerritoryGrid {
 
   readonly owners: Uint8Array;
   readonly flipTimers: Float32Array;
+  readonly reconnectTimers: Float32Array;
   readonly armor: Uint8Array;
   readonly infected: Uint8Array;
   readonly locked: Uint8Array;
@@ -71,6 +72,7 @@ export class TerritoryGrid {
     this.trackFlips = trackFlips;
     this.owners = new Uint8Array(this.total);
     this.flipTimers = new Float32Array(this.total);
+    this.reconnectTimers = new Float32Array(this.total);
     this.armor = new Uint8Array(this.total);
     this.infected = new Uint8Array(this.total);
     this.locked = new Uint8Array(this.total);
@@ -101,7 +103,7 @@ export class TerritoryGrid {
           owner = r < this.rows / 2 ? 0 : 1;
         }
         this.owners[idx] = owner;
-        this.flipTimers[idx] = 0;
+        this.flipTimers[idx] = 0;this.reconnectTimers[idx]=0;
         this.armor[idx] = 0;
         this.infected[idx] = 0;
         c[owner]++;
@@ -404,6 +406,7 @@ export class TerritoryGrid {
 
   step(time: number, _rng: Rng, _poisonBleedRate: number): { spawnedPowerTile: PowerTileState | null } {
     for (let i = 0; i < this.total; i++) {
+      if(this.reconnectTimers[i]>0)this.reconnectTimers[i]=Math.max(0,this.reconnectTimers[i]-1/60);
       if (this.flipTimers[i] > 0) this.flipTimers[i] = Math.max(0, this.flipTimers[i] - 1 / 60);
     }
     for (let i = this.toxicPools.length - 1; i >= 0; i--) {

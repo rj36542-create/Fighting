@@ -3,7 +3,7 @@ import { DT, DIRECTOR } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
 import { getFighter } from '../fighters/registry';
 import { type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
-import { MatchEngine, SURGE_LABELS, EVOLUTION_STAGES, type ArenaSurgeKind, type EngineEvent, type MatchSummary } from '../physics/engine';
+import { MatchEngine, SURGE_LABELS, type ArenaSurgeKind, type EngineEvent, type MatchSummary } from '../physics/engine';
 import { clamp, Rng } from '../physics/rng';
 import { PhysicsCards } from '../render25d/physicsCards';
 import { WorldRenderer } from '../render25d/worldRenderer';
@@ -102,7 +102,6 @@ export class Director {
   private readonly rankB: number | null;
   private readonly ranksBefore: Record<string, number>;
   private bannerSeq = 0;
-  private lastSupplyShowcase=-100;
 
   // Cue bookkeeping (deterministic, frame-based).
   private introCues = new Set<string>();
@@ -115,8 +114,6 @@ export class Director {
   private lastRepelSfxAt = -10;
   private lastCloneSfxAt = -10;
   private lastMiniSfxAt = -10;
-  private lastSwapBannerAt = -10;
-  private lastLavaBannerAt = -10;
   private comboCount = 0;
   private comboSide = -1;
   private lastComboAt = -10;
@@ -280,24 +277,8 @@ export class Director {
   }
 
   private addBanner(kind: string, title: string, subtitle: string | undefined, color: string, duration: number): void {
-    this.banners=this.banners.filter(b=>b.startT+b.duration>this.timelineT);
-    const timed=['arena_start','surge_warning','surge_start','lock_start','final_countdown','weapon_swap'].includes(kind);
-    const supply=kind==='supply_unstable'||kind==='supply_reconnect';
-    if(supply){
-      if(this.timelineT-this.lastSupplyShowcase<3||this.banners.length>0)return;
-      this.lastSupplyShowcase=this.timelineT;
-    }
-    if(timed){
-      // Clock-driven events announce on the exact frame, even when an
-      // evolution or repeated supply-line warning is already on screen.
-      const queued=this.banners.filter(b=>b.kind==='evolution'&&(b.startT>=this.timelineT||this.timelineT-b.startT<.6));
-      this.banners=[{id:++this.bannerSeq,kind,title,subtitle,color,startT:this.timelineT,duration}];
-      let at=this.timelineT+duration+.035;
-      for(const b of queued){this.banners.push({...b,startT:at});at+=b.duration+.035;}
-      return;
-    }
-    const startT=Math.max(this.timelineT,...this.banners.map(b=>b.startT+b.duration+.035));
-    this.banners.push({ id: ++this.bannerSeq, kind, title, subtitle, color, startT, duration });
+    // The one combat announcement is a bounded upper-strip surge stamp.
+    this.banners=[{id:++this.bannerSeq,kind,title,subtitle,color,startT:this.timelineT,duration}];
   }
 
   private setMicro(sec: number): void {
@@ -349,7 +330,6 @@ export class Director {
     this.exitT = 0;
     this.fightElapsed = 0;
     this.fightStartAt = this.timelineT;
-    this.addBanner('arena_start',this.arenaTheme.toUpperCase()+' ARENA',this.engine.sideCount+' FIGHTERS · '+this.chaos.name,'#f8d78b',1.05);
     this.playSfx('bell_start', { gain: 0.78 });
     this.playSfx('crowd_roar', { gain: 0.32 });
     this.renderer.camera.posLambda = 6.2;
@@ -416,6 +396,8 @@ export class Director {
           this.playSfx('tile_tick',{gain:.3,pitch:1+this.fxRng.range(-.08,.08)});
         }
         break;
+      case 'last_stand':
+        this.playSfx('last_stand',{gain:.95});break;
       case 'evolution':
         this.playSfx('evolution_stinger',{gain:.9,pitch:1+Number(ev.value??1)*.08});break;
       case 'surge_warning':
@@ -623,46 +605,8 @@ export class Director {
   }
 
   private bannerForEvent(ev: EngineEvent): void {
-    switch (ev.type) {
-      case 'evolution':{
-        const side=ev.side??0, stage=Number(ev.value??1);
-        this.addBanner('evolution',EVOLUTION_STAGES[stage]??'EVOLUTION',this.engine.defs[side].name+' · EVOLUTION',this.engine.sideColors[side],1.05);
-        break;
-      }
-      case 'surge_warning':
-        this.addBanner('surge_warning','SURGE INCOMING','NEXT · '+SURGE_LABELS[ev.value as ArenaSurgeKind],'#ffda75',1.05);break;
-      case 'surge_start':
-        this.addBanner('surge_start',SURGE_LABELS[ev.value as ArenaSurgeKind],'CHAOS SURGE · 5 SECONDS','#85e9ff',1.05);break;
-      case 'surge_orb_collect':
-        this.addBanner('overdrive','OVERDRIVE',this.engine.defs[ev.side??0].name+' · 5 SECONDS','#ffe5a3',1.05);break;
-      case 'lock_start':
-        this.addBanner('lock_start','LOCK-IN','10s HOLD · LOCK HALF TO WIN','#f9d989',1.05);break;
-      case 'supply_unstable':
-        if(!this.banners.some(b=>b.kind==='supply_unstable'&&b.startT+b.duration>this.timelineT))this.addBanner('supply_unstable','SUPPLY LINE CUT','RECONNECT WITHIN 3s','#ffc268',1.05);break;
-      case 'supply_reconnect':
-        if(!this.banners.some(b=>b.kind==='supply_reconnect'&&b.startT+b.duration>this.timelineT))this.addBanner('supply_reconnect','RECONNECTED','TERRITORY SAVED','#96ffcd',1.05);break;
-      case 'final_countdown':
-        if(ev.value==='3')this.addBanner('final_countdown','FINAL COUNT','CURRENT + AVERAGE CELLS','#e5edff',1.05);break;
-      case 'sudden_death':
-        this.addBanner('sudden_death', 'SUDDEN DEATH!', 'WALLS CLOSING · CAPTURE SURGE', '#ff5a4e', 1.85);
-        this.setMicro(0.55);
-        break;
-      case 'weapon_swap':
-        if (this.timelineT - this.lastSwapBannerAt > 1.25) {
-          this.lastSwapBannerAt = this.timelineT;
-          this.addBanner('weapon_swap', 'WEAPON SWAP!', 'WEAPONS & POWERS EXCHANGED', '#32d6ff', 1.35);
-        }
-        break;
-      case 'lava_spread':
-        if (this.timelineT - this.lastLavaBannerAt > 1.5) {
-          this.lastLavaBannerAt = this.timelineT;
-          this.addBanner('lava_spread', 'LAVA CLOSING IN!', 'PUSH TOWARD THE CENTER!', '#ff7a2f', 1.15);
-          this.setMicro(0.3);
-        }
-        break;
-      default:
-        break;
-    }
+    if(ev.type==='surge_start')this.addBanner('surge_start',SURGE_LABELS[ev.value as ArenaSurgeKind],undefined,'#85e9ff',1.2);
+    if(ev.type==='sudden_death')this.setMicro(.55);
   }
 
   /* -------------------------------- KO ------------------------------ */

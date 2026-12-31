@@ -1,7 +1,7 @@
-import { showcasePose, springEase, climbEase } from './motionGraphics';
-import { SURGE_LABELS, EVOLUTION_STAGES, evolutionStage } from '../physics/engine';
+import { stampPose, springEase, climbEase } from './motionGraphics';
+import { SURGE_LABELS, evolutionStage } from '../physics/engine';
 import { POWER_LABELS } from '../fighters/powerLabels';
-import { DIRECTOR, SAFE, VIEW } from '../config/layout';
+import { ARENA, DIRECTOR, SAFE, VIEW } from '../config/layout';
 import { PALETTE } from '../config/palette';
 import { getFighter } from '../fighters/registry';
 import type { ChaosRuleDef, FighterDef } from '../fighters/types';
@@ -274,7 +274,7 @@ export class HudRenderer {
       this.drawIntro(ctx, s);
     } else if (s.phase === 'fight') {
       this.drawFightHud(ctx, s);
-      this.drawShowcase(ctx,s);
+      this.drawSurgeStamp(ctx,s);
     } else if (s.phase === 'ko') {
       this.drawKo(ctx, s);
     } else {
@@ -518,67 +518,57 @@ export class HudRenderer {
 
   private drawFightHud(ctx: CanvasRenderingContext2D, s: HudState): void {
     const e=s.engine,t=e.territory,colors=e.sideColors;
-    const margin=30,width=1020,columns=width/e.sideCount;
-    drawCard(ctx,margin,47,width,259,25,{fill:'#0d1421',stroke:'#43526a',strokeWidth:2,shadowY:0});
+    const margin=28,width=1024,columns=width/e.sideCount;
+    // Fixed logical bands shared by live canvas and export. The board starts
+    // at y=225; this card never occupies the surge strip or the arena.
+    drawCard(ctx,margin,10,width,126,15,{fill:'#22282c',stroke:'#080a0d',strokeWidth:4,shadowColor:'#08090a',shadowY:4});
     for(let side=0;side<e.sideCount;side++){
       const def=e.defs[side],b=e.getPrimary(side),left=margin+side*columns,cx=left+columns/2;
-      drawFighterBadge(ctx,left+40,82,23,colors[side],def.accent,{emblem:e.liveArchetype(side)});
-      drawText(ctx,def.name,left+72,82,{size:33,role:'display',align:'left',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-83,minSize:17});
-      drawText(ctx,Math.round(t.pct(side))+'%',cx,143,{size:e.sideCount>2?66:80,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-14});
-      const hits=b?.kit.hitCount??0;
-      drawText(ctx,b?.alive?EVOLUTION_STAGES[evolutionStage(hits)]+' · LV. '+(hits+1):'ELIMINATED',cx,198,{size:25,role:'mono',weight:800,fill:'#e9f1ff',strokeWidth:0,shadow:null,maxWidth:columns-12,minSize:12});
-      if(b?.alive&&b.surge>.05)drawText(ctx,'LAST STAND',cx,223,{size:18,role:'mono',weight:800,fill:'#ffdb80',strokeWidth:0,shadow:null,maxWidth:columns-12});
+      const stage=evolutionStage(b?.evolutionHits??0),buff=e.desperationActive(side);
+      if(side){ctx.fillStyle='#111418';ctx.fillRect(left,24,2,77);}
+      drawFighterBadge(ctx,left+33,36,18,colors[side],def.accent,{emblem:e.liveArchetype(side)});
+      drawText(ctx,def.name,left+57,36,{size:e.sideCount>2?29:34,role:'display',align:'left',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-83,minSize:16});
+      for(let i=0;i<stage;i++){
+        ctx.fillStyle=colors[side];ctx.beginPath();ctx.arc(left+columns-16-i*8,53,2.7,0,Math.PI*2);ctx.fill();
+      }
+      const value=Math.round(t.pct(side))+'%';
+      if(e.finalReveal&&e.finalCountStarted!==null){
+        const avg=e.averageCells[side]*clamp((e.time-e.finalCountStarted-3)/1.05,0,1);
+        drawText(ctx,t.counts[side]+' + '+avg.toFixed(1),cx,81,{size:33,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-20,minSize:14});
+      }else{
+        const valueX=cx-(buff?28:0),used=drawText(ctx,value,valueX,82,{size:e.sideCount>2?53:65,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-(buff?69:12)});
+        if(buff){const x=Math.min(left+columns-51,valueX+measureText(ctx,value,{size:used,role:'display'})/2+9);drawCard(ctx,x-5,69,48,28,7,{fill:'#4d2a0a',stroke:'#ffdc83',strokeWidth:2,shadowY:0});
+          drawText(ctx,'2×',x+19,83,{size:22,role:'mono',weight:800,fill:'#fff4ac',strokeWidth:0,shadow:null});}
+      }
     }
-    const x=margin+16,y=242,w=width-32,h=24;
-    ctx.save();roundRectPath(ctx,x,y,w,h,12);ctx.clip();
+    const x=margin+13,y=117,w=width-26,h=10;
+    ctx.save();roundRectPath(ctx,x,y,w,h,5);ctx.clip();
     let offset=x;
     for(let i=0;i<e.sideCount;i++){
       const span=w*t.frac(i);ctx.fillStyle=colors[i];ctx.fillRect(offset,y,span,h);offset+=span;
-      if(i<e.sideCount-1){ctx.fillStyle='#fff';ctx.fillRect(offset-2,y,4,h);}
+      if(i<e.sideCount-1&&span>0){ctx.fillStyle='#fff';ctx.fillRect(offset-1,y,2,h);}
     }
     ctx.restore();
-    const cut=Array.from(t.cutSince).filter((v,i)=>t.cutKind[i]===2&&v>=0);
-    let label=formatClock(e.time);
-    if(e.finalCountStarted!==null){
-      label=e.countdown>0?'FINAL COUNT IN '+e.countdown:'FINAL COUNT';
-      if(e.finalReveal)for(let side=0;side<e.sideCount;side++){
-        const cx=margin+(side+.5)*columns,avg=e.averageCells[side]*clamp((e.time-e.finalCountStarted-3)/1.05,0,1);
-        drawCard(ctx,margin+side*columns+8,109,columns-16,123,13,{fill:'#141b29',stroke:colors[side],strokeWidth:2,shadowY:0});
-        drawText(ctx,t.counts[side]+' + '+avg.toFixed(1)+' AVG',cx,144,{size:25,role:'mono',weight:800,fill:'#fff',strokeWidth:0,shadow:null,maxWidth:columns-20,minSize:14});
-        drawText(ctx,(t.counts[side]+avg).toFixed(1),cx,198,{size:42,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-20});
-      }
-    }else if(cut.length)label+=' · CUT OFF '+Math.max(0,3-(e.time-Math.min(...cut))).toFixed(1)+'s';
-    else if(t.lockActive)label+=' · LOCKED '+t.lockedCounts.slice(0,e.sideCount).join(' / ');
-    drawText(ctx,label,540,286,{size:25,role:'mono',weight:800,fill:'#dce7f9',strokeWidth:0,shadow:null,maxWidth:width-24,minSize:16});
-    const warning=e.surgeWarning,active=e.arenaSurge,over=e.overdriveSide;
-    if(warning||active||over!==null){
-      const remain=warning?warning.start-e.time:over!==null?e.overdriveUntil-e.time:active!.end-e.time;
-      const title=warning?'SURGE INCOMING':over!==null?'OVERDRIVE':SURGE_LABELS[active!.kind];
-      const color=warning?'#ffda75':'#86eaff';
-      drawCard(ctx,110,3,860,38,12,{fill:'#0d1929',stroke:color,strokeWidth:2,shadowY:0});
-      drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',540,21,{size:26,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:820});
-      ctx.fillStyle=color;ctx.fillRect(125,36,830*clamp(remain/(warning?1.5:5),0,1),4);
-    }
+    const label=e.finalCountStarted!==null?(e.countdown>0?'FINAL · '+e.countdown:'FINAL COUNT'):formatClock(e.time);
+    drawText(ctx,label,540,153,{size:23,role:'mono',weight:800,fill:'#e7e5dc',strokeWidth:0,shadow:null,maxWidth:400});
   }
 
-  private drawShowcase(ctx:CanvasRenderingContext2D,s:HudState):void {
-    const banner=s.banners.find(b=>s.timelineT>=b.startT&&s.timelineT<b.startT+b.duration);
-    if(!banner)return;
-    const p=showcasePose(s.timelineT-banner.startT,banner.duration);
+  private drawSurgeStamp(ctx:CanvasRenderingContext2D,s:HudState):void {
+    const e=s.engine,warning=e.surgeWarning,active=e.arenaSurge;
+    if(!warning&&!active)return;
+    const remain=warning?warning.start-e.time:active!.end-e.time;
+    const title=warning?'SURGE INCOMING':SURGE_LABELS[active!.kind];
+    const color=warning?'#ffdb80':'#a4f6ff';
+    const p=warning?{alpha:.92,scale:.63,rotation:0}:stampPose(e.time-active!.start);
     ctx.save();
-    // A sharp edge pulse frames the board; only this card briefly overlays
-    // the upper-middle combat zone, never the fixed HUD.
-    ctx.globalAlpha=Math.min(1,p.edge)*.85;ctx.strokeStyle=banner.color;ctx.lineWidth=14;
-    ctx.shadowColor=banner.color;ctx.shadowBlur=36;roundRectPath(ctx,25,324,1030,1452,18);ctx.stroke();
-    ctx.shadowBlur=0;
-    ctx.globalAlpha=clamp(p.alpha,0,1);ctx.translate(540,700+p.offset);ctx.scale(p.scale,p.scale);
-    drawCard(ctx,-480,-108,960,216,24,{fill:'rgba(8,14,26,.95)',stroke:banner.color,strokeWidth:4,shadowColor:'#06101a',shadowY:9});
-    ctx.fillStyle=banner.color;ctx.fillRect(-457,-83,clamp(p.sweep,0,1)*914,5);
-    drawText(ctx,banner.subtitle??'',0,-44,{size:29,role:'mono',weight:800,fill:hudInk(banner.color),strokeWidth:0,shadow:null,maxWidth:900,minSize:20});
-    drawText(ctx,banner.title,0,33,{size:76,role:'display',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:910,minSize:38});
+    // Hard clip guarantees even GSAP overshoot cannot enter the arena or timer.
+    ctx.beginPath();ctx.rect(22,166,1036,ARENA.y-17-166);ctx.clip();
+    ctx.translate(540,186);ctx.rotate(p.rotation);ctx.scale(p.scale,p.scale);ctx.globalAlpha=clamp(p.alpha,0,1);
+    drawCard(ctx,-285,-16,570,32,7,{fill:'#283237',stroke:color,strokeWidth:2.5,shadowColor:'#080a0b',shadowY:3});
+    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-1,{size:24,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:548,minSize:16});
+    ctx.fillStyle=color;ctx.fillRect(-270,11,540*clamp(remain/(warning?1.5:5),0,1),2.5);
     ctx.restore();
   }
-
 
   private drawKo(ctx: CanvasRenderingContext2D, s: HudState): void {
     const o = s.outro;
@@ -598,8 +588,10 @@ export class HudRenderer {
     const reason=s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
     ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
     ctx.shadowColor=color;ctx.shadowBlur=24;
-    drawCard(ctx,-445,-177,890,340,30,{fill:'#101827',stroke:color,strokeWidth:4,shadowY:0});
+    drawCard(ctx,-445,-177,890,340,30,{fill:'#292d30',stroke:'#0b0d10',strokeWidth:7,shadowColor:'#060709',shadowY:12});
     ctx.shadowBlur=0;
+    ctx.fillStyle=color;ctx.fillRect(-416,-150,832,8);
+    ctx.fillStyle='#f5e7c9';ctx.fillRect(-416,138,832,4);
     drawText(ctx,reason,0,-125,{size:28,role:'mono',weight:800,fill:'#dce7fa',strokeWidth:0,shadow:null,maxWidth:830});
     drawText(ctx,'VICTORY',0,-47,{size:100,role:'display',fill:'#fff',strokeWidth:0,shadow:null,maxWidth:810});
     drawFighterBadge(ctx,-320,65,48,color,o.winnerDef.accent,{emblem:o.winnerDef.archetype});
@@ -683,7 +675,7 @@ export class HudRenderer {
     const panelOff = (1 - Math.min(1, springSlide(t, 0.45))) * 700;
     ctx.save();
     ctx.translate(0, panelOff);
-    drawCard(ctx, G.x, G.panelY, G.w, G.panelH, 26, { fill: 'rgba(20, 27, 43, 0.97)', stroke: '#2d3a55', strokeWidth: 4, shadowColor: '#04060c', shadowY: 12 });
+    drawCard(ctx, G.x, G.panelY, G.w, G.panelH, 26, { fill: '#292d30', stroke: '#080b0e', strokeWidth: 7, shadowColor: '#04060c', shadowY: 12 });
     ctx.save();
     roundRectPath(ctx, G.x + 4, G.panelY + 4, G.w - 8, G.panelH - 8, 23);
     ctx.clip();
@@ -722,7 +714,7 @@ export class HudRenderer {
       ctx.globalAlpha = stripAppear;
       ctx.translate(0, off);
       const sy = lay.stripY;
-      drawCard(ctx, G.x, sy, G.w, G.stripH, 24, { fill: 'rgba(20, 27, 43, 0.96)', stroke: 'rgba(255, 207, 63, 0.42)', strokeWidth: 3.5, shadowColor: '#04060c', shadowY: 9 });
+      drawCard(ctx, G.x, sy, G.w, G.stripH, 24, { fill: '#292d30', stroke: '#0a0b0c', strokeWidth: 5, shadowColor: '#04060c', shadowY: 9 });
       drawText(ctx, 'STILL IN THE ARENA', G.x + 24, sy + 27, { size: 28, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left' });
       const cnt = `${o.summary.remaining.length} REMAINING`;
       drawText(ctx, cnt, G.x + G.w - 24, sy + 28, { size: 21, role: 'mono', weight: 800, fill: PALETTE.paper, align: 'right', strokeWidth: 0, shadow: null });
@@ -821,10 +813,10 @@ export class HudRenderer {
     const plateH = compact ? h - 12 : h - 4;
     const plateY = compact ? y + 6 : y + 2;
     roundRectPath(ctx, x, plateY, w, plateH, 18);
-    ctx.fillStyle = isWinner ? '#3a2f12' : isLoser ? '#221c28' : '#1b2438';
+    ctx.fillStyle = isWinner ? '#514020' : isLoser ? '#353033' : '#323735';
     ctx.fill();
     ctx.lineWidth = isWinner ? 4 : 2;
-    ctx.strokeStyle = isWinner ? PALETTE.gold : 'rgba(255,255,255,0.07)';
+    ctx.strokeStyle = isWinner ? PALETTE.gold : '#0d1010';
     ctx.stroke();
     if (isWinner) {
       // Subtle moving shine on the winner row.

@@ -149,11 +149,13 @@ export class JuiceSystem {
   }
 
   sparkBurst(x: number, y: number, color: string, accent: string, count: number, speedMin: number, speedMax: number, baseAngle?: number): void {
+    const limit=Math.max(1,48-this.fragments.length);
+    while(this.sparks.length>limit)this.sparkPool.push(this.sparks.shift()!);
     for (let i = 0; i < count; i++) {
       const a = baseAngle !== undefined ? baseAngle + this.rng.range(-0.9, 0.9) : this.rng.range(0, Math.PI * 2);
       const sp = this.rng.range(speedMin, speedMax);
       const maxLife = this.rng.range(0.22, 0.48);
-      const reusable=this.sparks.length>=48?this.sparks.shift()!:this.sparkPool.pop()??({} as Spark);
+      const reusable=this.sparks.length>=limit?this.sparks.shift()!:this.sparkPool.pop()??({} as Spark);
       this.sparks.push(Object.assign(reusable,{
         x,
         y,
@@ -218,11 +220,12 @@ export class JuiceSystem {
 
   /** Shatter a defeated fighter's puck into 2.5D fragments. */
   shatter(body: Pick<FighterBody, 'x' | 'y' | 'color' | 'accent' | 'radius'>, count = 11): void {
-    const floorY = Math.min(1470, body.y + body.radius + this.rng.range(60, 110));
+    const floorY = Math.min(1770, body.y + body.radius + this.rng.range(60, 110));
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + this.rng.range(-0.25, 0.25);
       const sp = this.rng.range(260, 760);
       const maxLife = this.rng.range(1.25, 1.75);
+      if(this.fragments.length>=24)this.fragments.shift();
       this.fragments.push({
         x: body.x + Math.cos(a) * body.radius * 0.35,
         y: body.y + Math.sin(a) * body.radius * 0.25,
@@ -316,12 +319,14 @@ export class JuiceSystem {
         break;
       }
       case 'clone_spawn': {
-        this.addRing(x, y, 8, 70, 0.34, '#c084fc', 7);
+        this.addRing(x, y, 6, 38, 0.20, '#a7f7ff', 3);
         break;
       }
       case 'mini_ko': {
-        this.shatter({ x, y, color: '#c084fc', accent: '#f3e8ff', radius: 22 }, 6);
-        this.addRing(x, y, 10, 90, 0.32, '#e9d5ff', 6);
+        // Mini eliminations can occur hundreds of times. They must never
+        // allocate long-lived purple KO debris; only bounded tiny pops.
+        this.sparkBurst(x,y,ev.kind==='bat'?'#ff8da6':'#8ef5ff','#fff',3,65,170);
+        this.addRing(x,y,3,24,.14,'#f5ffff',2);
         break;
       }
       case 'power_double': {

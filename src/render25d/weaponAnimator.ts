@@ -42,10 +42,12 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
   // Last Stand is a subtle additive aura; only a real Clone core gets the
   // bright crown outline. No solid puck or disc is introduced.
   if(b.surge>.01){
-    ctx.save();const r=b.radius*2.7;
+    ctx.save();const r=b.radius*3.9;
     const glow=ctx.createRadialGradient(b.x,b.y,r*.15,b.x,b.y,r);
-    glow.addColorStop(0,'rgba(255,255,255,.22)');glow.addColorStop(.48,b.color+'88');glow.addColorStop(1,b.color+'00');
-    ctx.globalAlpha=b.surge*.8;ctx.fillStyle=glow;ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);ctx.fill();ctx.restore();
+    glow.addColorStop(0,'rgba(255,246,190,.32)');glow.addColorStop(.44,'rgba(255,170,42,.82)');glow.addColorStop(.73,b.color+'b0');glow.addColorStop(1,b.color+'00');
+    ctx.globalAlpha=b.surge*.95;ctx.fillStyle=glow;ctx.beginPath();ctx.arc(b.x,b.y,r,0,Math.PI*2);ctx.fill();
+    if(!b.isMini){ctx.strokeStyle='#fff0ab';ctx.lineWidth=2.5;ctx.beginPath();for(let i=0;i<=24;i++){const a=i*Math.PI/12+time*2.2,rad=r*(.68+.12*Math.sin(i*5+time*23));const x=b.x+Math.cos(a)*rad,y=b.y+Math.sin(a)*rad;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.stroke();}
+    ctx.restore();
   }
 
   if(b.isMini){
@@ -58,14 +60,14 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
     if(b.megaStacks>0){ctx.strokeStyle=b.color;ctx.beginPath();ctx.arc(0,0,b.radius*2.05,0,Math.PI*2);ctx.stroke();}
     ctx.restore();return;
   }
-  const stage=evolutionStage(b.kit.hitCount);
-  const size=b.radius*4.9*(b.isMini?b.sizeMult:1);
+  const stage=evolutionStage(b.evolutionHits);
+  const size=b.radius*5.32*(b.isMini?b.sizeMult:1);
   const ang=b.aimTimer>0?b.weaponAngle:b.heading;
   const draw=(x:number,y:number,alpha:number,rot:number,ghost=false)=>{
     ctx.save();ctx.translate(x,y);
     ctx.globalAlpha*=alpha;
-    ctx.shadowColor=ghost?b.color:'rgba(0,0,0,.66)';
-    ctx.shadowBlur=ghost?9:6;ctx.shadowOffsetY=ghost?0:5;
+    ctx.shadowColor=ghost?b.color:'rgba(0,0,0,.88)';
+    ctx.shadowBlur=ghost?9:7;ctx.shadowOffsetY=ghost?0:8;
     ctx.rotate(rot);ctx.scale(p.sx,p.sy);
     const py=size*p.pivot;
     ctx.translate(0,py);ctx.rotate((p.rotation-rot)*.2);ctx.translate(0,-py);

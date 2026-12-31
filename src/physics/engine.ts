@@ -23,7 +23,11 @@ import { CELLS, cellAt, traceCells, type CellEdge } from './boardGeometry';
 /* ------------------------------------------------------------------ */
 
 export const MIN_SPEED = 240;
-export const MAX_SPEED = 720; // Normal cruise only; power scaling is never limited.
+/** Legacy offline balance-script comparison reference; never used by physics. */
+export const MAX_SPEED = 720;
+export const DESPERATION_SECONDS = 60;
+export const DESPERATION_THRESHOLD = .12;
+export const DESPERATION_REARM = .30;
 export const WALL_RESTITUTION = 1.0;
 export const DOUBLE_INTERVAL_SECONDS = 5.0;
 export const WIN_TERRITORY_PCT = 100.0;
@@ -183,6 +187,7 @@ export interface FighterBody {
   isMini: boolean;
   weaponCount: number;
   tierPulse: number;
+  evolutionHits: number;
   /** Extra merged clones stacked into this body (combined power = 1 + megaStacks). */
   megaStacks: number;
   durability: number;
@@ -558,7 +563,9 @@ export class MatchEngine {
   private firstHitScaleLabel = '';
   private clonesSpawned = 0;
   private maxSpeedSeen = 0;
-  private minSpeedSeen = MAX_SPEED;
+  private minSpeedSeen = Infinity;
+  private readonly desperationUntil = [0,0,0,0];
+  private readonly desperationArmed = [true,true,true,true];
   private sawOvertime = false;
   private sawSuddenDeath = false;
   private sweepFrames = 0;
@@ -672,6 +679,7 @@ export class MatchEngine {
     const accent = def.accent;
     const launch:Partial<Record<Archetype,number>>={dagger:-.55,hammer:.67,shield:.14,bow:1.1,clone:-.3,laser:-.8,vampire:.45};
     const ang = (side%2?Math.PI:0)+(launch[def.archetype]??0)+this.rng.range(-.48,.48);
+    const launchSpeed=def.baseSpeed*1.35*(role==='clone'?1.12:1);
     const body: FighterBody = {
       uid: this.nextUid++,
       side,
@@ -690,8 +698,8 @@ export class MatchEngine {
       y: clamp(y, ARENA.y + 24, ARENA.y + ARENA.h - 24),
       prevX: x,
       prevY: y,
-      vx: Math.cos(ang) * def.baseSpeed,
-      vy: Math.sin(ang) * def.baseSpeed,
+      vx: Math.cos(ang) * launchSpeed,
+      vy: Math.sin(ang) * launchSpeed,
       heading: ang,
       radius: role === 'clone' ? def.radius * 0.21 : def.radius,
       angle: ang,
@@ -706,7 +714,7 @@ export class MatchEngine {
       hp: def.hp,
       maxHp: def.hp,
       shield: 0,
-      baseSpeed: role === 'clone' ? def.baseSpeed * 1.12 : def.baseSpeed,
+      baseSpeed: launchSpeed,
       speedMult: 1,
       damageMult: 1,
       sizeMult: 1,
@@ -721,7 +729,7 @@ export class MatchEngine {
       alive: true,
       isMini: role === 'clone',
       weaponCount: 1,
-      tierPulse: 0,
+      tierPulse: 0, evolutionHits: 0,
       megaStacks: 0,
       durability:3,surge:0,surgeActive:false,arenaBoost:1,
     };
@@ -967,6 +975,28 @@ export class MatchEngine {
     b.arenaBoost=target!==1?target:b.arenaBoost+clamp(1-b.arenaBoost,-dt*.85/ARENA_SURGE.FADE,dt*.85/ARENA_SURGE.FADE);
   }
 
+  /** Temporary, side-wide multiplier, independent of uncapped kit progression
+   * and arena surge effects. A low-territory episode can activate only once;
+   * recovery above 30% rearms, but a running 60s buff is never reset/stacked. */
+  desperationActive(side:number):boolean {
+    return this.time < this.desperationUntil[side] && !!this.primaryOf(side);
+  }
+  desperationRemaining(side:number):number {return this.desperationActive(side)?this.desperationUntil[side]-this.time:0;}
+  powerFactor(side:number):number {return this.desperationActive(side)?2:1;}
+  movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost;}
+  private updateDesperation(side:number):void {
+    const core=this.primaryOf(side);
+    if(!core)return;
+    const share=this.territory.frac(side);
+    if(share>DESPERATION_REARM)this.desperationArmed[side]=true;
+    if(share>0&&share<=DESPERATION_THRESHOLD&&this.desperationArmed[side]&&!this.desperationActive(side)){
+      this.desperationArmed[side]=false;
+      this.desperationUntil[side]=this.time+DESPERATION_SECONDS;
+      this.emit({type:'last_stand',side,uid:core.uid,x:core.x,y:core.y});
+    }
+    for(const b of this.bodies)if(b.side===side&&b.alive)b.surgeActive=this.desperationActive(side);
+  }
+
   /* ----------------------------- Step ------------------------------ */
 
   step(): void {
@@ -1003,6 +1033,7 @@ export class MatchEngine {
       return;
     }
     this.updateArenaSurge();
+    for(let side=0;side<this.sideCount;side++)this.updateDesperation(side);
     if (!t.lockActive && this.time >= DIRECTOR.OVERTIME_SECONDS - 1e-7) {
       t.enableLock(this.time);
       this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=DIRECTOR.OVERTIME_SECONDS;
@@ -1261,7 +1292,7 @@ export class MatchEngine {
     const path=this.recoilPaths.get(b.uid);
     if(!path?.length)return false;
     const t=this.territory;
-    let budget=Math.max(1350,b.baseSpeed*1.35)*dt;
+    let budget=Math.max(1350,b.baseSpeed*1.35,this.movementSpeed(b))*dt;
     while(path.length&&budget>1e-6){
       const target=path[0],current=cellAt(b.x,b.y);
       // Adjacent Voronoi sites are not guaranteed a center-to-center segment
@@ -1277,7 +1308,7 @@ export class MatchEngine {
       if(step>=d-1e-6&&!edge)path.shift();
     }
     if(!path.length)this.recoilPaths.delete(b.uid);
-    b.vx=Math.cos(b.heading)*Math.max(1350,b.baseSpeed*1.35);b.vy=Math.sin(b.heading)*Math.max(1350,b.baseSpeed*1.35);
+    b.vx=Math.cos(b.heading)*Math.max(1350,b.baseSpeed*1.35,this.movementSpeed(b));b.vy=Math.sin(b.heading)*Math.max(1350,b.baseSpeed*1.35,this.movementSpeed(b));
     b.steering.timer=0;
     return true;
   }
@@ -1286,14 +1317,14 @@ export class MatchEngine {
     // A single restored seam tile must cancel the fuse immediately, even
     // when another attack severs it again later in the same physics tick.
     const t=this.territory,core=this.primaryOf(side);
+    this.updateDesperation(prev);this.updateDesperation(side);
     if(this.frontlineOrb?.cells.includes(idx))this.collectFrontlineOrb(side);
     if(core&&CELLS[idx].neighbors.some(n=>t.owners[n]===side&&t.cutKind[n])){
       const main=t.pocket(cellAt(core.x,core.y),side);
       if(main.has(idx)){
         let saved=0;
-        for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2)saved++;t.clearCut(n);}
+        for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2){saved++;t.reconnectTimers[n]=.34;}t.clearCut(n);}
         if(saved){
-          this.addFx({kind:'ring',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.4,size:2,color:'#fff',accent:core.color});
           this.emit({type:'supply_reconnect',side,damage:saved,x:CELLS[idx].center.x,y:CELLS[idx].center.y});
         }
       }
@@ -1318,11 +1349,10 @@ export class MatchEngine {
       const visited=new Set(main);
       let saved=0;
       for(const i of main)if(t.cutKind[i]){
-        if(t.cutKind[i]===2)saved++;
+        if(t.cutKind[i]===2){saved++;t.reconnectTimers[i]=.34;}
         t.clearCut(i);
       }
       if(saved&&core){
-        this.addFx({kind:'ring',x:core.x,y:core.y,side,life:.4,size:2,color:'#fff',accent:core.color});
         this.emit({type:'supply_reconnect',side,damage:saved,x:core.x,y:core.y});
       }
       for(let idx=0;idx<t.total;idx++){
@@ -1460,6 +1490,8 @@ export class MatchEngine {
     b.snapBoost=Math.max(0,b.snapBoost-dt);
     if(b.actionDur>0 && (b.actionT+=dt)>=b.actionDur){b.actionDur=0;b.actionKind='';}
     this.updateArenaBoost(b,dt);
+    b.surgeActive=this.desperationActive(b.side);
+    b.surge+=clamp((b.surgeActive?1:0)-b.surge,-dt*6,dt*8);
     if(this.advanceRecoil(b,dt))return;
     const kit=b.kit;
     kit.fireTimer-=dt; kit.magnetTimer=Math.max(0,kit.magnetTimer-dt);
@@ -1473,12 +1505,7 @@ export class MatchEngine {
       const turn=b.isMini?4.2:b.emblem==='dagger'?3.2:b.emblem==='hammer'?1.25:b.emblem==='shield'?2.5:b.emblem==='bow'?1.15:2.1;
       b.heading=wrapAngle(b.heading+clamp(wrapAngle(desired-b.heading),-turn*dt,turn*dt));
     }
-    const share=t.frac(b.side);
-    if(share<.25&&!b.surgeActive){b.surgeActive=true;if(!b.isMini)this.emit({type:'last_stand',side:b.side,uid:b.uid,x:b.x,y:b.y});}
-    if(share>.35)b.surgeActive=false;
-    const desiredSurge=b.surgeActive?1:0;
-    b.surge+=clamp(desiredSurge-b.surge,-dt*3,dt*3);
-    let speed=b.baseSpeed*(1+.35*b.surge)*b.arenaBoost;
+    let speed=this.movementSpeed(b);
     let remaining=dt;
     while(remaining>1e-7&&b.alive){
       const sub=Math.min(remaining,Math.min(t.tileW,t.tileH)*.35/speed);
@@ -1504,17 +1531,18 @@ export class MatchEngine {
       const inward=Math.atan2(-ny,-nx),reflected=Math.atan2(vy-2*dot*ny,vx-2*dot*nx);
       const delta=wrapAngle(reflected-inward);
       b.heading=inward+Math.sign(delta||1)*clamp(Math.abs(delta),35*Math.PI/180,65*Math.PI/180);
-      // Only a real rebound accelerates; dominant territory halts ramping,
-      // without changing the accumulated base speed.
-      if(dot>1e-6&&t.frac(b.side)<.65)b.baseSpeed=Math.min(MAX_SPEED,b.baseSpeed+(this.effectiveArchetype(b)==='dagger'?36:18));
-      speed=b.baseSpeed*(1+.35*b.surge)*b.arenaBoost;
+      // Positive, unbounded growth at every real rebound. The incremental
+      // gain eases gradually, not the accumulated speed (no speed ceiling).
+      const genuine=dot>1e-6&&(hit?.u??0)>1e-5;
+      if(genuine)b.baseSpeed+=(this.effectiveArchetype(b)==='dagger'?36:18)/Math.sqrt(1+b.baseSpeed/3500);
+      speed=this.movementSpeed(b);
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
       b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>26)b.trail.shift();
-      if(hit&&hit.idx>=0&&t.owners[hit.idx]!==b.side&&!t.locked[hit.idx]){
+      if(genuine&&hit&&hit.idx>=0&&t.owners[hit.idx]!==b.side&&!t.locked[hit.idx]){
         this.ripples.push({x:b.x,y:b.y,t:this.time});if(this.ripples.length>50)this.ripples.shift();
         this.emit({type:'border_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});
         this.onBorderHit(b,hit.idx%t.cols,Math.floor(hit.idx/t.cols),incoming);
-      }else this.onWallBounce(b);
+      }else if(genuine)this.onWallBounce(b);
       // At a shared vertex numerical zero-length contacts still consume a
       // tiny slice of time; turn toward the current cell center when needed.
       if((hit?.u??0)<1e-5){
@@ -1550,7 +1578,7 @@ export class MatchEngine {
     if(b.role==='clone'){
       const primary=this.primaryOf(b.side);
       if(!primary)return;
-      const weight=1+b.megaStacks;
+      const weight=(1+b.megaStacks)*this.powerFactor(b.side);
       t.claimNearestEnemy(p.x,p.y,0,weight,b.side);
       this.hits[b.side]=(this.hits[b.side]??0)+1;
       b.actionKind='pulse';b.actionT=0;b.actionDur=.2;
@@ -1576,12 +1604,13 @@ export class MatchEngine {
     const tw = t.tileW;
     const th = t.tileH;
 
-    const oldStage=evolutionStage(kit.hitCount);
-    kit.hitCount++;
-    const stage=evolutionStage(kit.hitCount);
+    const factor=this.powerFactor(side);
+    const oldStage=evolutionStage(b.evolutionHits);
+    kit.hitCount++;b.evolutionHits++;
+    const stage=evolutionStage(b.evolutionHits);
     if(stage>oldStage){
       this.emit({type:'evolution',side,uid:b.uid,x:b.x,y:b.y,value:String(stage),label:EVOLUTION_STAGES[stage]});
-      b.tierPulse=.5;
+      b.tierPulse=.4;
       if(stage===3)this.hitstopFrames=Math.max(this.hitstopFrames,7);
     }
     if(this.arenaSurge?.kind==='time_distortion'&&this.time>=this.distortionUntil+.18)this.distortionUntil=this.time+.18;
@@ -1593,8 +1622,7 @@ export class MatchEngine {
         const tier = rawTier;
         const power = 1 + 2 * rawTier;
         // Uncapped: 0 -> 1x1, 1 -> 3x3, 2 -> 5x5, 3 -> 7x7, 4 -> 9x9 ... until the board is wiped.
-        const half = 1+rawTier;
-        b.tierPulse = 0.5;
+        const half = (1+rawTier)*factor;
         b.actionKind = 'slam';
         b.actionT = 0;
         b.actionDur = 0.34;
@@ -1617,7 +1645,7 @@ export class MatchEngine {
         {
           // The shockwave ring at the impact flips the nearest (2*half+1)^2 enemy tiles,
           // so its yield never drops as the target pocket shrinks.
-          const radius=(half*Math.max(tw,th)+Math.min(tw,th)*.15)*(this.arenaSurge?.kind==='double_impact'?1.25:1);
+          const radius=(half*Math.max(tw,th)+Math.min(tw,th)*.15*factor)*(this.arenaSurge?.kind==='double_impact'?1.25:1);
           this.shatterMinis(side,(x,y)=>Math.hypot(x-ix,y-iy)<=radius);
           t.claimCircle(ix,iy,radius,side);
           this.addFx({ kind: 'crack', x: ix, y: iy, angle: ang, life: 0.5, size: 1 + half * 0.7, value: power, side, color: b.color, accent: '#ffb020' });
@@ -1648,8 +1676,8 @@ export class MatchEngine {
       }
 
       case 'sword': {
-        const depth = swordDepth(kit.hitCount);
-        kit.cleaveDepth = depth;
+        kit.cleaveDepth = swordDepth(kit.hitCount);
+        const depth = kit.cleaveDepth*factor;
         kit.bladeGrow = 1 + depth * 0.075;
         b.actionKind = 'lunge';
         b.actionT = 0;
@@ -1667,7 +1695,7 @@ export class MatchEngine {
           accent: '#fff1f1',
         });
         const cellSize=Math.max(tw,th),length=depth*cellSize;
-        const halfWidth=cellSize*(this.arenaSurge?.kind==='double_impact'?1.55:1.25);
+        const halfWidth=cellSize*factor*(this.arenaSurge?.kind==='double_impact'?1.55:1.25);
         const candidates=CELLS.map((c,i)=>({i,along:(c.center.x-ix)*dx+(c.center.y-iy)*dy,across:Math.abs(-(c.center.x-ix)*dy+(c.center.y-iy)*dx)}))
           .filter(p=>p.along>=-cellSize*.5&&p.along<=length&&p.across<=halfWidth);
         candidates.sort((a,b)=>a.along-b.along||a.across-b.across);
@@ -1679,7 +1707,7 @@ export class MatchEngine {
       }
 
       case 'laser': {
-        const beams = 1 + Math.floor(kit.hitCount / 3);
+        const beams = (1 + Math.floor(kit.hitCount / 3))*factor;
         kit.laserShots++;
         const baseAng = ang;
         b.weaponAngle = baseAng;
@@ -1696,13 +1724,13 @@ export class MatchEngine {
       }
 
       case 'clone': {
-        t.claimNearestEnemy(ix, iy, 0, Math.max(1, b.megaStacks + 1), side);
+        t.claimNearestEnemy(ix, iy, 0, Math.max(1, b.megaStacks + 1)*factor, side);
         b.actionKind = 'pulse';
         b.actionT = 0;
         b.actionDur = 0.2;
         this.addFx({ kind: 'ring', x: ix, y: iy, side, life: 0.28, size: 0.9, color: b.color, accent: '#ffffff' });
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
-        if (kit.hitCount === 1 || kit.hitCount % 2 === 0) this.splitColony(b);
+        if (kit.hitCount === 1 || kit.hitCount % 2 === 0) this.splitColony(b,factor);
         break;
       }
 
@@ -1711,7 +1739,7 @@ export class MatchEngine {
         const perpX = -dy;
         const perpY = dx;
         // Uncapped phalanx width: every 4th hit widens the wall by a tile on each side.
-        const span = wave ? 4+2*Math.floor(kit.hitCount/4) : 0;
+        const span = wave ? (4+2*Math.floor(kit.hitCount/4))*factor : 0;
         b.actionKind='bash'; b.actionT=0; b.actionDur=wave?0.32:0.22;
         if(wave){
           const reach=span*Math.max(tw,th)/2*(this.arenaSurge?.kind==='double_impact'?1.25:1);
@@ -1719,12 +1747,13 @@ export class MatchEngine {
           // Each polygon intersects the flat wave at most once.
           for(let i=0;i<t.total;i++){
             const p=CELLS[i].center, rx=p.x-ix, ry=p.y-iy;
-            if(Math.abs(rx*perpX+ry*perpY)<=reach && Math.abs(rx*dx+ry*dy)<=Math.max(tw,th)*0.75 && t.owners[i]!==side)strip.push(i);
+            if(Math.abs(rx*perpX+ry*perpY)<=reach && Math.abs(rx*dx+ry*dy)<=Math.max(tw,th)*0.75*factor && t.owners[i]!==side)strip.push(i);
           }
           strip.sort((a,b)=>Math.hypot(CELLS[a].center.x-ix,CELLS[a].center.y-iy)-Math.hypot(CELLS[b].center.x-ix,CELLS[b].center.y-iy));
-          this.shatterMinis(side,(x,y)=>Math.abs((x-ix)*perpX+(y-iy)*perpY)<=reach&&Math.abs((x-ix)*dx+(y-iy)*dy)<=Math.max(tw,th)*.75);
+          this.shatterMinis(side,(x,y)=>Math.abs((x-ix)*perpX+(y-iy)*perpY)<=reach&&Math.abs((x-ix)*dx+(y-iy)*dy)<=Math.max(tw,th)*.75*factor);
           for(const idx of strip.slice(0,span))t.tryClaim(idx,side,{armor:2});
-        }else t.tryClaim(_br*t.cols+_bc,side,{armor:2});
+        }else if(factor===2)t.claimNearestEnemy(ix,iy,2,factor,side,{armor:2});
+        else t.tryClaim(_br*t.cols+_bc,side,{armor:2});
         if (wave) {
           this.addFx({
             kind: 'shieldWave',
@@ -1749,10 +1778,10 @@ export class MatchEngine {
       case 'poison': {
         const level = Math.floor(kit.hitCount / 3);
         kit.poisonLevel = level;
-        const radTiles = 2.1 + level * 0.35;
+        const radTiles = (2.1 + level * 0.35)*factor;
         this.infectArea(ix, iy, radTiles, side);
         t.tryClaim(_br*t.cols+_bc,side);
-        t.addToxicPool(side, ix, iy, tw * 1.45, 10);
+        t.addToxicPool(side, ix, iy, tw * 1.45*factor, 10);
         b.actionKind = 'bite';
         b.actionT = 0;
         b.actionDur = 0.24;
@@ -1771,21 +1800,21 @@ export class MatchEngine {
       }
 
       case 'boomerang': {
-        this.throwGlaive(b,ix,iy,glaiveCount(b.kit.boomCatches));
+        this.throwGlaive(b,ix,iy,glaiveCount(b.kit.boomCatches)*factor);
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
         break;
       }
 
       case 'dagger': {
-        const flurry = daggerFlurry(kit.hitCount);
-        kit.flurry = flurry;
+        kit.flurry = daggerFlurry(kit.hitCount);
+        const flurry = kit.flurry*factor;
 
         b.actionKind = 'flurry';
         b.actionT = 0;
         b.actionDur = 0.15;
         // Local connected flurry around the collision, not distant
         // unrelated frontline cells. Reach still grows without a cap.
-        t.claimNearestEnemy(ix,iy,2+Math.sqrt(flurry),2+flurry,side);
+        t.claimNearestEnemy(ix,iy,(2+Math.sqrt(kit.flurry))*factor,(2+kit.flurry)*factor,side);
         this.addFx({
           kind: 'flurry',
           x: ix,
@@ -1804,8 +1833,8 @@ export class MatchEngine {
 
       case 'magnet': {
         const tier = Math.floor(kit.hitCount / 3);
-        const rip = 3 + tier * 2;
-        const fieldR = (2.4 + kit.hitCount * 0.18) * tw;
+        const rip = (3 + tier * 2)*factor;
+        const fieldR = (2.4 + kit.hitCount * 0.18) * tw*factor;
         kit.magnetRadius = fieldR;
         kit.magnetTimer = 0.5;
         // Rip the nearest enemy tiles inward, crackling lightning to each.
@@ -1833,7 +1862,7 @@ export class MatchEngine {
         kit.wildRoll=1+Math.floor(this.rng.next()*rollMax(kit.hitCount));
         b.actionKind='pulse';b.actionT=0;b.actionDur=.3;
         this.addFx({kind:'ring',x:ix,y:iy,side,life:.35,size:2,color:b.color,accent:b.accent});
-        t.claimNearestEnemy(ix, iy, 0, kit.wildRoll, side);
+        t.claimNearestEnemy(ix, iy, 0, kit.wildRoll*factor, side);
         this.addFx({ kind: 'spark', x: ix, y: iy, angle: ang, side, life: 0.26, size: 1, color: b.color, accent: b.accent });
         this.emit({ type: 'hit', side, uid: b.uid, x: ix, y: iy, kind: 'melee' });
         break;
@@ -2012,6 +2041,7 @@ export class MatchEngine {
 
   private spawnBat(owner: FighterBody, count=1): void {
     const side = owner.side;
+    count*=this.powerFactor(side);
     const visual=Math.min(count,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount()));
     for(let v=0;v<visual;v++){
     const weight=Math.floor(count/visual)+(v<count%visual?1:0);
@@ -2070,7 +2100,7 @@ export class MatchEngine {
     const t = this.territory;
     const kit = b.kit;
     const side = b.side;
-    const arrows = arrowCount(kit.bounces);
+    const arrows = arrowCount(kit.bounces)*this.powerFactor(side);
     const centroid = t.findEnemyCentroid(side);
     const baseAng = centroid.count > 0 ? Math.atan2(centroid.y - b.y, centroid.x - b.x) : b.heading;
     b.weaponAngle = baseAng;
@@ -2269,7 +2299,7 @@ export class MatchEngine {
     }
     if (infectedIdx.length === 0) return;
     // 1. Convert infected tiles (uncapped: the virus eats more cells as it levels).
-    const flipCap = 3 + level * 3;
+    const flipCap = (3 + level * 3)*this.powerFactor(side);
     let flipped = 0;
     for (let k = 0; k < infectedIdx.length && flipped < flipCap; k++) {
       const idx = infectedIdx[k];
@@ -2278,7 +2308,7 @@ export class MatchEngine {
       }
     }
     // 2. Spread outward in rings (uncapped radius, O(tiles) BFS so huge levels stay fast).
-    const rings = 1 + level;
+    const rings = (1 + level)*this.powerFactor(side);
     const frontier: number[] = [];
     const seen = new Set<number>();
     for (const idx of infectedIdx) {

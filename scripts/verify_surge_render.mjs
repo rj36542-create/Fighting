@@ -21,9 +21,9 @@ try{
   let count=0;
   const save=async(name,type,value)=>{d.banners=[];d.bannerForEvent({type,value,side:0});d.timelineT+=.38;d.render(ctx);if(d.renderer.particleCount>60)throw Error('Too many particles');count++;await window.writeSurgeFrame(name,canvas.toDataURL('image/jpeg',.85).split(',')[1]);};
   for(const kind of SURGE_SEQUENCE){
-   e.time=33.5;e.surgeWarning={kind,start:35,end:40};e.arenaSurge=null;d.timelineT+=2;
+   e.time=28.5;e.surgeWarning={kind,start:30,end:35};e.arenaSurge=null;d.timelineT+=2;
    await save('warning_'+kind,'surge_warning',kind);
-   e.time=35.4;e.surgeWarning=null;e.arenaSurge={kind,start:35,end:40};if(kind==='frontline_orb')e.spawnFrontlineOrb(40);
+   e.time=30.4;e.surgeWarning=null;e.arenaSurge={kind,start:30,end:35};if(kind==='frontline_orb')e.spawnFrontlineOrb(35);
    await save('active_'+kind,'surge_start',kind);
    e.frontlineOrb=null;
   }

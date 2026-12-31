@@ -17,7 +17,7 @@ const activate=(e:MatchEngine,kind:ArenaSurgeState['kind'])=>{e.time=70;e.arenaS
  const e=make(),x=cast(e);
  let previous:string|undefined;
  for(let n=0;n<4;n++){
-  const time=(n+1)*35;
+  const time=(n+1)*30;
   at(e,time-1.51);assert.equal(e.surgeWarning,null);
   at(e,time-1.5);const kind=(e.surgeWarning as ArenaSurgeState|null)!.kind;assert(SURGE_SEQUENCE.includes(kind));assert.equal(e.arenaSurge,null);assert.notEqual(kind,previous);previous=kind;
   at(e,time);assert.equal((e.arenaSurge as ArenaSurgeState|null)?.kind,kind);assert.equal(e.surgeWarning,null);
@@ -35,9 +35,9 @@ const activate=(e:MatchEngine,kind:ArenaSurgeState['kind'])=>{e.time=70;e.arenaS
   at(e,time+5);assert.equal(e.arenaSurge,null);assert.equal(e.frontlineOrb,null);
   if(kind==='hyper_speed'){const b=e.getPrimary(0)!;for(let j=0;j<15;j++)x.updateArenaBoost(b,1/60);assert(Math.abs(b.arenaBoost-1)<1e-7);}
  }
- const events=e.drainEvents();assert.deepEqual(events.filter(v=>v.type==='surge_warning').map(v=>v.t),[33.5,68.5,103.5,138.5]);
- assert.deepEqual(events.filter(v=>v.type==='surge_start').map(v=>v.t),[35,70,105,140]);
- assert.deepEqual(events.filter(v=>v.type==='surge_end').map(v=>v.t),[40,75,110,145]);
+ const events=e.drainEvents();assert.deepEqual(events.filter(v=>v.type==='surge_warning').map(v=>v.t),[28.5,58.5,88.5,118.5]);
+ assert.deepEqual(events.filter(v=>v.type==='surge_start').map(v=>v.t),[30,60,90,120]);
+ assert.deepEqual(events.filter(v=>v.type==='surge_end').map(v=>v.t),[35,65,95,125]);
  console.log('PASS exact 4 warnings/start/end, rotating no-repeat, 1.8x swept speed/fade and orb expiry');
 }
 for(const arch of ['sword','hammer','vampire','laser','clone','shield','poison','bow','boomerang','dagger','magnet','wildcard']){
@@ -98,9 +98,9 @@ console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and no
   const e=new MatchEngine(getFighter('sword')!,getFighter('dagger')!,'standard',seed,{collectEvents:true});
   let last:string|undefined;
   for(let n=1;n<=4;n++){
-   at(e,n*35-1.5);const warned=e.surgeWarning!.kind;assert.notEqual(warned,last);
-   at(e,n*35);assert.equal(e.arenaSurge!.kind,warned);found.add(warned);last=warned;
-   at(e,n*35+5);assert.equal(e.arenaSurge,null);
+   at(e,n*30-1.5);const warned=e.surgeWarning!.kind;assert.notEqual(warned,last);
+   at(e,n*30);assert.equal(e.arenaSurge!.kind,warned);found.add(warned);last=warned;
+   at(e,n*30+5);assert.equal(e.arenaSurge,null);
   }
  }
  assert.equal(found.size,6);console.log('PASS all six surge kinds across deterministic seeds, no immediate repeats');

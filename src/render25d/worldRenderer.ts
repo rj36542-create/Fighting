@@ -1,13 +1,13 @@
-import { VIEW } from '../config/layout';
+import { ARENA, VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
 import type { MatchEngine } from '../physics/engine';
 import { clamp } from '../physics/rng';
-import { ArenaArt } from './arenas';
+import { ArenaArt, paperGrainPattern } from './arenas';
 import { CAMERA_CENTER, Camera } from './camera';
 import { JuiceSystem } from './juice';
 import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './spriteStack';
 import { FLIP_TIME } from '../physics/territory';
-import { drawPowerTile, rgbaHex, shadeHex } from './territoryTiles';
+import { drawPowerTile, rgbaHex } from './territoryTiles';
 import { drawText } from './text';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 
@@ -67,7 +67,7 @@ export class WorldRenderer {
   render(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     const W = VIEW.W;
     const H = VIEW.H;
-    this.particleCount=this.juice.sparks.length;this.particleBudget=Math.max(0,60-this.particleCount);
+    this.particleCount=this.juice.sparks.length+this.juice.fragments.length;this.particleBudget=Math.max(0,60-this.particleCount);
 
     // Reset to a clean logical transform and clear.
     ctx.save();
@@ -78,9 +78,11 @@ export class WorldRenderer {
 
     ctx.save();
     ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
+    // Keep the paper frame and all combat effects below the fixed HUD.
+    // Draw the full backdrop first, then constrain the camera pass in screen space.
+    this.arenaArt.drawBackground(ctx);
+    ctx.beginPath();ctx.rect(0,ARENA.y-17,W,ARENA.h+42);ctx.clip();
     this.camera.apply(ctx);
-
-    // 1. Cached table + arena floor.
     this.arenaArt.drawBackground(ctx);
 
     const outer = engine.arena;
@@ -122,11 +124,11 @@ export class WorldRenderer {
     // Tier-up radial ring on each fighter (replaces the giant POWER DOUBLED banner).
     for (const b of bodies) {
       if (b.tierPulse <= 0) continue;
-      const u = 1 - b.tierPulse / 0.5;
+      const u = clamp(1 - b.tierPulse / 0.4,0,1);
       const r = b.radius * b.sizeMult * (1.1 + u * 1.9);
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - u) * 0.9;
-      ctx.strokeStyle = '#ffcf3f';
+      ctx.strokeStyle = b.color;
       ctx.lineWidth = 10 * (1 - u * 0.6);
       ctx.beginPath();
       ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
@@ -199,10 +201,10 @@ export class WorldRenderer {
         ctx.strokeStyle=b.color;
         for(let i=1;i<b.trail.length;i++){
           const p0=b.trail[i-1],p1=b.trail[i];
-          const boost=b.arenaBoost??1;
-          const alpha=Math.max(0,1-(time-p1.t)/(0.34+Math.log1p(b.baseSpeed/400)*.22+(boost-1)*.25))*(i/b.trail.length);
+          const boost=(b.arenaBoost??1)*(b.surgeActive?2:1);
+          const alpha=Math.max(0,1-(time-p1.t)/(.22+Math.min(.18,Math.log1p(b.baseSpeed/500)*.08)))*(i/b.trail.length);
           if(alpha<=0.02)continue;
-          ctx.globalAlpha=alpha*(boost>1.05?.95:.65);ctx.lineWidth=3+alpha*(7+Math.log1p(b.baseSpeed/400)*2)*boost;
+          ctx.globalAlpha=alpha*(boost>1.05?.95:.65);ctx.lineWidth=2+alpha*(6+Math.min(8,Math.log1p(b.baseSpeed/400)*2))*Math.min(1.65,boost);
           ctx.shadowColor=b.color;ctx.shadowBlur=boost>1.05?12:0;
           ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
         }
@@ -835,8 +837,6 @@ export class WorldRenderer {
     ctx.shadowBlur=0;
     ctx.fillStyle='#090c16';ctx.fillRect(a.x,a.y,a.w,a.h);
     const base=engine.sideTiles;
-    const locked=engine.sideColors.map(color=>shadeHex(color,0.58));
-    const accents=engine.sideColors.map(color=>rgbaHex(color,0.38));
     // Cache the static polygon texture. Only changed owner/armor/lock tiles
     // are repainted; warning, contagion, hit flashes and frontline stay live.
     if(!this.boardLayer){
@@ -849,40 +849,29 @@ export class WorldRenderer {
       const key=owner*8+t.armor[idx]+(t.locked[idx]?4:0);
       if(keys[idx]===key)continue;keys[idx]=key;
       layer.save();layer.clip(path);
-      layer.fillStyle=t.locked[idx]?locked[owner]:base[owner];layer.fill(path);
-      layer.lineWidth=3.2;layer.strokeStyle='#111523';layer.stroke(path);
-      layer.save();layer.globalAlpha=.25;layer.fillStyle=accents[owner];
-      layer.translate(p.x,p.y);layer.scale(.82,.82);layer.translate(-p.x,-p.y);layer.fill(path);layer.restore();
-      // Cached, low-alpha owner-specific geometric pattern. Never follows
-      // the corner slot or swapped weapon: territory identity stays permanent.
-      layer.save();layer.translate(p.x,p.y);layer.strokeStyle='rgba(255,255,255,.13)';layer.fillStyle='rgba(255,255,255,.12)';layer.lineWidth=2;
-      const arch=engine.defs[owner].archetype;
-      layer.beginPath();
-      for(let xx=-42;xx<=42;xx+=21)for(let yy=-42;yy<=42;yy+=21){
-        const x=xx,y=yy;
-        switch(arch){
-          case 'sword':layer.moveTo(x-6,y+8);layer.lineTo(x+6,y-8);break;
-          case 'hammer':layer.moveTo(x-7,y-7);layer.lineTo(x+1,y);layer.lineTo(x-3,y+6);layer.lineTo(x+8,y+9);break;
-          case 'vampire':layer.moveTo(x-7,y-4);layer.lineTo(x,y+3);layer.lineTo(x+7,y-4);break;
-          case 'laser':layer.moveTo(x-9,y-7);layer.lineTo(x,y-7);layer.lineTo(x,y+5);layer.lineTo(x+7,y+5);break;
-          case 'clone':for(let q=0;q<=6;q++){const a=q*Math.PI/3;const tx=x+6*Math.cos(a),ty=y+6*Math.sin(a);if(!q)layer.moveTo(tx,ty);else layer.lineTo(tx,ty);}break;
-          case 'shield':layer.rect(x-8,y-7,16,14);break;
-          case 'poison':layer.moveTo(x+5,y);layer.arc(x,y,5,0,2*Math.PI);break;
-          case 'bow':layer.moveTo(x-6,y-5);layer.lineTo(x+5,y);layer.lineTo(x-6,y+5);break;
-          case 'boomerang':layer.moveTo(x-8,y);layer.quadraticCurveTo(x,y-10,x+8,y);break;
-          case 'dagger':layer.moveTo(x-7,y+2);layer.lineTo(x+5,y-4);layer.moveTo(x-3,y+7);layer.lineTo(x+9,y+1);break;
-          case 'magnet':layer.moveTo(x-9,y);layer.bezierCurveTo(x-4,y-8,x+4,y+8,x+9,y);break;
-          default:layer.moveTo(x,y-8);layer.lineTo(x+7,y);layer.lineTo(x,y+8);layer.lineTo(x-7,y);layer.closePath();
-        }
+      // Saturated cardstock face, directional bevel, tiny paper grain. The
+      // permanent fighter color stays identifiable without crosshatch motifs.
+      const color=engine.sideColors[owner];
+      layer.fillStyle=base[owner];layer.fill(path);
+      const face=layer.createLinearGradient(p.x-tw*.52,p.y-th*.56,p.x+tw*.48,p.y+th*.55);
+      face.addColorStop(0,rgbaHex(color,.84));face.addColorStop(.46,rgbaHex(color,.64));face.addColorStop(1,rgbaHex(color,.37));
+      layer.fillStyle=face;layer.fill(path);
+      const grain=paperGrainPattern(layer);if(grain){layer.fillStyle=grain;layer.globalAlpha=.7;layer.fill(path);layer.globalAlpha=1;}
+      // Actual polygon edges receive ink plus a smaller directional rim.
+      layer.strokeStyle='rgba(9,11,14,.92)';layer.lineWidth=4.4;layer.stroke(path);
+      const poly=t.cells[idx].polygon;
+      for(let j=0;j<poly.length;j++){
+        const a=poly[j],b=poly[(j+1)%poly.length],mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+        const light=(p.x-mx)+(p.y-my)>0;
+        layer.strokeStyle=light?'rgba(255,247,222,.29)':'rgba(0,0,0,.26)';
+        layer.lineWidth=2.1;layer.beginPath();layer.moveTo(a.x*.91+p.x*.09,a.y*.91+p.y*.09);layer.lineTo(b.x*.91+p.x*.09,b.y*.91+p.y*.09);layer.stroke();
       }
-      layer.stroke();layer.restore();
       if(t.locked[idx]){
-        layer.save();layer.translate(p.x,p.y);layer.scale(.82,.82);layer.translate(-p.x,-p.y);
-        layer.strokeStyle=rgbaHex(engine.sideAccents[owner],.88);layer.lineWidth=2.7;layer.stroke(path);layer.restore();
-        layer.strokeStyle='rgba(0,0,0,.28)';layer.lineWidth=6;layer.beginPath();
-        for(let q=-70;q<90;q+=15){layer.moveTo(p.x+q,p.y-65);layer.lineTo(p.x+q+100,p.y+65);}layer.stroke();
-        layer.strokeStyle='rgba(255,255,255,.78)';layer.lineWidth=2.4;
-        layer.beginPath();layer.moveTo(p.x-6,p.y);layer.lineTo(p.x-1,p.y+5);layer.lineTo(p.x+8,p.y-6);layer.stroke();
+        layer.fillStyle='rgba(9,13,15,.35)';layer.fill(path);
+        layer.save();layer.translate(p.x,p.y);layer.scale(.80,.80);layer.translate(-p.x,-p.y);
+        layer.strokeStyle=rgbaHex(engine.sideAccents[owner],.86);layer.lineWidth=3.3;layer.stroke(path);layer.restore();
+        layer.strokeStyle='rgba(255,255,255,.83)';layer.lineWidth=2.4;
+        layer.strokeRect(p.x-6,p.y-1,12,9);layer.beginPath();layer.arc(p.x,p.y-1,4.2,Math.PI,0);layer.stroke();
       }else if(t.armor[idx]){
         layer.save();layer.translate(p.x,p.y);layer.scale(.85,.85);layer.translate(-p.x,-p.y);
         layer.strokeStyle=t.armor[idx]>1?'#67e8f9':'#528b9e';layer.lineWidth=2;layer.stroke(path);layer.restore();
@@ -899,10 +888,15 @@ export class WorldRenderer {
       if(t.infected[idx]){
         ctx.fillStyle=`rgba(132,204,22,${0.2+0.14*Math.sin(time*8+idx)})`;ctx.fill(path);
       }
+      const reconnect=t.reconnectTimers[idx]/.34;
+      if(reconnect>0){ctx.fillStyle=`rgba(255,255,255,${.78*reconnect})`;ctx.fill(path);}
       const flash=t.flipTimers[idx]/FLIP_TIME;
       if(flash>0){
-        ctx.save();ctx.clip(path);ctx.translate(p.x,p.y);ctx.scale(0.9+0.2*flash,0.9+0.2*flash);ctx.translate(-p.x,-p.y);
-        ctx.fillStyle=`rgba(255,255,255,${0.55*flash})`;ctx.fill(path);ctx.restore();
+        ctx.save();ctx.clip(path);
+        ctx.fillStyle=`rgba(0,0,0,${.34*flash})`;ctx.fill(path);
+        ctx.translate(p.x,p.y-3*flash);ctx.scale(1-.12*flash,1-.12*flash);ctx.translate(-p.x,-p.y);
+        ctx.fillStyle=engine.sideColors[t.owners[idx]];ctx.globalAlpha=.8*flash;ctx.fill(path);
+        ctx.globalAlpha=1;ctx.fillStyle=`rgba(255,255,255,${.45*flash})`;ctx.fill(path);ctx.restore();
       }
     }
     // Draw each shared edge exactly once. No outline on the external wall.
@@ -913,9 +907,9 @@ export class WorldRenderer {
       border.moveTo(edge.a.x,edge.a.y);border.lineTo(edge.b.x,edge.b.y);frontier.push(edge);
     }
     ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=13;ctx.stroke(border);
-    ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=7;ctx.stroke(border);
-    ctx.strokeStyle='#fff';ctx.lineWidth=2.8;ctx.stroke(border);
+    ctx.save();ctx.translate(0,2.8);ctx.strokeStyle='rgba(5,8,10,.72)';ctx.lineWidth=9;ctx.stroke(border);ctx.restore();
+    ctx.strokeStyle='rgba(255,255,255,.19)';ctx.lineWidth=11;ctx.stroke(border);
+    ctx.strokeStyle='#fffaf2';ctx.lineWidth=4;ctx.stroke(border);
     // Warning follows the actual perimeter, not the grid or every internal edge.
     ctx.save();ctx.setLineDash([10,8]);ctx.lineDashOffset=-time*40;
     ctx.strokeStyle=`rgba(255,205,76,${.72+.28*Math.sin(time*13)})`;

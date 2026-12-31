@@ -8,7 +8,7 @@ export const VIEW = { W: 1080, H: 1920, FPS: 60, DT: 1 / 60 } as const;
 export const DT = 1 / 60;
 
 /** Playable arena rectangle in logical pixels. */
-export const ARENA = { x: 23, y: 320, w: 1034, h: 1460 } as const;
+export const ARENA = { x: 23, y: 225, w: 1034, h: 1555 } as const;
 
 /** Shorts / Reels safe zone: keep captions above bottom 22% and left of right 14%. */
 export const SAFE = {
@@ -31,4 +31,4 @@ export const DIRECTOR = {
   SUDDEN_DEATH_SECONDS: 145,
 } as const;
 
-export const ARENA_SURGE = { INTERVAL:35, DURATION:5, WARNING:1.5, FADE:0.25 } as const;
+export const ARENA_SURGE = { INTERVAL:30, DURATION:5, WARNING:1.5, FADE:0.25 } as const;
