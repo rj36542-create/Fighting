@@ -78,7 +78,8 @@ export class WorldRenderer {
     this.camera.apply(ctx);
     this.arenaArt.drawBackground(ctx);
 
-    ctx.beginPath();ctx.rect(0,ARENA.y-12,W,H-ARENA.y+12);ctx.clip();
+    // Strict arena clip: no sprite, FX or juice can leak outside the board frame.
+    ctx.beginPath();ctx.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);ctx.clip();
     const outer = engine.arena;
 
     // 2. Square Territory Grid clipped to the arena floor.
@@ -258,6 +259,72 @@ export class WorldRenderer {
       }else if(f.kind==='spark'&&this.useParticle()){
         ctx.save();ctx.translate(f.x,f.y);ctx.rotate(7*u);
         ctx.fillStyle=f.accent;ctx.beginPath();ctx.moveTo(-5,5);ctx.lineTo(7,1);ctx.lineTo(0,-8);ctx.fill();ctx.restore();
+      }else if(f.kind==='imprint'){
+        // Fading board imprint: scorch/crease mark on captured tiles (1.5s).
+        ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
+        ctx.globalAlpha=(1-u)*.42;ctx.fillStyle=f.color;ctx.strokeStyle=f.accent;ctx.lineCap='round';
+        if(f.accent==='#ff4255'){
+          // Sword slash crease.
+          ctx.lineWidth=7*(1-u*.6);ctx.beginPath();ctx.moveTo(-26*f.size,10*f.size);ctx.lineTo(26*f.size,-10*f.size);ctx.stroke();
+          ctx.lineWidth=3*(1-u*.6);ctx.beginPath();ctx.moveTo(-16*f.size,14*f.size);ctx.lineTo(18*f.size,-2*f.size);ctx.stroke();
+        }else{
+          // Hammer crater / Pulsar wave rings.
+          const r=20*f.size;
+          ctx.beginPath();ctx.ellipse(0,0,r,r*.82,0,0,Math.PI*2);ctx.fill();
+          ctx.lineWidth=3.5*(1-u*.5);ctx.beginPath();ctx.ellipse(0,0,r*1.15,r*.95,0,0,Math.PI*2);ctx.stroke();
+          for(let k=0;k<6;k++){const a=k*Math.PI/3+.3;ctx.beginPath();ctx.moveTo(Math.cos(a)*r*.5,Math.sin(a)*r*.42);ctx.lineTo(Math.cos(a)*r*1.45,Math.sin(a)*r*1.2);ctx.stroke();}
+        }
+        ctx.restore();
+      }else if(f.kind==='clashStar'){
+        // Sharp 4-point comic-ink star burst with cream edge at the impact point.
+        ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
+        const R=(20+u*30)*f.size,rin=R*.26;
+        ctx.globalAlpha=Math.min(1,(1-u)*1.4);
+        ctx.beginPath();
+        for(let k=0;k<8;k++){const a=k*Math.PI/4,rr=k%2?rin:R;const px=Math.cos(a)*rr,py=Math.sin(a)*rr;if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+        ctx.closePath();ctx.fillStyle=f.color;ctx.fill();ctx.strokeStyle='#211820';ctx.lineWidth=4.5;ctx.lineJoin='miter';ctx.stroke();
+        ctx.beginPath();ctx.arc(0,0,R*.34,0,Math.PI*2);ctx.fillStyle=f.accent;ctx.fill();
+        ctx.restore();
+      }else if(f.kind==='clutchBurst'){
+        // Radial ink-burst ring + fiery halo when the 6s 2x clutch ignites.
+        ctx.save();ctx.translate(f.x,f.y);
+        ctx.globalAlpha=1-u;ctx.strokeStyle=f.accent;ctx.lineWidth=9*(1-u)+1;
+        ctx.beginPath();ctx.arc(0,0,(12+u*74)*f.size,0,Math.PI*2);ctx.stroke();
+        ctx.strokeStyle=f.color;ctx.lineWidth=5*(1-u)+1;ctx.beginPath();ctx.arc(0,0,(6+u*52)*f.size,0,Math.PI*2);ctx.stroke();
+        ctx.strokeStyle='#211820';ctx.lineCap='round';ctx.lineWidth=4;
+        for(let k=0;k<12;k++){const a=k*Math.PI/6+.2,r0=(10+u*40)*f.size,r1=(26+u*66)*f.size;ctx.beginPath();ctx.moveTo(Math.cos(a)*r0,Math.sin(a)*r0);ctx.lineTo(Math.cos(a)*r1,Math.sin(a)*r1);ctx.stroke();}
+        ctx.restore();
+      }else if(f.kind==='dominoPop'){
+        // Staggered domino pop on each severed tile; step index drives the wave lift.
+        const s=f.size*16,pop=Math.sin(Math.min(1,u*1.6)*Math.PI);
+        ctx.save();ctx.translate(f.x,f.y-u*7);ctx.rotate((f.value%2?.08:-.08)*u);ctx.scale(1+.32*pop,1+.32*pop);
+        ctx.globalAlpha=Math.min(1,(1-u)*1.7);
+        ctx.fillStyle=f.color;ctx.fillRect(-s,-s,s*2,s*2);
+        ctx.strokeStyle=f.accent;ctx.lineWidth=3;ctx.strokeRect(-s,-s,s*2,s*2);
+        ctx.restore();
+      }else if(f.kind==='savedRipple'){
+        // White-gold SAVED pulse ripple across the rescued tiles.
+        ctx.save();ctx.translate(f.x,f.y);
+        ctx.globalAlpha=1-u;
+        ctx.strokeStyle=f.color;ctx.lineWidth=8*(1-u)+1.5;ctx.beginPath();ctx.arc(0,0,(14+u*86)*f.size,0,Math.PI*2);ctx.stroke();
+        ctx.strokeStyle=f.accent;ctx.lineWidth=5*(1-u)+1;ctx.beginPath();ctx.arc(0,0,(6+u*60)*f.size,0,Math.PI*2);ctx.stroke();
+        ctx.restore();
+      }else if(f.kind==='evoRing'){
+        // 0.35s upward cardstock aura ring on the evolving weapon.
+        ctx.save();ctx.translate(f.x,f.y-u*40);
+        const rx=(f.size*24)*(0.55+u*.75),ry=rx*.42;
+        ctx.globalAlpha=Math.min(1,(1-u)*1.5);
+        ctx.strokeStyle=f.accent;ctx.lineWidth=6*(1-u)+1.5;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);ctx.stroke();
+        ctx.strokeStyle=f.color;ctx.lineWidth=4*(1-u)+1;ctx.beginPath();ctx.ellipse(0,20+u*30,rx*.78,ry*.78,0,0,Math.PI*2);ctx.stroke();
+        ctx.restore();
+      }else if(f.kind==='hijackSnap'){
+        // Electric polarity-swap ring when Magnet steals a projectile.
+        ctx.save();ctx.translate(f.x,f.y);ctx.rotate(u*2.4);
+        ctx.globalAlpha=1-u;
+        ctx.strokeStyle=f.color;ctx.lineWidth=5;ctx.beginPath();ctx.arc(0,0,(14+u*30)*f.size,0,Math.PI*2);ctx.stroke();
+        ctx.strokeStyle=f.accent;ctx.lineWidth=3;ctx.lineJoin='miter';
+        for(let k=0;k<8;k++){const a=k*Math.PI/4;ctx.beginPath();ctx.moveTo(Math.cos(a)*16,Math.sin(a)*16);ctx.lineTo(Math.cos(a+.22)*26,Math.sin(a+.22)*26);ctx.lineTo(Math.cos(a-.14)*38,Math.sin(a-.14)*38);ctx.stroke();}
+        ctx.restore();
       }
     }
     ctx.restore();

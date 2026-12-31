@@ -585,17 +585,19 @@ export class HudRenderer {
     const e=s.engine,warning=e.surgeWarning,active=e.arenaSurge;
     if(!warning&&!active)return;
     const remain=warning?warning.start-e.time:active!.end-e.time;
-    const title=warning?'SURGE INCOMING':SURGE_LABELS[active!.kind];
+    const title=warning?'SURGE INCOMING':(active!.kind==='double_impact'?'⚡ '+SURGE_LABELS[active!.kind]:SURGE_LABELS[active!.kind]);
     const color=warning?'#ffdb80':'#fff2ce';
-    const p=warning?{alpha:.92,scale:.63,rotation:0}:stampPose(e.time-active!.start);
+    const p=warning?{alpha:.92,scale:.63,rotation:0,compact:1}:stampPose(e.time-active!.start);
+    // Big angled stamp (~72% width, 48px tall, -3deg) shrinks into a compact pill.
+    const c=clamp(p.compact,0,1),w=750+(570-750)*c,h=48+(34-48)*c;
     ctx.save();
-    // Hard clip guarantees even GSAP overshoot cannot enter the arena or timer.
-    ctx.beginPath();ctx.rect(22,166,1036,ARENA.y-17-166);ctx.clip();
+    // Hard clip keeps even GSAP overshoot inside the upper stamp strip (never the arena).
+    ctx.beginPath();ctx.rect(22,138,1036,ARENA.y-139);ctx.clip();
     ctx.translate(540,186);ctx.rotate(p.rotation);ctx.scale(p.scale,p.scale);ctx.globalAlpha=clamp(p.alpha,0,1);
-    drawCard(ctx,-285,-17,570,34,7,{fill:'#9e3825',stroke:color,strokeWidth:2.5,shadowColor:'#080a0b',shadowY:3});
-    for(const side of [-1,1])drawTape(ctx,side*270,-7,42,13,side*.32,'#fce2a6');
-    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-1,{size:26,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:474,minSize:16});
-    ctx.fillStyle=color;ctx.fillRect(-270,11,540*clamp(remain/(warning?1.5:5),0,1),2.5);
+    drawCard(ctx,-w/2,-h/2,w,h,7,{fill:'#9e3825',stroke:color,strokeWidth:3,shadowColor:'#080a0b',shadowY:5});
+    for(const side of [-1,1])drawTape(ctx,side*(w/2-16),-h/2+4,44,14,side*.32,'#fce2a6');
+    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-2,{size:34-(34-26)*c,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:w-64,minSize:16});
+    ctx.fillStyle=color;ctx.fillRect(-w/2+14,h/2-11,(w-28)*clamp(remain/(warning?1.5:5),0,1),3);
     ctx.restore();
   }
 

@@ -341,6 +341,9 @@ export class Director {
 
   private beatAt=0;
   private beat=0;
+  private clutchSlowT = 0;
+  private timeScale = 1;
+  private tsAcc = 0;
   private stepFight(dt: number): void {
     if(this.timelineT>=this.beatAt){
       const interval=this.engine.arenaSurge ? .34 : this.engine.territory.lockActive ? .44 : .64;
@@ -349,7 +352,14 @@ export class Director {
     }
     this.exitT = Math.min(99, this.exitT + dt);
     this.fightElapsed += dt;
-    this.engine.step();
+    // Smooth-damped timeScale: clutch ignition dips 0.55x -> 1.0x over 0.25s.
+    const dip = this.clutchSlowT > 0 ? 0.55 + 0.45 * clamp(1 - this.clutchSlowT / 0.25, 0, 1) : 1;
+    if (this.clutchSlowT > 0) this.clutchSlowT = Math.max(0, this.clutchSlowT - dt);
+    this.timeScale += (dip - this.timeScale) * (1 - Math.exp(-dt * 16));
+    this.tsAcc = Math.min(this.tsAcc + dt * this.timeScale, DT * 2);
+    let simSteps = 0;
+    while (this.tsAcc >= DT - 1e-9 && simSteps < 2) { this.tsAcc -= DT; this.engine.step(); simSteps++; }
+    if (simSteps === 0) this.timeScale = Math.min(1, this.timeScale);
     const events = this.engine.drainEvents();
     if (events.length > 0) this.processEvents(events);
     if (this.microZoomT > 0) this.microZoomT = Math.max(0, this.microZoomT - dt);
@@ -379,8 +389,10 @@ export class Director {
       }
     } else if (ev.type === 'crate_spawn' && this.crateAt === null) {
       this.crateAt = this.timelineT;
-    } else if (ev.type === 'clutch' && this.clutchAt === null) {
-      this.clutchAt = this.timelineT;
+    } else if (ev.type === 'clutch') {
+      if (this.clutchAt === null) this.clutchAt = this.timelineT;
+      // Brief 0.25s micro slow-mo dip directly on the desperate fighter.
+      this.clutchSlowT = 0.25;
     } else if (ev.type === 'sudden_death' && this.suddenAt === null) {
       this.suddenAt = this.timelineT;
     }
@@ -665,7 +677,10 @@ export class Director {
   private stepKo(dt: number): void {
     this.koT += dt;
     this.renderer.koAge=this.koT;
-    this.renderer.juice.update(dt*(this.koT<=.45?.25:1));
+    // Cinematic KO: smooth 0.2x -> 1.0x timeScale over the 0.45s slow-mo window.
+    const k=clamp(this.koT/0.45,0,1),ease=k*k*(3-2*k);
+    const ts=0.2+0.8*ease;
+    this.renderer.juice.update(dt*ts);
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
   }

@@ -1,6 +1,6 @@
 // Upgrade A — boot-time offscreen restyle of all 14 weapon / summon PNGs into matching
 // 2D matte papercraft tabletop cutouts. Runs once before first paint; the 60 FPS loop
-// only draws the pre-baked canvases (no per-frame filters, no shadowBlur, no shadowColor).
+// only draws the pre-baked canvases (no per-frame filter, blur or shadowColor).
 import { setCachedSprite, spriteUrl } from './spriteCache';
 
 export const WEAPON_CUTOUT_IDS = [
