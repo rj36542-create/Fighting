@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-12-31T07:25:33.900Z",
+  "results": [
+    {
+      "label": "sample_hammer_vs_vampire",
+      "video": "exports/sample_hammer_vs_vampire.mp4",
+      "script": "exports/sample_hammer_vs_vampire_script.txt",
+      "scriptJson": "exports/sample_hammer_vs_vampire_script.json",
+      "frames": 1675,
+      "duration": 27.916666666666362,
+      "fightDuration": 13.866666666666935,
+      "winner": "hammer",
+      "loser": "vampire",
+      "chaos": "standard",
+      "seed": 7001,
+      "keyframes": [
+        "intro",
+        "outro"
+      ],
+      "scriptHeader": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT | Match: HAMMER vs VAMPIRE · Chaos: standard · Seed 7001 | Video: 0:28 (27.9s = intro 4.0s + fight 14.4s + victory 2.2s + outro 7.3s) | Result: HAMMER 100% Territory Conquest in 13.9s · hits 13–289 · rank #1 → #1 (+26 RP)"
+    }
+  ]
+}

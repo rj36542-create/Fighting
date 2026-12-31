@@ -1,0 +1,139 @@
+{
+  "matchId": "hammer_vs_vampire_s7001",
+  "title": "HAMMER vs VAMPIRE",
+  "header": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: HAMMER vs VAMPIRE · Chaos: standard · Seed 7001\nVideo: 0:28 (27.9s = intro 4.0s + fight 14.4s + victory 2.2s + outro 7.3s)\nResult: HAMMER 100% Territory Conquest in 13.9s · hits 13–289 · rank #1 → #1 (+26 RP)",
+  "totalDuration": 27.916666666666362,
+  "sections": [
+    {
+      "key": "intro",
+      "tag": "INTRO HOOK",
+      "start": 0,
+      "end": 4.016666666666658,
+      "text": "HAMMER is riding a 2-win streak—facing VAMPIRE in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+    },
+    {
+      "key": "early",
+      "tag": "EARLY CONQUEST",
+      "start": 4.016666666666658,
+      "end": 15.383333333333571,
+      "text": "Right off the bell, HAMMER carves out early tiles and scales SLAM, while VAMPIRE runs their signature path across the border!"
+    },
+    {
+      "key": "climax",
+      "tag": "100% CONQUEST",
+      "start": 15.383333333333571,
+      "end": 18.38333333333357,
+      "text": "HAMMER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!"
+    },
+    {
+      "key": "outro",
+      "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+      "start": 20.60000000000011,
+      "end": 27.916666666666362,
+      "text": "HAMMER climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #2 SWORD vs #4 LASER is up next. Drop a fighter name and power in the comments—top comment fights next!"
+    }
+  ],
+  "ttsText": "HAMMER is riding a 2-win streak—facing VAMPIRE in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!\n\nRight off the bell, HAMMER carves out early tiles and scales SLAM, while VAMPIRE runs their signature path across the border!\n\nHAMMER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!\n\nHAMMER climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #2 SWORD vs #4 LASER is up next. Drop a fighter name and power in the comments—top comment fights next!",
+  "plain": "ARENA CHAOS — SHORTS VOICEOVER SCRIPT\nMatch: HAMMER vs VAMPIRE · Chaos: standard · Seed 7001\nVideo: 0:28 (27.9s = intro 4.0s + fight 14.4s + victory 2.2s + outro 7.3s)\nResult: HAMMER 100% Territory Conquest in 13.9s · hits 13–289 · rank #1 → #1 (+26 RP)\n\n[0:00–0:04 | INTRO HOOK]\n\"HAMMER is riding a 2-win streak—facing VAMPIRE in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!\"\n\n[0:04–0:15 | EARLY CONQUEST]\n\"Right off the bell, HAMMER carves out early tiles and scales SLAM, while VAMPIRE runs their signature path across the border!\"\n\n[0:15–0:18 | 100% CONQUEST]\n\"HAMMER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!\"\n\n[0:21–0:28 | OUTRO / LEADERBOARD + COMMENT HOOK]\n\"HAMMER climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #2 SWORD vs #4 LASER is up next. Drop a fighter name and power in the comments—top comment fights next!\"\n",
+  "meta": {
+    "matchId": "hammer_vs_vampire_s7001",
+    "fighterA": "hammer",
+    "fighterB": "vampire",
+    "fighterAName": "HAMMER",
+    "fighterBName": "VAMPIRE",
+    "chaos": "standard",
+    "seed": 7001,
+    "winnerId": "hammer",
+    "loserId": "vampire",
+    "winnerName": "HAMMER",
+    "durationEngine": 13.866666666666935,
+    "totalDuration": 27.916666666666362,
+    "maxMultiplier": 1,
+    "powerTilesClaimed": [
+      0,
+      0
+    ],
+    "lowestTerritoryPct": [
+      47.023809523809526,
+      0
+    ],
+    "finalTerritoryPct": [
+      100,
+      0
+    ],
+    "suddenDeath": false,
+    "hits": [
+      13,
+      289
+    ],
+    "wallSlams": [
+      13,
+      289
+    ],
+    "parries": 0,
+    "winnerRankBefore": 1,
+    "winnerRankAfter": 1,
+    "winnerDelta": 26,
+    "loserDelta": -20,
+    "rankUp": false,
+    "streakAfter": 3,
+    "seasonReset": false,
+    "nextMatchup": [
+      "sword",
+      "laser"
+    ],
+    "remaining": [
+      "sword",
+      "laser",
+      "clone",
+      "shield",
+      "poison",
+      "boomerang",
+      "dagger",
+      "bow",
+      "magnet",
+      "wildcard"
+    ],
+    "facts": {
+      "fightStart": 4.016666666666658,
+      "firstHitT": 5.016666666666654,
+      "crateT": null,
+      "clutchT": null,
+      "suddenT": null,
+      "koT": 18.38333333333357,
+      "koEngineTime": 13.866666666666935,
+      "outroStart": 20.60000000000011,
+      "totalDuration": 27.916666666666362
+    },
+    "sections": [
+      {
+        "key": "intro",
+        "tag": "INTRO HOOK",
+        "start": 0,
+        "end": 4.016666666666658,
+        "text": "HAMMER is riding a 2-win streak—facing VAMPIRE in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+      },
+      {
+        "key": "early",
+        "tag": "EARLY CONQUEST",
+        "start": 4.016666666666658,
+        "end": 15.383333333333571,
+        "text": "Right off the bell, HAMMER carves out early tiles and scales SLAM, while VAMPIRE runs their signature path across the border!"
+      },
+      {
+        "key": "climax",
+        "tag": "100% CONQUEST",
+        "start": 15.383333333333571,
+        "end": 18.38333333333357,
+        "text": "HAMMER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!"
+      },
+      {
+        "key": "outro",
+        "tag": "OUTRO / LEADERBOARD + COMMENT HOOK",
+        "start": 20.60000000000011,
+        "end": 27.916666666666362,
+        "text": "HAMMER climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #2 SWORD vs #4 LASER is up next. Drop a fighter name and power in the comments—top comment fights next!"
+      }
+    ]
+  }
+}

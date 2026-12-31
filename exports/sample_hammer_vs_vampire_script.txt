@@ -1,0 +1,16 @@
+ARENA CHAOS — SHORTS VOICEOVER SCRIPT
+Match: HAMMER vs VAMPIRE · Chaos: standard · Seed 7001
+Video: 0:28 (27.9s = intro 4.0s + fight 14.4s + victory 2.2s + outro 7.3s)
+Result: HAMMER 100% Territory Conquest in 13.9s · hits 13–289 · rank #1 → #1 (+26 RP)
+
+[0:00–0:04 | INTRO HOOK]
+"HAMMER is riding a 2-win streak—facing VAMPIRE in a 50-50 Territory War where every fighter's power doubles every five seconds! Pick your side before the bell!"
+
+[0:04–0:15 | EARLY CONQUEST]
+"Right off the bell, HAMMER carves out early tiles and scales SLAM, while VAMPIRE runs their signature path across the border!"
+
+[0:15–0:18 | 100% CONQUEST]
+"HAMMER sweeps the frontline across the board to ONE HUNDRED PERCENT territory conquest!"
+
+[0:21–0:28 | OUTRO / LEADERBOARD + COMMENT HOOK]
+"HAMMER climbs to rank #1 on the leaderboard, with 10 fighters still standing—and #2 SWORD vs #4 LASER is up next. Drop a fighter name and power in the comments—top comment fights next!"
