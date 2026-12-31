@@ -28,7 +28,7 @@ in the repo and `npx tsc --noEmit` passes.
 - [x] 6.0s clutch overdrive at `<= 12%` (`2× speed + 2× power`), max ONCE per fighter, emits `clutch`.
 - [x] Shuffle-bag deck for 30s Chaos Surges (no repeat until deck empty).
 - [x] Wildcard gambler rolls: shuffle-bag mild variance, no three 1–2 cell duds in a row, uncapped.
-- [x] Timers: Lock-In at `t = 55.0s`, hold `4.0s` (`2.5s` after `t = 70s`); Final Count at `t = 85.0s`.
+- [x] Timers: Lock-In at `t = 55.0s`, constant hold `4.0s`; Final Count at `t = 85.0s`.
 - [x] Time-based hitstop (`hitstopUntil` real ms, `35–50ms`), smooth-damped `timeScale` `0.2× → 1.0×`.
 - [x] Direct frontline clash detection emits `clash` (`40ms` hitstop, recoil, CLANG SFX).
 - [x] Caps: `<= 40` active rays/comets/clones/bats per fighter (merge past 40, uncapped math),

@@ -9,9 +9,11 @@ const enum Face { NORMAL, FLIP_FLASH, ARMORED, UNSTABLE_CUT, LOCKED_WALL }
 const cream='#F6F1E7', ink='#211820';
 /** Hand-cut jitter: every logical vertex moves at most ±2.5px, seeded once per board. */
 const JITTER=2.5, JITTER_SEED=0x5eed1a7e;
-/** Chunky Version 1 bevel geometry. */
-const LIP=3, SEAM=1.5, RIM=1.5;
-interface CellShape { quad:Path2D; face:Path2D; cx:number; cy:number; x:number; y:number }
+/** Cardstock bevel: 4.5px dark bottom edge and 2px top-light rim at 1080 virtual px
+ * (~1.7px / 0.75px in a 720-high frame), with a thin 0.85px ink seam. */
+const LIP=4.5, SEAM=0.85, RIM=2.0;
+interface CellShape { quad:Path2D; face:Path2D; cx:number; cy:number; x:number; y:number;
+  x00:number;y00:number;x10:number;y10:number;x11:number;y11:number;x01:number;y01:number }
 let shapes:CellShape[]|null=null;
 let grainKey:C|null=null, grainPattern:CanvasPattern|null=null;
 
@@ -36,10 +38,11 @@ function ensureShapes():CellShape[]{
     const x00=vx[k00],y00=vy[k00],x10=vx[k10],y10=vy[k10],x11=vx[k11],y11=vy[k11],x01=vx[k01],y01=vy[k01];
     const quad=new Path2D();
     quad.moveTo(x00,y00);quad.lineTo(x10,y10);quad.lineTo(x11,y11);quad.lineTo(x01,y01);quad.closePath();
-    // Face sits 3px higher than the dark extrusion lip along the top edge.
+    // Face sits LIP px above the bottom edge, exposing the dark cardstock edge below it.
     const face=new Path2D();
-    face.moveTo(x00,y00+LIP);face.lineTo(x10,y10+LIP);face.lineTo(x11,y11);face.lineTo(x01,y01);face.closePath();
-    shapes.push({quad,face,cx:CELLS[i].center.x,cy:CELLS[i].center.y,x:ARENA.x+c*S,y:ARENA.y+r*S});
+    face.moveTo(x00,y00);face.lineTo(x10,y10);face.lineTo(x11,y11-LIP);face.lineTo(x01,y01-LIP);face.closePath();
+    shapes.push({quad,face,cx:CELLS[i].center.x,cy:CELLS[i].center.y,x:ARENA.x+c*S,y:ARENA.y+r*S,
+      x00,y00,x10,y10,x11,y11,x01,y01});
   }
   return shapes;
 }
@@ -51,25 +54,25 @@ function grain(c:C):CanvasPattern|null{
 /** Draw a single hand-cut tile onto any 2D context (boardCache or asset preview). */
 export function paintTile(c:C,i:number,face:number,color:string,dark:string):void{
   const s=ensureShapes()[i];
-  // Chunky bottom lip (true extrusion band inside the cell bounds).
+  // Darker bottom cardstock edge: full quad, then the face slab sits LIP px higher.
   c.fillStyle=dark;c.fill(s.quad);
   // Face slab.
   c.fillStyle=face===Face.LOCKED_WALL?dark:color;c.fill(s.face);
   // Matte paper grain at 0.05 inside the face only.
   const g=grain(c);
   if(g){c.save();c.clip(s.face);c.globalAlpha=.05;c.fillStyle=g;c.fillRect(s.x-4,s.y-4,S+8,S+8);c.restore();}
-  // 1.5px crisp top-left stepped rim highlight.
-  c.save();
-  c.strokeStyle='#fff8da';c.globalAlpha=.62;c.lineWidth=RIM;c.lineJoin='round';c.lineCap='round';
-  c.beginPath();
-  const e=CELLS[i].edges; // 0 top (a->b), 3 left (d->a)
-  c.moveTo(e[0].a.x+(e[0].a.x-s.x>0?1.2:-1.2),e[0].a.y+LIP+RIM*.5);
-  c.lineTo(e[0].b.x-1.2,e[0].b.y+LIP+RIM*.5);
-  c.moveTo(e[3].a.x+1.2,e[3].a.y+2);
-  c.lineTo(e[3].b.x+1.2,e[3].b.y-1.2);
-  c.stroke();c.restore();
-  // Clean dark-ink seam.
-  c.save();c.strokeStyle=ink;c.lineWidth=SEAM;c.lineJoin='round';c.stroke(s.quad);c.restore();
+  // Thin dark-ink cut seam (0.85px, much lighter than the old 1.5px grid).
+  c.save();c.strokeStyle=ink;c.globalAlpha=.72;c.lineWidth=SEAM;c.lineJoin='round';c.stroke(s.quad);c.restore();
+  // Directional bevel: bright top lip and softer left rim on the lit edges.
+  c.save();c.lineCap='round';c.lineJoin='round';
+  c.strokeStyle='#fff8da';c.globalAlpha=.85;c.lineWidth=RIM;
+  c.beginPath();c.moveTo(s.x00+0.9,s.y00+1.15);c.lineTo(s.x10-0.9,s.y10+1.15);c.stroke();
+  c.globalAlpha=.45;c.lineWidth=RIM*.6;
+  c.beginPath();c.moveTo(s.x00+1.2,s.y00+1.4);c.lineTo(s.x01+1.2,s.y01-LIP-1.2);c.stroke();
+  // Darker inner edge just above the bottom lip makes the tile thickness read.
+  c.strokeStyle='#160d14';c.globalAlpha=.4;c.lineWidth=1.1;
+  c.beginPath();c.moveTo(s.x01+0.9,s.y01-LIP-0.8);c.lineTo(s.x11-0.9,s.y11-LIP-0.8);c.stroke();
+  c.restore();
   if(face===Face.ARMORED){
     c.save();c.strokeStyle='#b8ffff';c.lineWidth=2;c.strokeRect(s.x+5,s.y+8,S-10,S-15);
     c.fillStyle='#dfffff';for(const x of [s.x+8,s.x+S-11])for(const y of [s.y+11,s.y+S-16])c.fillRect(x,y,3,3);

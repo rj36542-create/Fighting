@@ -22,6 +22,8 @@ export interface ClaimOpts {
 }
 
 export const FLIP_TIME = 0.11;
+/** Inward Lock-In hold after t=55s, in seconds. Constant: no late-match shortcut. */
+export const LOCK_HOLD_SECONDS = 4.0;
 
 /**
  * Territory-Lock 18x26 square conquest board (468 cells). Supports 1v1 (top/bottom split)
@@ -386,8 +388,8 @@ export class TerritoryGrid {
     if(!this.lockActive || time+1e-7<this.nextLockWave)return 0;
     this.nextLockWave=time+.25;
     const eligible:number[]=[];
-    // Lock-In hold shortens from 4.0s to 2.5s after 1:10.
-    const hold = time >= 70 ? 2.5 : 4.0;
+    // Lock-In hold is a constant 4.0s at every point of the match.
+    const hold = LOCK_HOLD_SECONDS;
     for(let i=0;i<this.total;i++){
       if(this.locked[i] || this.cutKind[i] || time-this.heldSince[i]<hold-1e-7)continue;
       if(CELLS[i].edges.some(e=>e.neighbor<0 || (this.locked[e.neighbor] && this.owners[e.neighbor]===this.owners[i])))eligible.push(i);

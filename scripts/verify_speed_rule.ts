@@ -12,6 +12,7 @@ import {
 } from '../src/physics/engine';
 import { getFighter } from '../src/fighters/registry';
 import { ARENA, ARENA_SURGE, DIRECTOR, DT } from '../src/config/layout';
+import { LOCK_HOLD_SECONDS, TerritoryGrid } from '../src/physics/territory';
 import { CELLS, CELL_H } from '../src/physics/boardGeometry';
 import type { Archetype } from '../src/fighters/types';
 
@@ -132,3 +133,17 @@ assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS, 85);
 assert.equal(DESPERATION_SECONDS, 6);
 assert.equal(DESPERATION_THRESHOLD, 0.12);
 console.log('PASS exact timers: ramp 25s, surge 30s, lock-in 55s, final count 85s, clutch 6s @ <=12%');
+
+// 8. Lock-In hold stays a constant 4.0s before and after t=70s.
+assert.equal(LOCK_HOLD_SECONDS, 4.0);
+for (const wave of [60.25, 75.25]) {
+  const t = new TerritoryGrid(false);
+  t.enableLock(DIRECTOR.OVERTIME_SECONDS);
+  t.heldSince.fill(wave - 3.9);
+  t.updateLocks(wave);
+  assert.equal(t.lockedCounts[0] + t.lockedCounts[1], 0, `tile locked before 4.0s hold at t=${wave}`);
+  t.heldSince.fill(wave - 4.0);
+  t.updateLocks(wave + 0.25);
+  assert(t.lockedCounts[0] + t.lockedCounts[1] > 0, `no tile locked after 4.0s hold at t=${wave}`);
+}
+console.log('PASS Lock-In hold is a constant 4.0s at t=60s and t=75s');
