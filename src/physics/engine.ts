@@ -1085,14 +1085,16 @@ export class MatchEngine {
     t.flipsThisStep = 0;
     if (this.finalCountStarted !== null) {
       const age = this.time - this.finalCountStarted;
-      const next = Math.max(0, 3 - Math.floor(age + 1e-7));
+      // 3-2-1 count-in runs over the 4.4s before the 85s hard ceiling so the
+      // final tally itself lands exactly on 85.0s.
+      const next = Math.max(0, 3 - Math.floor(age / 1.4 + 1e-7));
       if (next !== this.countdown) {
         this.countdown = next;
         if(next>0)this.emit({type:'final_countdown',value:String(next)});
         else { this.finalReveal=true; this.emit({type:'final_count'}); }
       }
       this.updateFx(dt); this.updateBeams(dt); t.step(this.time,this.rng,0);
-      if(age>=4.35) this.finishByCount();
+      if(this.time>=DIRECTOR.SUDDEN_DEATH_SECONDS-1e-7) this.finishByCount();
       return;
     }
     this.updateArenaSurge();
@@ -1183,7 +1185,7 @@ export class MatchEngine {
     if(lockWinners.length===1){
       this.finishReason='lock'; this.finishMatch(lockWinners[0],false); return;
     }
-    if (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS-1e-7 || this.frame >= this.maxFrames) {
+    if (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS - 4.4 - 1e-7 || this.frame >= this.maxFrames) {
       this.finalCountStarted=this.time;
       this.sawSuddenDeath=true;
       this.countdown=3;
@@ -1255,8 +1257,41 @@ export class MatchEngine {
     return true;
   }
 
+  /** Early-game pacing: no fighter is wiped out before 20s. A doomed primary
+   * re-anchors on a fresh paper foothold near its position (once per 2s). */
+  private paperAnchor(b:FighterBody):boolean {
+    if(this.time>=20)return false;
+    const t=this.territory,side=b.side;
+    let startIdx=cellAt(b.x,b.y);
+    if(startIdx<0){const col=clamp(Math.floor((b.x-ARENA.x)/t.tileW),0,t.cols-1),row=clamp(Math.floor((b.y-ARENA.y)/t.tileH),0,t.rows-1);startIdx=row*t.cols+col;}
+    const pick:number[]=[],seen=new Set<number>([startIdx]),q=[startIdx];
+    while(q.length&&pick.length<6){
+      const cur=q.shift()!;
+      if(!t.locked[cur])pick.push(cur);
+      for(const n of CELLS[cur].neighbors)if(!seen.has(n)){seen.add(n);q.push(n);}
+    }
+    if(!pick.length)return false;
+    let sx=0,sy=0,claimed=0;
+    const prevResolving=this.resolvingClaim;
+    this.resolvingClaim=true;
+    for(const idx of pick){
+      const r=t.tryClaim(idx,side,{ignoreArmor:true});
+      if(r==='flip')claimed++;
+      sx+=CELLS[idx].center.x;sy+=CELLS[idx].center.y;
+    }
+    this.resolvingClaim=prevResolving;
+    if(claimed===0)return false;
+    b.x=sx/pick.length;b.y=sy/pick.length;
+    b.heading=Math.atan2(ARENA.y+ARENA.h/2-b.y,ARENA.x+ARENA.w/2-b.x);
+    const c=CELLS[pick[0]].center;
+    this.addFx({kind:'savedRipple',x:c.x,y:c.y,side,life:.5,size:2.2,color:'#fff7df',accent:'#ffd65a'});
+    this.addFx({kind:'ring',x:b.x,y:b.y,side,life:.35,size:1.6,color:b.color,accent:'#fff3c4'});
+    return true;
+  }
+
   private popBody(b:FighterBody):void {
     if(!b.alive)return;
+    if(b.role==='primary'&&this.paperAnchor(b))return;
     b.alive=false;
     this.addFx({kind:'split',x:b.x,y:b.y,side:b.side,life:.38,size:b.isMini?.65:2.2,color:b.color,accent:'#fff'});
     this.addFx({kind:'ring',x:b.x,y:b.y,side:b.side,life:.35,size:b.isMini?.55:2.1,color:'#fff',accent:b.accent});
@@ -1404,7 +1439,7 @@ export class MatchEngine {
     for(const b of this.bodies){
       if(!b.alive||b.side!==prev||cellAt(b.x,b.y)!==idx)continue;
       this.popBody(b);
-      if(b.role==='primary'){
+      if(b.role==='primary'&&!b.alive){
         this.eliminatedBy.set(prev,side);
         for(const other of this.bodies)if(other.side===prev&&other.alive)this.popBody(other);
         for(const s of this.summons)if(s.side===prev)s.life=0;
@@ -1727,10 +1762,15 @@ export class MatchEngine {
       if(--b.durability<=0)this.popBody(b);
       return;
     }
-    this.dispatchAttack(b,p.x,p.y,ang,bc,br);
-    // Two genuine scaling credits, including modulo thresholds and one
-    // main-fighter return per Boomerang throw (never recursive).
-    if(this.arenaSurge?.kind==='double_impact')this.dispatchAttack(b,p.x,p.y,ang,bc,br);
+    // Attack throttle: corner-grazing substeps must never fire a burst of
+    // volleys in one frame (keeps live pooled projectiles bounded).
+    if(this.time>=b.borderCooldown){
+      b.borderCooldown=this.time+.06;
+      this.dispatchAttack(b,p.x,p.y,ang,bc,br);
+      // Two genuine scaling credits, including modulo thresholds and one
+      // main-fighter return per Boomerang throw (never recursive).
+      if(this.arenaSurge?.kind==='double_impact')this.dispatchAttack(b,p.x,p.y,ang,bc,br);
+    }
   }
 
   /* --------------------------- Attack dispatch --------------------- */

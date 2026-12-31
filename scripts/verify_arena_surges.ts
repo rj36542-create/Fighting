@@ -86,11 +86,11 @@ console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and no
   if(e.territory.lockActive&&firstActivation===null)firstActivation=e.time;
   if(e.territory.locked.some(Boolean)&&firstLock===null)firstLock=e.time;
   if(e.time<55-1e-7)assert(!e.territory.locked.some(Boolean));
-  if(e.finalCountStarted!==null)break;
  }
  assert(Math.abs(firstActivation!-55)<1e-6);assert(firstLock!==null&&firstLock>=55-1e-7);
- assert(Math.abs(e.finalCountStarted!-85)<1e-6);
- console.log('PASS full 85s constrained clock fixture: no early locks, swept locked-wall movement, final tally');
+ assert(e.finalCountStarted!==null&&e.finalCountStarted>=85-4.4-1e-7);
+ assert(e.finished&&Math.abs(e.time-85)<0.02,`final tally lands on 85s (got ${e.time})`);
+ console.log('PASS full 85s constrained clock fixture: no early locks, swept locked-wall movement, final tally at 85s');
 }
 {
  const found=new Set<string>();

@@ -21,6 +21,7 @@ for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.to
 }
 {
  const e=make(),t=e.territory;const start=200;board(e,i=>i===start||i===467?1:0);place(e,1,start);
+ e.time=t.time=25;
  t.tryClaim(start,0);intern(e).flushPendingClaims();assert(e.getPrimary(1)!.alive);assert.equal(cellAt(e.getPrimary(1)!.x,e.getPrimary(1)!.y),start);
  t.tryClaim(467,0);intern(e).flushPendingClaims();assert(!e.getPrimary(1)!.alive);assert.equal(t.counts[1],0);console.log('PASS disconnected friendly territory protects core until total conquest, no remote teleport');
 }
