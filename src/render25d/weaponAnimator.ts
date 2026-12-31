@@ -74,7 +74,7 @@ export function drawAnimatedWeapon(ctx:CanvasRenderingContext2D,b:FighterBody,ti
       // Draw only the projected alpha silhouette by offsetting its source off canvas.
       ctx.save();ctx.shadowColor='#090505cb';ctx.shadowBlur=2+p.z*.42;
       ctx.shadowOffsetX=4096;ctx.shadowOffsetY=6+p.z*.9;
-      ctx.translate(-4096/ctx.getTransform().a,0);ctx.rotate(rot);
+      const m=ctx.getTransform();m.e-=4096;ctx.setTransform(m);ctx.rotate(rot);
       const k=1-.007*p.z;ctx.scale(p.sx*k,p.sy*k);
       ctx.drawImage(sprite,-size/2,-size/2,size,size);ctx.restore();
     }

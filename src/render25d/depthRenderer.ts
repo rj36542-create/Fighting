@@ -63,7 +63,7 @@ export function pop(c:C,e:MatchEngine,id:number,path:Path2D,f:number){
   const q=2*u-2;
   const sx=u<.5?1-.92*(2*u)**2:1+.92*q*q*(2.35*q+1.35);
   const owner=u<.5?t.previousOwner[id]:t.owners[id];
-  c.save();c.fillStyle='#1b1514';c.fill(path);
+  c.save();c.fillStyle=e.sideTiles[t.previousOwner[id]];c.fill(path);c.fillStyle=rgbaHex(e.sideColors[t.previousOwner[id]],.24);c.fill(path);
   c.translate(p.x,p.y-z);c.scale(sx,1);c.translate(-p.x,-p.y);
   c.shadowColor='#080403cf';c.shadowBlur=z*.65;c.shadowOffsetY=z*1.6;
   c.fillStyle=e.sideTiles[owner];c.fill(path);c.shadowColor='transparent';
