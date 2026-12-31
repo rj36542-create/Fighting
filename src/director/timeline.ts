@@ -267,7 +267,7 @@ export class Director {
 
   private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number;chainStep?:number } = {}): void {
     // Audio throttle: max 3 SFX triggers per 50 ms so huge slams/swarms never overload WebAudio.
-    this.sfxTriggerTimes=this.sfxTriggerTimes.filter(t=>this.timelineT-t<.05-1e-8);
+    while(this.sfxTriggerTimes.length&&this.timelineT-this.sfxTriggerTimes[0]>=.05-1e-8)this.sfxTriggerTimes.shift();
     if(this.sfxTriggerTimes.length>=3)return;
     this.sfxTriggerTimes.push(this.timelineT);
     this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch,chainStep:opts.chainStep });

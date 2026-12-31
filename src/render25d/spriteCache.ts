@@ -45,7 +45,13 @@ function cacheSprite(url: string, size = 256): Promise<void> {
         cv.width = size;
         cv.height = size;
         const ctx = cv.getContext('2d');
-        if (ctx) ctx.drawImage(img, 0, 0, size, size);
+        if(ctx){
+          // Bake a fine cut-paper rim into the cached silhouette once.
+          for(const [x,y] of [[-2,0],[2,0],[0,-2],[0,2]])ctx.drawImage(img,x,y,size,size);
+          ctx.globalCompositeOperation='source-in';
+          ctx.fillStyle='#fff6dc';ctx.fillRect(0,0,size,size);
+          ctx.globalCompositeOperation='source-over';ctx.drawImage(img,0,0,size,size);
+        }
         sprites.set(url, cv);
       } catch {
         // Canvas taint or memory limits: the URL still renders directly.

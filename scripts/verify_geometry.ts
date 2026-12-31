@@ -28,3 +28,42 @@ for(let i=0;i<101;i++){
   assert(Math.abs(fan(0,i,101)+fan(0,100-i,101))<1e-10);
 }
 console.log('PASS queue deadlines and stable order, exact BFS, connected zipper, tangents and symmetric fan');
+
+// Inspect dispatch deadlines independently of fight outcomes.
+import {attack,volley} from '../src/sim/attacks';
+import {chainPitch,dominoFrequency} from '../src/audio/crispSynthEngine';
+import {ARENA} from '../src/config/layout';
+const make=(name:string)=>new MatchEngine(getFighter(name)!,getFighter('dagger')!,'standard',123);
+for(const name of ['shield','wildcard','poison','hammer','sword','boomerang','laser','dagger','magnet','clone']){
+  const game=make(name),core=game.getPrimary(0)!,chains=game.chains;
+  core.kit.hitCount=4;
+  attack(game,core,242,Math.PI/2);
+  const hits:{id:number,ms:number,d:number,tag:string}[]=[];
+  chains.queue.drain(Infinity,f=>hits.push({id:f.cellId,ms:f.triggerAtMs,d:f.chainStep,tag:f.kind}));
+  if(name==='wildcard'){
+    assert.equal(hits.length,core.kit.wildRoll);
+    assert.equal(new Set(hits.map(f=>f.id)).size,hits.length);
+  }
+  if(name==='hammer')assert(hits.some(f=>f.tag==='pulsar'&&f.ms===120));
+  if(name==='sword')assert(hits.some(f=>f.ms>60));
+  if(name==='shield'||name==='poison'||name==='wildcard'||name==='magnet'){
+    assert(hits.length>1);
+    assert(hits.every(f=>f.ms===(name==='poison'?350:0)+f.d*(name==='shield'?24:28)));
+  }
+  if(name==='boomerang')for(const r of chains.rays)assert(Math.abs((r.x-core.x)*r.vx+(r.y-core.y)*r.vy)<1e-6);
+  if(name==='laser'){
+    const ray=chains.rays[0];ray.x=ARENA.x+ARENA.w-2;ray.vx=980;ray.vy=0;
+    chains.advance(game.territory,17,1/60,game.sideColors,()=>true,()=>{});
+    assert(ray.vx<0&&ray.vertices.length===2);
+  }
+  if(name==='dagger'){
+    core.kit.hitCount=2000;chains.rays.length=0;attack(game,core,242,Math.PI/2);
+    assert.equal(chains.rays.reduce((n,r)=>n+r.weight,0),1001);
+  }
+}
+const bow=make('bow'),archer=bow.getPrimary(0)!;
+archer.kit.bounces=300;volley(bow,archer);
+assert.equal(bow.chains.rays.reduce((n,r)=>n+r.weight,0),101);
+assert.equal(archer.weaponAngle,Math.PI/2);
+for(let i=1;i<10;i++)assert(chainPitch(i)>chainPitch(i-1)&&dominoFrequency(790,i)>dominoFrequency(790,i-1));
+console.log('PASS staggered dispatch, exact rolls, pulsar, reflection, weighted fans and pitch');

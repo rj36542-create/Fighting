@@ -191,7 +191,7 @@ export function drawPuck(
       ctx.save();
       ctx.translate(x, topY);
       ctx.rotate(opts.rotation ?? 0);
-      
+
       drawEmblem(ctx, opts.emblem, 0, 0, radius * 0.44, '#ffffff', accent);
       ctx.restore();
     }

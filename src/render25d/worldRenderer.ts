@@ -1,3 +1,4 @@
+import {CELLS,cellAt} from '../physics/boardGeometry';
 import {BoardCache} from './tileAtlas';
 import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
 import { ARENA, VIEW } from '../config/layout';
@@ -91,7 +92,7 @@ export class WorldRenderer {
     // 2. Square Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine);
     if(engine.arenaSurge?.kind==='neon_blackout'){
-      ctx.save();ctx.fillStyle='rgba(3,5,13,.64)';ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
+      ctx.save();ctx.fillStyle='rgba(3,5,13,.29)';ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
       ctx.save();ctx.strokeStyle='#fff';ctx.shadowColor='#9deaff';ctx.lineWidth=4;
       ctx.beginPath();for(let i=0;i<engine.territory.total;i++)for(const edge of engine.territory.cells[i].edges){
         if(edge.neighbor>i&&engine.territory.owners[i]!==engine.territory.owners[edge.neighbor]){ctx.moveTo(edge.a.x,edge.a.y);ctx.lineTo(edge.b.x,edge.b.y);}
@@ -142,11 +143,6 @@ export class WorldRenderer {
       ctx.stroke();
       ctx.restore();
     }
-    for (const b of bodies) {
-      drawFighter(ctx,b,time);
-      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),clamp(b.x,95,985),Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48,role:'display',weight:800,fill:'#ffffff',stroke:'#211332',strokeWidth:7,shadow:{dx:0,dy:3,color:'#ad88ff'}});
-    }
-
     orbitSprites(ctx,engine);
     // 7. Projectiles (arrows, homing boomerangs).
     for (const p of engine.projectiles) drawProjectile(ctx, p, time);
@@ -162,13 +158,23 @@ export class WorldRenderer {
 
     // 9. World-space juice (rings, shards, sparks, floating numbers).
     this.juice.drawWorld(ctx);
+    for (const b of bodies) {
+      // Keep the handle and blade visible when the simulation point hits a wall.
+      const inset=b.isMini?12:b.radius*2.15;
+      const x=clamp(b.x,ARENA.x+inset,ARENA.x+ARENA.w-inset);
+      const y=clamp(b.y,ARENA.y+inset,ARENA.y+ARENA.h-inset);
+      ctx.save();ctx.translate(x-b.x,y-b.y);drawFighter(ctx,b,time);ctx.restore();
+      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),x,Math.max(ARENA.y+32,y-b.radius*2.55),{size:48,role:'display',weight:800,fill:'#ffffff',stroke:'#211332',strokeWidth:7,shadow:{dx:0,dy:3,color:'#ad88ff'}});
+    }
+
+
 
     ctx.restore();
 
     // 10. Screen-space flash.
     ctx.save();
     ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
-    this.juice.drawScreen(ctx, W, H);
+    if(!engine.finished)this.juice.drawScreen(ctx, W, H);
     ctx.restore();
   }
 
@@ -212,11 +218,15 @@ export class WorldRenderer {
   }
 
   /** Animated summons: flapping blood bats, streaking arrows, ribbon-trailed glaives, blood orbs. */
+  private batBuckets=new Uint8Array(4*CELLS.length);
   private drawSummons(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    this.batBuckets.fill(0);
     for (const s of engine.summons) {
+      const tile=cellAt(s.x,s.y);
+      if(tile>=0&&this.batBuckets[tile+s.side*CELLS.length]++>=2)continue;
       if (s.kind === 'bat') {
         const spr = getCachedSprite(spriteUrl('projectiles', 'bat'));
         if (!spr) continue;
@@ -224,8 +234,8 @@ export class WorldRenderer {
         const dir = s.angle + Math.sin(time*19+s.uid)*.12;
         const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
         ctx.save();
-        ctx.globalCompositeOperation='lighter';ctx.strokeStyle='#dc1649';ctx.lineWidth=4;
-        ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-Math.cos(s.angle)*35,s.y-Math.sin(s.angle)*35);ctx.stroke();
+        ctx.strokeStyle=s.hijacked?'#989cff':'#dc1649';ctx.lineWidth=3;
+        ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-Math.cos(s.angle)*18,s.y-Math.sin(s.angle)*18);ctx.stroke();
         ctx.globalCompositeOperation='source-over';ctx.translate(s.x,s.y);ctx.rotate(dir+Math.PI/2);
         ctx.scale(sc * flap, sc);
         if(s.mega>1||s.hijacked){ctx.shadowColor=s.color;}
@@ -322,4 +332,4 @@ export class WorldRenderer {
   }
 }
 
-function byHeight(a:{y:number},b:{y:number}){return a.y-b.y;}
+function byHeight(a:{y:number,isMini:boolean},b:{y:number,isMini:boolean}){return Number(b.isMini)-Number(a.isMini)||a.y-b.y;}

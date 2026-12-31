@@ -25,11 +25,16 @@ export function slab(c:C){
 function stroke(c:C,color:string,width:number){
   c.strokeStyle=color;c.lineWidth=width;c.stroke();c.strokeStyle='#F6F1E7';c.lineWidth=width*.32;c.stroke();
 }
+const waveCount=new Uint8Array(4);
 const visibleRays:MatchEngine["chains"]["rays"]=[];
 export function drawChains(c:C,e:MatchEngine){
   c.save();c.beginPath();c.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);c.clip();
   c.lineCap='round';c.lineJoin='round';
-  for(const w of e.chains.waves){
+  waveCount.fill(0);
+  for(let i=e.chains.waves.length-1;i>=0;i--){
+    const w=e.chains.waves[i];
+    if(waveCount[w.side]>=3)continue;
+    waveCount[w.side]++;
     const age=e.time-w.start,u=age/w.duration;
     if(u<0||u>=1)continue;
     c.save();c.globalCompositeOperation='source-over';c.globalAlpha=Math.min(1,(1-u)*4);
@@ -61,24 +66,24 @@ export function drawChains(c:C,e:MatchEngine){
     const rays=visibleRays;rays.length=0;for(const r of e.chains.rays)if(r.side===side)rays.push(r);
     if(!rays.length)continue;
     c.save();c.globalCompositeOperation='source-over';c.beginPath();
-    const step=Math.ceil(rays.length/45);
+    const step=Math.ceil(rays.length/10);
     for(let k=0;k<rays.length;k+=step){
       const r=rays[k];
       if(r.kind==='laser'||r.kind==='shard'){
-        c.moveTo(r.vertices[0].x,r.vertices[0].y);
-        for(let i=1;i<r.vertices.length;i++)c.lineTo(r.vertices[i].x,r.vertices[i].y);
+        const start=Math.max(0,r.vertices.length-3);c.moveTo(r.vertices[start].x,r.vertices[start].y);
+        for(let i=start+1;i<r.vertices.length;i++)c.lineTo(r.vertices[i].x,r.vertices[i].y);
       }else {const tail=Math.min(.105,r.age);c.moveTo(r.x-r.vx*tail,r.y-r.vy*tail);}
       c.lineTo(r.x,r.y);
     }
-    c.globalAlpha=1/Math.max(1,Math.sqrt(rays.length/10));
+    c.globalAlpha=rays.length>14?.65:1;
     const color=rays[0].kind==="arrow"?"#ffc348":e.sideColors[side];c.strokeStyle=rgbaHex(color,.35);c.lineWidth=12;c.stroke();stroke(c,color,4.5);c.restore();
     for(let i=0;i<rays.length;i+=step){
       const r=rays[i];c.save();
       c.fillStyle='#fff8df';
-      for(let j=1;j<r.vertices.length;j++){const v=r.vertices[j];c.fillRect(v.x-4,v.y-4,8,8);}c.translate(r.x,r.y);c.shadowColor=r.flash?'#818cff':color;
+      for(let j=Math.max(1,r.vertices.length-2);j<r.vertices.length;j++){const v=r.vertices[j];c.fillRect(v.x-4,v.y-4,8,8);}c.translate(r.x,r.y);c.shadowColor=r.flash?'#818cff':color;
       const sprite=r.kind==='laser'||r.kind==='reversed'?null:getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
       if(sprite){
-        const size=(r.kind==='shard'?40:52)*(1+.15*Math.log(step));
+        const size=r.kind==='shard'?36:47;
         c.rotate(r.kind==='glaive'?e.time*20:Math.atan2(r.vy,r.vx)+Math.PI/2);c.drawImage(sprite,-size/2,-size/2,size,size);
       }else{c.fillStyle='#fff';c.beginPath();c.arc(0,0,7,0,Math.PI*2);c.fill();}
       c.restore();
@@ -104,7 +109,7 @@ export function victorySweep(c:C,e:MatchEngine,age:number){
   if(!order){order=bfs(cellAt(e.winnerBody.x,e.winnerBody.y),()=>true);sweepCache.set(e,order);}
   const ring=age/.45*((order.at(-1)?.d??1)+1);
   for(const {id,d} of order)if(d<=ring){
-    c.fillStyle=rgbaHex(e.sideColors[e.winnerSide],.6);const p=CELLS[id].center;c.fillRect(p.x-28.5,p.y-28.5,57,57);
+    c.fillStyle=rgbaHex(e.sideColors[e.winnerSide],.82);const p=CELLS[id].center;c.fillRect(p.x-28.5,p.y-28.5,57,57);
     if(ring-d<1.2){c.strokeStyle='#F6F1E7';c.lineWidth=3;c.strokeRect(p.x-28,p.y-28,56,56);}
   }
 }

@@ -24,7 +24,7 @@ export interface ClaimOpts {
 export const FLIP_TIME = 0.11;
 
 /**
- * Territory-Lock 16x24 Voronoi conquest board (384 cells). Supports 1v1 (top/bottom split)
+ * Territory-Lock 18x26 square conquest board (468 cells). Supports 1v1 (top/bottom split)
  * and 1v1v1 (3 x 120-degree sectors). Tiles are owned by a side index 0..2.
  *  - `armor`: 0..2 hits required to flip an armored cell.
  *  - `infected`: 1 when a tile carries active Poison contagion.
@@ -111,7 +111,7 @@ export class TerritoryGrid {
       }
     }
     if(sideCount===3){
-      // Equal angular quantiles, with connected sectors and exactly 128 cells each.
+      // Equal angular quantiles, with connected sectors and exactly 156 cells each.
       const order=CELLS.map((_,i)=>i).sort((a,b)=>{
         const angle=(i:number)=>((Math.atan2(CELLS[i].center.y-ARENA.y-ARENA.h/2,CELLS[i].center.x-ARENA.x-ARENA.w/2)+Math.PI*2.5)%(Math.PI*2));
         return angle(a)-angle(b);
@@ -356,7 +356,7 @@ export class TerritoryGrid {
     return flipped;
   }
 
-  /** Graph traversal uses real polygon edges, never grid-diagonal guesses. */
+  /** Graph traversal uses cardinal edges, never grid-diagonal guesses. */
   pocket(start:number, side:number, passableOnly=false, excluded=-1): Set<number> {
     const seen=new Set<number>();
     if(start<0 || start===excluded || this.owners[start]!==side || (passableOnly && this.locked[start]))return seen;

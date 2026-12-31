@@ -558,15 +558,15 @@ export class HudRenderer {
     if(!warning&&!active)return;
     const remain=warning?warning.start-e.time:active!.end-e.time;
     const title=warning?'SURGE INCOMING':SURGE_LABELS[active!.kind];
-    const color=warning?'#ffdb80':'#a4f6ff';
+    const color=warning?'#ffdb80':'#fff2ce';
     const p=warning?{alpha:.92,scale:.63,rotation:0}:stampPose(e.time-active!.start);
     ctx.save();
     // Hard clip guarantees even GSAP overshoot cannot enter the arena or timer.
     ctx.beginPath();ctx.rect(22,166,1036,ARENA.y-17-166);ctx.clip();
     ctx.translate(540,186);ctx.rotate(p.rotation);ctx.scale(p.scale,p.scale);ctx.globalAlpha=clamp(p.alpha,0,1);
-    drawCard(ctx,-285,-16,570,32,7,{fill:'#283237',stroke:color,strokeWidth:2.5,shadowColor:'#080a0b',shadowY:3});
+    drawCard(ctx,-285,-17,570,34,7,{fill:'#9e3825',stroke:color,strokeWidth:2.5,shadowColor:'#080a0b',shadowY:3});
     for(const side of [-1,1])drawTape(ctx,side*270,-7,42,13,side*.32,'#fce2a6');
-    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-1,{size:24,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:474,minSize:16});
+    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-1,{size:26,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:474,minSize:16});
     ctx.fillStyle=color;ctx.fillRect(-270,11,540*clamp(remain/(warning?1.5:5),0,1),2.5);
     ctx.restore();
   }
@@ -583,7 +583,7 @@ export class HudRenderer {
     ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
     ctx.scale(pop,pop);
     drawCard(ctx,-445,-177,890,340,30,{fill:'#292d30',stroke:'#0b0d10',strokeWidth:7,shadowColor:'#060709',shadowY:12});
-    
+
     ctx.fillStyle=color;ctx.fillRect(-416,-150,832,8);
     ctx.fillStyle='#f5e7c9';ctx.fillRect(-416,138,832,4);
     drawText(ctx,reason,0,-125,{size:28,role:'mono',weight:800,fill:'#dce7fa',strokeWidth:0,shadow:null,maxWidth:830});
