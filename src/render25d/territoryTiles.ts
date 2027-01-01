@@ -1,4 +1,4 @@
-import { P, alpha as paintAlpha } from '../theme/palette';
+import { P } from '../theme/palette';
 import { PALETTE } from '../theme/palette';
 import { roundRectPath } from './text';
 
@@ -52,7 +52,7 @@ export function drawBeveledTile(
   w: number,
   h: number,
   color: string,
-  _accent: string,
+  accent: string,
   opts: { flash?: number; scale?: number; radius?: number } = {},
 ): void {
   const scale = opts.scale ?? 1;
@@ -75,7 +75,7 @@ export function drawBeveledTile(
 
   // Ground contact shadow under popping/beveled tile.
   roundRectPath(ctx, tx, ty + depth + 1, tw, th, rad);
-  ctx.fillStyle = paintAlpha(P.DEEP_INK,0.45);
+  ctx.fillStyle = 'rgba(8, 10, 18, 0.45)';
   ctx.fill();
 
   // 2.5D extruded side/bottom lip.
@@ -83,23 +83,28 @@ export function drawBeveledTile(
   ctx.fillStyle = shadeHex(color, 0.48);
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = paintAlpha(P.DEEP_INK,0.78);
+  ctx.strokeStyle = 'rgba(12, 16, 26, 0.78)';
   ctx.stroke();
 
   // Top beveled face.
   roundRectPath(ctx, tx, ty, tw, th, rad);
-  const g = color;ctx.fillStyle = g;
+  const g = ctx.createLinearGradient(tx, ty, tx + tw, ty + th);
+  g.addColorStop(0, shadeHex(accent, 0.96));
+  g.addColorStop(0.26, shadeHex(color, 1.08));
+  g.addColorStop(0.78, color);
+  g.addColorStop(1, shadeHex(color, 0.76));
+  ctx.fillStyle = g;
   ctx.fill();
 
   // Crisp top-left specular bevel & bottom-right inner shade.
   ctx.save();
   roundRectPath(ctx, tx, ty, tw, th, rad);
   ctx.clip();
-  ctx.fillStyle = paintAlpha(P.WARM_PAPER,0.24);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
   ctx.fillRect(tx, ty, tw, Math.max(2, th * 0.14));
-  ctx.fillStyle = paintAlpha(P.WARM_PAPER,0.14);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.fillRect(tx, ty, Math.max(2, tw * 0.12), th);
-  ctx.fillStyle = paintAlpha(P.DEEP_INK,0.22);
+  ctx.fillStyle = 'rgba(10, 14, 24, 0.22)';
   ctx.fillRect(tx, ty + th - Math.max(2, th * 0.12), tw, Math.max(2, th * 0.12));
 
   // Subtle center diamond/circuit pip for tabletop tactility.
@@ -112,7 +117,7 @@ export function drawBeveledTile(
   ctx.lineTo(cx, cy + pr);
   ctx.lineTo(cx - pr, cy);
   ctx.closePath();
-  ctx.fillStyle = paintAlpha(P.WARM_PAPER,0.12);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.fill();
   ctx.restore();
 
@@ -120,13 +125,13 @@ export function drawBeveledTile(
   roundRectPath(ctx, tx, ty, tw, th, rad);
   if (flash > 0.02) {
     ctx.lineWidth = 2.6 + flash * 2.2;
-    ctx.strokeStyle = paintAlpha(P.WARM_PAPER,Math.min(1, 0.45 + flash * 0.55));
+    ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(1, 0.45 + flash * 0.55)})`;
     ctx.stroke();
-    ctx.fillStyle = paintAlpha(P.WARM_PAPER,flash * 0.42);
+    ctx.fillStyle = `rgba(255, 255, 255, ${flash * 0.42})`;
     ctx.fill();
   } else {
     ctx.lineWidth = 1.6;
-    ctx.strokeStyle = paintAlpha(P.DEEP_INK,0.65);
+    ctx.strokeStyle = 'rgba(16, 20, 32, 0.65)';
     ctx.stroke();
   }
 

@@ -1,9 +1,9 @@
-import { P, mix, alpha as paintAlpha } from '../theme/palette';
+import { P, mix, lightness, alpha as paintAlpha } from '../theme/palette';
 import {SIGNATURE_COLORS} from '../fighters/colors';
 import {ARENA_GRID as G} from '../config/layout';
 import {CELLS} from '../physics/boardGeometry';
 import type {MatchEngine} from '../physics/engine';
-import {paperGrainPattern} from './paper';
+import {drawBeveledTile} from './territoryTiles';
 import {FLIP_TIME} from '../physics/territory';
 
 type C=CanvasRenderingContext2D;
@@ -13,9 +13,9 @@ const Face= {
   ARMORED:TileFace.ARMORED, UNSTABLE_CUT:TileFace.UNSTABLE_CUT,
   LOCKED_WALL:TileFace.LOCKED_WALL,
 };
-const cream=P.WARM_PAPER, ink=P.DEEP_INK;
+const cream=P.WARM_PAPER;
 const S=G.cellSize,H=G.cellSize,W=G.cols;
-const LIP=2.5,RIM=1.5;
+const GAP = "#24150d"; // historical recessed walnut board
 const atlas=new Map<string,HTMLCanvasElement>();
 const templates=new Map<TileFace,HTMLImageElement>();
 let boot:Promise<void>|undefined;
@@ -59,12 +59,13 @@ function sheet(color:string,dark:string){
   }
   for(let k=0;k<5;k++){
     c.save();c.translate(k*S,0);
-    c.fillStyle=ink;c.fillRect(0,0,S,H);
-    box(.75,.75,S-1.5,H-1.5,3.5,dark);
-    box(.75,.75,S-1.5,H-LIP,3.5,P.MOON_CREAM);
-    box(RIM+.75,RIM+.75,S-3.0,H-LIP-RIM-1.5,2.8,k===Face.LOCKED_WALL?fortress:color);
-    c.save();c.clip();const g=paperGrainPattern(c);
-    if(g){c.globalAlpha=.05;c.fillStyle=g;c.fillRect(0,0,S,H);}c.restore();
+    c.beginPath();c.rect(0,0,S,H);c.clip();
+    c.fillStyle=GAP;c.fillRect(0,0,S,H);
+    // Preserve the original rounded extruded face and baked specular gradient.
+    // The depth is contained inside the shared square footprint.
+    const faceColor=k===Face.LOCKED_WALL?fortress:color;
+    drawBeveledTile(c,0,0,S,H-4,faceColor,lightness(faceColor,.14),
+      {flash:k===Face.FLIP_FLASH?.65:0});
 
     const template=templates.get(k===Face.FLIP_FLASH?Face.NORMAL:k);
     if(template){
@@ -90,9 +91,7 @@ function sheet(color:string,dark:string){
       c.setLineDash([5,4]);c.strokeStyle=cream;c.lineWidth=2;
       c.beginPath();c.roundRect(3,3,S-6,H-8,3);c.stroke();
     }
-    if(k===Face.FLIP_FLASH){
-      c.fillStyle=paintAlpha(P.WARM_PAPER,0.2824);c.fillRect(2,2,S-4,H-6);
-    }
+
     c.restore();
   }
   atlas.set(key,cv);return cv;
@@ -116,8 +115,10 @@ export class BoardCache {
   readonly boardCache=document.createElement('canvas');
   readonly dirtyCells=new Set<number>();
   private keys=new Int16Array(CELLS.length).fill(-1);
-  private outlines=new Path2D();
-  private flashes=new Uint16Array(28);
+  private readonly borderCache=document.createElement('canvas');
+  private readonly borderLayer:C;
+  frontlineRebuilds=0;
+  private flashes=new Uint16Array(24);
   private lockAt=new Float32Array(CELLS.length).fill(-1);
   private cutPaths=[new Path2D(),new Path2D()];
   private layer:C;
@@ -129,9 +130,11 @@ export class BoardCache {
     // canvas transform; the cache is never translated by boardX or boardY.
     this.boardCache.width=G.boardW;this.boardCache.height=G.boardH;
     this.layer=this.boardCache.getContext('2d',{alpha:false})!;
+    this.borderCache.width=G.boardW;this.borderCache.height=G.boardH;
+    this.borderLayer=this.borderCache.getContext('2d')!;
   }
   frontline(c:C){
-    c.save();c.lineWidth=3;c.strokeStyle=cream;c.stroke(this.outlines);c.restore();
+    c.drawImage(this.borderCache,G.boardX,G.boardY,G.boardW,G.boardH);
   }
   draw(c:C,e:MatchEngine){
     const t=e.territory;
@@ -150,7 +153,7 @@ export class BoardCache {
       }
       // Locked faces are permanent: never cover them with a transient
       // capture animation. Reconnection uses the same tile-centered flash.
-      if(((!t.locked[i]&&(t.flipTimers[i]>0||t.reconnectTimers[i]>0))||(this.lockAt[i]>=0&&e.time-this.lockAt[i]<.14))&&this.activePops<28)
+      if(((!t.locked[i]&&(t.flipTimers[i]>0||t.reconnectTimers[i]>0))||(this.lockAt[i]>=0&&e.time-this.lockAt[i]<.14))&&this.activePops<this.flashes.length)
         this.flashes[this.activePops++]=i;
     }
     this.redraws=this.dirtyCells.size;
@@ -160,13 +163,21 @@ export class BoardCache {
     }
     this.dirtyCells.clear();
     if(changed){
-      const path=this.outlines=new Path2D();
+      const path=new Path2D();
       // Use the simulation's actual shared edge coordinates, once per edge.
       for(let i=0;i<t.total;i++)for(const edge of CELLS[i].edges){
         if(edge.neighbor>i&&t.owners[i]!==t.owners[edge.neighbor]){
           path.moveTo(edge.a.x,edge.a.y);path.lineTo(edge.b.x,edge.b.y);
         }
       }
+      const edgeCtx=this.borderLayer;
+      edgeCtx.clearRect(0,0,G.boardW,G.boardH);
+      edgeCtx.save();edgeCtx.translate(-G.boardX,-G.boardY);
+      edgeCtx.lineJoin='round';edgeCtx.lineCap='round';
+      edgeCtx.strokeStyle='rgba(22,12,7,.65)';edgeCtx.lineWidth=9;edgeCtx.stroke(path);
+      edgeCtx.strokeStyle='rgba(255,248,223,.55)';edgeCtx.lineWidth=6;edgeCtx.stroke(path);
+      edgeCtx.strokeStyle='#fff8e7';edgeCtx.lineWidth=3;edgeCtx.stroke(path);
+      edgeCtx.restore();this.frontlineRebuilds++;
     }
     c.save();c.beginPath();c.rect(G.boardX,G.boardY,G.boardW,G.boardH);c.clip();
     c.drawImage(this.boardCache,G.boardX,G.boardY,G.boardW,G.boardH);this.blits++;
@@ -188,10 +199,9 @@ export class BoardCache {
       const scale=1+(locking?.15:.13)*f*f,w=S*scale,h=H*scale,x=p.x-w/2,y=p.y-h/2;
       c.save();c.globalAlpha=f*.5;c.fillStyle=P.DEEP_INK;c.fillRect(x+2,y+2,w,h);c.restore();
       c.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,w,h);
-      if(!locking){c.save();c.globalAlpha=.72*f;c.strokeStyle=P.MOON_CREAM;c.lineWidth=2.5;c.strokeRect(x+2,y+2,w-4,h-4);c.restore();}
+      if(!locking){c.save();c.globalAlpha=.72*f;c.drawImage(this.tiles[t.owners[i]],Face.FLIP_FLASH*S,0,S,H,x,y,w,h);c.restore();}
 
     }
-    c.save();c.translate(2,2);c.lineWidth=3;c.strokeStyle=P.DEEP_INK;c.stroke(this.outlines);c.restore();
     this.frontline(c);c.restore();
   }
 }

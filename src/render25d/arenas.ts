@@ -1,31 +1,105 @@
-import {paperGrainPattern} from './paper';
+import {Rng} from '../physics/rng';
+import {roundRectPath} from './text';
 import { ARENA, VIEW } from '../config/layout';
 import { P, PALETTE, alpha } from '../theme/palette';
 import type { ArenaTheme } from '../fighters/types';
 export const BG_MARGIN={x:16,y:16} as const;
 type Bounds={left:number;right:number;top:number;bottom:number};
 type Rect={x:number;y:number;w:number;h:number};
-/** One pre-baked sheet of painted mat and inked cardstock frame. */
+const BG_OFFSET_X=-BG_MARGIN.x,BG_OFFSET_Y=-BG_MARGIN.y;
+const BG_W=VIEW.W+BG_MARGIN.x*2,BG_H=VIEW.H+BG_MARGIN.y*2;
+/** Historical V1 walnut scene (61ba1d1), baked once at the actual display
+ * density. The modern arena rect is the only layout authority. */
 export class ArenaArt {
   private bg:HTMLCanvasElement|null=null;
-  constructor(readonly theme:ArenaTheme,_seed=1){}
+  private rng:Rng;
+  constructor(readonly theme:ArenaTheme,private readonly seed=1){this.rng=new Rng((seed^0xa11ce)>>>0);}
   drawBackground(c:CanvasRenderingContext2D):void {
-    if(!this.bg){
-      const cv=document.createElement('canvas');cv.width=VIEW.W+32;cv.height=VIEW.H+32;
-      const g=cv.getContext('2d')!;g.translate(16,16);
-      g.fillStyle=P.NIGHT_TEAL;g.fillRect(-16,-16,cv.width,cv.height);
-      const grain=paperGrainPattern(g);
-      if(grain){g.save();g.globalAlpha=.05;g.fillStyle=grain;g.fillRect(-16,-16,cv.width,cv.height);g.restore();}
-      const {x,y,w,h}=ARENA;
-      g.fillStyle=P.DEEP_INK;g.fillRect(x-14+4,y-14+4,w+28,h+28);
-      g.fillStyle=P.NIGHT_TEAL_DEEP;g.fillRect(x-14,y-14,w+28,h+28);
-      g.strokeStyle=P.DEEP_INK;g.lineWidth=3;g.strokeRect(x-12,y-12,w+24,h+24);
-      g.strokeStyle=P.ROOF_RUST;g.lineWidth=3;g.strokeRect(x-7,y-7,w+14,h+14);
-      g.strokeStyle=P.WARM_PAPER;g.lineWidth=2;g.beginPath();g.moveTo(x-9,y+h+9);g.lineTo(x-9,y-9);g.lineTo(x+w+9,y-9);g.stroke();
-      this.bg=cv;
+    const w=Math.max(1,Math.round(c.canvas.width*BG_W/VIEW.W));
+    const h=Math.max(1,Math.round(c.canvas.height*BG_H/VIEW.H));
+    if(!this.bg||this.bg.width!==w||this.bg.height!==h){
+      const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      const g=cv.getContext('2d',{alpha:false})!;
+      g.setTransform(w/BG_W,0,0,h/BG_H,-BG_OFFSET_X*w/BG_W,-BG_OFFSET_Y*h/BG_H);
+      this.rng=new Rng((this.seed^0xa11ce)>>>0);
+      this.paintTable(g);this.paintBoardFrame(g);this.bg=cv;
     }
-    c.drawImage(this.bg,-16,-16);
+    c.drawImage(this.bg,BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);
   }
+  private paintTable(ctx: CanvasRenderingContext2D): void {
+    const x0 = BG_OFFSET_X;
+    const y0 = BG_OFFSET_Y;
+    // Base walnut surface.
+    const g = ctx.createLinearGradient(x0, y0, x0 + BG_W, y0 + BG_H);
+    g.addColorStop(0, '#3a2417');
+    g.addColorStop(0.45, '#2c1a11');
+    g.addColorStop(1, '#1a0f0a');
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, y0, BG_W, BG_H);
+
+    // Horizontal planks with soft grain.
+    const plankH = 150;
+    for (let y = y0; y < y0 + BG_H; y += plankH) {
+      const row = Math.floor((y - y0) / plankH);
+      const tone = 0.9 + ((row * 37) % 17) / 100;
+      ctx.fillStyle = `rgba(${Math.round(70 * tone)}, ${Math.round(42 * tone)}, ${Math.round(26 * tone)}, 0.55)`;
+      ctx.fillRect(x0, y, BG_W, plankH - 3);
+      ctx.fillStyle = 'rgba(8, 5, 3, 0.5)';
+      ctx.fillRect(x0, y + plankH - 3, BG_W, 3);
+      // Grain streaks
+      ctx.strokeStyle = 'rgba(20, 10, 6, 0.22)';
+      for (let s = 0; s < 9; s++) {
+        const gy = y + 12 + this.rng.next() * (plankH - 30);
+        ctx.lineWidth = 1 + this.rng.next() * 1.5;
+        ctx.beginPath();
+        const gx0 = x0 + this.rng.next() * BG_W * 0.6;
+        const len = 200 + this.rng.next() * 700;
+        ctx.moveTo(gx0, gy);
+        ctx.bezierCurveTo(gx0 + len * 0.3, gy + this.rng.range(-6, 6), gx0 + len * 0.6, gy + this.rng.range(-6, 6), gx0 + len, gy);
+        ctx.stroke();
+      }
+    }
+
+    // Warm spotlight from the top + vignette.
+    const spot = ctx.createRadialGradient(VIEW.W / 2, 620, 120, VIEW.W / 2, 900, 1300);
+    spot.addColorStop(0, 'rgba(255, 190, 110, 0.17)');
+    spot.addColorStop(0.5, 'rgba(255, 160, 80, 0.05)');
+    spot.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(x0, y0, BG_W, BG_H);
+
+  }
+
+  private paintBoardFrame(ctx: CanvasRenderingContext2D): void {
+    const { x, y, w, h } = ARENA;
+    ctx.save();
+    // Deep drop shadow on the table.
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    roundRectPath(ctx, x - 8, y + 8, w + 24, h + 17, 25);
+    ctx.fill();
+    // Outer wooden frame.
+    const frame = ctx.createLinearGradient(x, y, x + w, y + h);
+    frame.addColorStop(0, '#5a3a24');
+    frame.addColorStop(0.5, '#3a2416');
+    frame.addColorStop(1, '#24150d');
+    ctx.fillStyle = frame;
+    roundRectPath(ctx, x - 16, y - 16, w + 32, h + 32, 25);
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#120b07';
+    ctx.stroke();
+    // Top bevel highlight.
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(255, 205, 140, 0.35)';
+    roundRectPath(ctx, x - 12, y - 12, w + 24, h + 24, 20);
+    ctx.stroke();
+    // Inner lip.
+    ctx.fillStyle = '#0f0a07';
+    roundRectPath(ctx, x - 4, y - 4, w + 8, h + 8, 8);
+    ctx.fill();
+    ctx.restore();
+  }
+
   private band(c:CanvasRenderingContext2D,outer:Rect,inner:Rect,color:string):void {
     c.save();c.beginPath();c.rect(outer.x,outer.y,outer.w,outer.h);
     if(inner.w>0&&inner.h>0)c.rect(inner.x,inner.y,inner.w,inner.h);
