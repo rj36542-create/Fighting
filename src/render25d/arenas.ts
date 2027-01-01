@@ -24,15 +24,7 @@ export class ArenaArt {
       this.rng=new Rng((this.seed^0xa11ce)>>>0);
       this.paintTable(g);this.paintBoardFrame(g);this.bg=cv;
     }
-    // The opaque arena covers most of the mat. Blit only the visible wood and
-    // rim, eliminating a full-screen overdraw beneath every board frame.
-    const source=this.bg,dx=source.width/BG_W,dy=source.height/BG_H;
-    const cut=(x:number,y:number,rw:number,rh:number)=>{
-      c.drawImage(source,(x-BG_OFFSET_X)*dx,(y-BG_OFFSET_Y)*dy,rw*dx,rh*dy,x,y,rw,rh);
-    };
-    const {x,y,w:aw,h:ah}=ARENA;
-    cut(0,0,VIEW.W,y+1);cut(0,y+ah-1,VIEW.W,VIEW.H-y-ah+1);
-    cut(0,y,x+1,ah);cut(x+aw-1,y,VIEW.W-x-aw+1,ah);
+    c.drawImage(this.bg,BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);
   }
   private paintTable(ctx: CanvasRenderingContext2D): void {
     const x0 = BG_OFFSET_X;
