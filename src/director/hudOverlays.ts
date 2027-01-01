@@ -623,7 +623,7 @@ export class HudRenderer {
     const t=s.koT-.95;
     ctx.save();
     // Dark-neon champion banner, with the actual victory condition.
-    const pop=1+.5*(1-springEase(clamp(t/.5,0,1))),color=o.winnerDef.color;
+    const pop=Math.min(1.10,1+.5*(1-springEase(clamp(t/.5,0,1)))),color=o.winnerDef.color;
     const reason=s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
     ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
     ctx.scale(pop,pop);
@@ -634,9 +634,9 @@ export class HudRenderer {
     ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(-416,138,832,4);
     drawText(ctx,reason,0,-125,{size:28,role:'mono',weight:800,fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:830});
     drawText(ctx,'VICTORY',0,-47,{size:100,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:810});
-    drawFighterBadge(ctx,-320,65,48,color,o.winnerDef.accent,{emblem:o.winnerDef.archetype});
-    drawText(ctx,o.winnerDef.name,45,55,{size:58,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:650});
-    drawText(ctx,o.winnerDef.title.toUpperCase(),45,111,{size:23,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:650});
+    drawFighterBadge(ctx,-295,58,43,color,o.winnerDef.accent,{emblem:o.winnerDef.archetype});
+    drawText(ctx,o.winnerDef.name,78,55,{size:58,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:560});
+    drawText(ctx,o.winnerDef.title.toUpperCase(),78,111,{size:23,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:560});
     ctx.restore();
 
     // Streak line.
@@ -978,47 +978,12 @@ export class HudRenderer {
     drawTape(ctx, G.x + 84, cy + 2, 108, 30, -0.26, PALETTE.gold);
     drawTape(ctx, G.x + G.w - 84, cy + 2, 108, 30, 0.24, PALETTE.gold);
 
-    // Line 1 (spring pops slightly after the banner lands).
-    const p1 = clamp((local - 0.12) / 0.22, 0, 1);
-    if (p1 > 0) {
-      ctx.save();
-      ctx.translate(G.cx, cy + 78);
-      const s1 = Math.max(0.001, springPop(local - 0.12, 0.22));
-      ctx.scale(s1, s1);
-      ctx.globalAlpha = clamp(p1 * 2, 0, 1);
-      drawText(ctx, 'WANT YOUR FIGHTER NEXT?', 0, 0, {
-        size: 58,
-        role: 'display',
-        fill: PALETTE.ink,
-        strokeWidth: 0,
-        shadow: { dx: 0, dy: 4, color: paintAlpha(P.DEEP_INK,0.16) },
-        maxWidth: G.w - 84,
-        minSize: 38,
-      });
-      ctx.restore();
-    }
-    // Line 2: drawn word by word so each word can tear off at its detach time.
-    const p2 = clamp((local - 0.22) / 0.22, 0, 1);
-    if (p2 > 0) {
-      ctx.save();
-      ctx.translate(G.cx, cy + 162);
-      const s2 = Math.max(0.001, springPop(local - 0.22, 0.22));
-      ctx.scale(s2, s2);
-      ctx.globalAlpha = clamp(p2 * 2, 0, 1);
-      drawText(ctx,'COMMENT: NAME + 1 POWER',0,0,{size:50,role:'display',fill:P.BADGE_RED,stroke:PALETTE.ink,strokeWidth:6,shadow:null,maxWidth:G.w-100,minSize:36});
-      ctx.restore();
-    }
-    // Footer tag.
-    const p3 = clamp((local - 0.34) / 0.2, 0, 1);
-    if (p3 > 0) {
-      ctx.save();
-      ctx.globalAlpha = p3;
-      const tag = 'TOP COMMENT FIGHTS NEXT';
-      const tw = measureText(ctx, tag, { size: 20, role: 'mono', weight: 800 }) + 44;
-      drawCard(ctx, G.cx - tw / 2, cy + 194, tw, 34, 17, { fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 3.5, shadowY: 0 });
-      drawText(ctx, tag, G.cx, cy + 212, { size: 20, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
-      ctx.restore();
-    }
+    drawText(ctx,'WANT YOUR FIGHTER NEXT?',G.cx,cy+78,{size:58,role:'display',fill:PALETTE.ink,strokeWidth:0,shadow:null,maxWidth:G.w-84,minSize:38});
+    drawText(ctx,'COMMENT: NAME + 1 POWER',G.cx,cy+162,{size:50,role:'display',fill:P.BADGE_RED,stroke:PALETTE.ink,strokeWidth:6,shadow:null,maxWidth:G.w-100,minSize:36});
+    const tag='TOP COMMENT FIGHTS NEXT';
+    const tw=measureText(ctx,tag,{size:20,role:'mono',weight:800})+44;
+    drawCard(ctx,G.cx-tw/2,cy+194,tw,34,17,{fill:PALETTE.gold,stroke:PALETTE.ink,strokeWidth:3.5,shadowY:0});
+    drawText(ctx,tag,G.cx,cy+212,{size:20,role:'mono',weight:800,fill:PALETTE.ink,strokeWidth:0,shadow:null});
     ctx.restore();
     void o;
   }

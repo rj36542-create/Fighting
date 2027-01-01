@@ -30,7 +30,6 @@ import {
   type LeaderboardData,
 } from '../state/leaderboard';
 import { matchPalette } from "../fighters/colors";
-import { drawFighterBadge } from '../render25d/spriteStack';
 import { clear, h, ICONS, svgIcon } from '../ui/dom';
 
 /** V2: real game-icons.net (CC BY 3.0) weapon SVGs used on cards, previews and the roster. */
@@ -114,7 +113,6 @@ export class App {
   private safeGuides = false;
   private qaFastForward = 0;
   private qaPause = false;
-  private portraitCache = new Map<string, string>();
 
   constructor(root: HTMLElement) {
     this.canvas = h('canvas', { id: 'stage', width: 1080, height: 1920, 'aria-label': 'Arena Chaos battle stage' });
@@ -329,7 +327,7 @@ export class App {
           'div',
           { class: 'hero' },
           h('div', { class: 'hero-kicker' }, '2.5D TABLETOP AUTO-BATTLER'),
-          h('h1', { class: 'hero-title' }, 'ARENA', h('br'), 'CHAOS'),
+          h('h1', { class: 'hero-title' }, h('span',{},'ARENA'), h('span',{},'CHAOS')),
           h('p', { class: 'hero-sub' }, '12 fighters. 6 chaos rules. 60 Hz deterministic physics. Pick a side and watch the tabletop explode.'),
         ),
       );
@@ -417,41 +415,10 @@ export class App {
     });
   }
 
-  /** Render a crisp 2.5D fighter portrait (layered puck + weapon emblem) to a cached data URL. */
-  private portraitDataUrl(def: Pick<FighterDef, 'id' | 'color' | 'accent' | 'archetype'>, size = 96): string {
-    const key = `${def.id}:${def.color}:${size}`;
-    const hit = this.portraitCache.get(key);
-    if (hit) return hit;
-    try {
-      const cv = document.createElement('canvas');
-      const density=Math.min(3,Math.max(2,window.devicePixelRatio||1));
-      cv.width = Math.ceil(size*density);
-      cv.height = Math.ceil(size*density);
-      const ctx = cv.getContext('2d');
-      if (!ctx) return '';
-      ctx.scale(cv.width/size,cv.height/size);
-      ctx.imageSmoothingQuality='high';
-      drawFighterBadge(ctx, size / 2, size / 2 + size * 0.05, size * 0.34, def.color, def.accent, {
-        emblem: def.archetype,
-        glow: def.color,
-      });
-      const url = cv.toDataURL('image/png');
-      this.portraitCache.set(key, url);
-      return url;
-    } catch {
-      return '';
-    }
-  }
-
+  /** Use the original standalone PNG directly, not a downscaled canvas thumbnail. */
   private portraitEl(def: Pick<FighterDef, 'id' | 'color' | 'accent' | 'archetype'>, size = 96): HTMLElement {
-    const url = this.portraitDataUrl(def, size);
-    return h(
-      'span',
-      { class: 'portrait-wrap', style: { width: `${size}px`, height: `${size}px` } },
-      url
-        ? h('img', { class: 'portrait-img', src: url, alt: `${def.id} portrait`, draggable: 'false' })
-        : h('img', { class: 'portrait-icon', src: weaponIconUrl(def.archetype), alt: def.id, draggable: 'false' }),
-    );
+    return h('span',{class:'portrait-wrap',style:{width:`${size}px`,height:`${size}px`}},
+      h('img',{class:'portrait-img',src:weaponIconUrl(def.archetype),alt:def.id,draggable:'false'}));
   }
 
   /** Real weapon emblem sprite (game-icons.net SVG) inside a colored arcade ring. */
