@@ -1,3 +1,4 @@
+import {CUT} from '../theme/cutoutStyle';
 import {P,rgbChannels,FIGHTER_PAINT} from '../theme/palette';
 // Upgrade A — boot-time offscreen restyle of all 14 weapon / summon PNGs into matching
 // 2D matte papercraft tabletop cutouts. Runs once before first paint; the 60 FPS loop
@@ -37,12 +38,12 @@ export interface WeaponCutout {
   height: number;
 }
 
-const [ir,ig,ib]=rgbChannels(P.DEEP_INK);
+const [ir,ig,ib]=rgbChannels(CUT.ink);
 const INK={r:ir,g:ig,b:ib};
 const [cr,cg,cb]=rgbChannels(P.WARM_PAPER);
 const CREAM={r:cr,g:cg,b:cb};
-const INK_RADIUS = 5;   // ~2.5px dark-ink outer outline
-const BORDER_RADIUS = 4; // +2px #F6F1E7 cream die-cut sticker border
+const INK_RADIUS = Math.round(CUT.line * 256 / 213);
+const BORDER_RADIUS = Math.round(CUT.rim * 256 / 213);
 const SIZE = 256;
 
 const cutouts = new Map<string, WeaponCutout>();
@@ -69,7 +70,7 @@ function dilate(mask: Uint8Array, w: number, h: number): Uint8Array<ArrayBuffer>
   return out;
 }
 
-/** Matte flatten: kill glossy RPG gradients with quantised, slightly desaturated contrast. */
+/** Select saturated faction paint while retaining the native ink and highlight masks. */
 function matte(r:number,g:number,b:number,id:WeaponCutoutId):[number,number,number] {
   const lum=.299*r+.587*g+.114*b;
   const spread=Math.max(r,g,b)-Math.min(r,g,b);

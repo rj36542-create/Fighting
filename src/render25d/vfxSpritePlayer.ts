@@ -1,3 +1,4 @@
+import {CUT,castShadow} from '../theme/cutoutStyle';
 import {P} from '../theme/palette';
 export type VfxId='slash'|'swing'|'clash'|'shockwave'|'explosion'|'smoke';
 interface Instance {id:VfxId;x:number;y:number;size:number;angle:number;start:number;end:number;color:string}
@@ -34,21 +35,24 @@ export class SpriteSheetVFXPlayer {
     const fx=this.pool[this.cursor++%VFX_LIMIT];
     fx.id=id;fx.x=x;fx.y=y;fx.size=size;fx.angle=angle;fx.start=start;fx.end=start+duration;fx.color=color;
   }
-  draw(c:CanvasRenderingContext2D,id:VfxId,x:number,y:number,size:number,angle:number,progress:number,color='',opacity=1){
+  draw(c:CanvasRenderingContext2D,id:VfxId,x:number,y:number,size:number,angle:number,progress:number,color=''){
     if(this.draws>=VFX_LIMIT||progress<0||progress>=1||size<=0)return;
     const path=art.get(id);if(!path)return;
     const frame=Math.floor(progress*5);
     const arc=id==='slash'||id==='swing', ring=id==='shockwave';
-    const scale=size*(arc||ring||id==='smoke'?sweep:steps)[frame]/100;
+    const end=progress>=.95?.25:progress>=.9?.55:1;
+    const scale=size*(arc||ring||id==='smoke'?sweep:steps)[frame]*end/100;
     const paint=defaults.get(color)||color||P.GOLD;
-    c.save();c.translate(x,y);c.rotate(angle+(arc?(frame-2)*.29:id==='smoke'?frame*.31:0));
-    c.scale(scale,scale);c.lineJoin='round';c.globalAlpha*=opacity;
+    const turn=angle+(arc?(frame-2)*.29:id==='smoke'?frame*.31:0);
+    const stroke=(ring?3.5+2*CUT.line:2*CUT.line)/scale;
+    c.save();c.translate(x,y);c.rotate(turn);
+    c.globalAlpha=1;c.lineJoin='round';
+    c.save();castShadow(c,turn);c.scale(scale,scale);
+    c.lineWidth=stroke;c.stroke(path);if(!ring)c.fill(path);c.restore();
+    c.scale(scale,scale);c.strokeStyle=CUT.ink;c.lineWidth=stroke;c.stroke(path);
     if(ring){
-      c.strokeStyle=P.DEEP_INK;c.lineWidth=7.5/scale;c.stroke(path);
       c.strokeStyle=paint;c.lineWidth=3.5/scale;c.stroke(path);
     }else{
-      c.save();c.translate(3/scale,4/scale);c.fillStyle=P.DEEP_INK;c.fill(path);c.restore();
-      c.strokeStyle=P.DEEP_INK;c.lineWidth=5;c.stroke(path);
       c.fillStyle=paint;c.fill(path);
       if(id!=='smoke'){
         c.scale(.67,.74);c.fillStyle=arc?P.WARM_PAPER:P.MOON_CREAM;c.fill(path);

@@ -1,10 +1,11 @@
+import {CUT,snapTurn} from '../theme/cutoutStyle';
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
 import { ARENA } from '../config/layout';
 import { evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 import { weaponCutout } from './weaponCutoutCache';
-export const BEAT={ANTICIPATION:65,EXECUTION:85,RECOVERY:120} as const;
+export const BEAT={ANTICIPATION:28,EXECUTION:85,RECOVERY:120} as const;
 const rad=Math.PI/180;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const expo=(t:number)=>t>=1?1:1-2**(-10*t);
@@ -15,11 +16,12 @@ type Phase='idle'|'windup'|'strike'|'recoil';
 export interface WeaponPose {z:number;phase:Phase;rotation:number;sx:number;sy:number;kick:number;intensity:number;scaleSnap:number}
 /** Absolute seconds drive all three beats, independent of display refresh. */
 export function weaponPose(b:FighterBody,time:number):WeaponPose {
+  const impact=BEAT.ANTICIPATION+BEAT.EXECUTION;
   const active=b.actionDur>0,ms=b.actionT*1000;
-  const phase:Phase=!active?'idle':ms<65?'windup':ms<150?'strike':'recoil';
-  const w=phase==='windup'?backIn(clamp(ms/65)):1;
-  const x=phase==='strike'?expo(clamp((ms-65)/85)):phase==='recoil'?1:0;
-  const r=phase==='recoil'?backOut(clamp((ms-150)/120)):0;
+  const phase:Phase=!active?'idle':ms<BEAT.ANTICIPATION?'windup':ms<impact?'strike':'recoil';
+  const w=phase==='windup'?backIn(clamp(ms/BEAT.ANTICIPATION)):1;
+  const x=phase==='strike'?expo(clamp((ms-BEAT.ANTICIPATION)/BEAT.EXECUTION)):phase==='recoil'?1:0;
+  const r=phase==='recoil'?backOut(clamp((ms-impact)/BEAT.RECOVERY)):0;
   const cruise=4+Math.sin(time*4)*1.2;
   const swing=phase==='idle'?0:phase==='windup'?-35*w:phase==='recoil'?115*(1-r):lerp(-35,115,x);
   const press=phase==='idle'?0:phase==='windup'?0:phase==='recoil'?1-r:x;
@@ -34,12 +36,12 @@ export function weaponPose(b:FighterBody,time:number):WeaponPose {
     case 'laser':kick=-18*press;break;
     case 'shield':kick=14*press;break;
     case 'bow':rotation+=Math.PI/2;kick=-10*charge-7*press;break;
-    case 'boomerang':rotation=time*17+b.uid+press*2;break;
-    case 'clone':rotation=time*3.9+b.uid;break;
+    case 'boomerang':rotation=snapTurn(time,7)+b.uid+press*2;break;
+    case 'clone':rotation=aim+.2*press;break;
     case 'poison':rotation+=.5*press;break;
     case 'dagger':rotation+=.7*press;kick=10*press;break;
     case 'magnet':rotation+=.12*Math.sin(time*70)*press;kick=-9*press;break;
-    default:rotation=time*.65+press*Math.PI*3;break;
+    default:rotation=aim+press*Math.PI*2;break;
   }
   return {z:Math.max(0,z),phase,rotation,sx:1-.10*charge+.18*press,sy:1+.12*charge-.14*press,kick,intensity:active?1-clamp(ms/305):0,scaleSnap:1+.24*clamp(b.tierPulse/.32)};
 }
@@ -68,29 +70,25 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
   // Clamp the transformed bounds, including the grip, lift and shadow.
   const cos=Math.cos(p.rotation),sin=Math.sin(p.rotation);
   const ax=p.sx*p.scaleSnap,ay=p.sy*p.scaleSnap;
+  const lift=1+p.z/CUT.dy;
   const hx=size*.5*(Math.abs(cos*ax)+Math.abs(sin*ay));
   const hy=size*.5*(Math.abs(sin*ax)+Math.abs(cos*ay));
   const cx=cos*ox*ax-sin*oy*ay,cy=sin*ox*ax+cos*oy*ay;
-  pivotX=Math.max(ARENA.x+hx,Math.min(ARENA.x+ARENA.w-hx-4,pivotX-cx))+cx;
-  pivotY=Math.max(ARENA.y+hy+p.z,Math.min(ARENA.y+ARENA.h-hy-6,pivotY-cy))+cy;
-  function piece(image:CanvasImageSource,dx:number,dy:number,opacity:number){
+  pivotX=Math.max(ARENA.x+hx,Math.min(ARENA.x+ARENA.w-hx-CUT.dx*lift,pivotX-cx))+cx;
+  pivotY=Math.max(ARENA.y+hy+p.z,Math.min(ARENA.y+ARENA.h-hy-CUT.dy,pivotY-cy))+cy;
+  function piece(image:CanvasImageSource,dx:number,dy:number){
     c.save();c.translate(pivotX+dx,pivotY+dy);c.rotate(p.rotation);c.scale(p.sx*p.scaleSnap,p.sy*p.scaleSnap);
-    c.globalAlpha*=opacity;c.drawImage(image,-px,-py,size,size);c.restore();
+    c.globalAlpha=1;c.drawImage(image,-px,-py,size,size);c.restore();
   }
   // Surge aura: stepped vector shockwave (no coded arcs).
   if(vfx&&!b.isMini&&b.surge>.01){
-    vfx.draw(c,'shockwave',vx,vy-p.z,size*1.3,time*1.6,(time*1.3)%1,b.color,Math.min(1,b.surge));
+    vfx.draw(c,'shockwave',vx,vy-p.z,size*1.3,time*1.6,(time*1.3)%1,b.color);
   }
   if(vfx&&!b.isMini&&(id==='sword'||id==='vampire'||id==='dagger')&&p.phase!=='idle'&&p.phase!=='windup'){
-    vfx.draw(c,'swing',pivotX,pivotY-p.z,size*1.65,p.rotation-Math.PI/2,Math.max(0,Math.min(.999,(b.actionT-.065)/.35)),b.color);
+    vfx.draw(c,'swing',pivotX,pivotY-p.z,size*1.65,p.rotation-Math.PI/2,Math.max(0,Math.min(.999,(b.actionT-BEAT.ANTICIPATION/1000)/.35)),b.color);
   }
-  if(cut)piece(cut.shadow,4,6,1);
-  if(!b.isMini&&id==='dagger'&&p.intensity>0){
-    c.save();c.globalAlpha=.2*p.intensity;
-    for(let i=1;i<=2;i++){const old=b.trail[Math.max(0,b.trail.length-i-1)];if(old)piece(sprite,old.x-b.x,old.y-b.y-p.z,.65/i);}
-    c.restore();
-  }
-  piece(sprite,0,-p.z,b.alive?1:.4);
+  if(cut)piece(cut.shadow,CUT.dx*lift,CUT.dy);
+  piece(sprite,0,-p.z);
   if(!b.isMini){
     const stage=evolutionStage(b.evolutionHits);
     if(stage||id==='clone'){

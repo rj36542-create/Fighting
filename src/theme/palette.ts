@@ -1,11 +1,12 @@
+import {CUT,installCutoutStyle} from './cutoutStyle';
 /** Single source of truth for the painted-paper tabletop. */
 export const P: Readonly<Record<'NIGHT_TEAL'|'NIGHT_TEAL_DEEP'|'WARM_PAPER'|'MOON_CREAM'|'DEEP_INK'|'BADGE_RED'|'BURNT_ORANGE'|'GOLD'|'LIGHT_AQUA'|'ROOF_RUST'|'SWORD'|'HAMMER'|'DAGGER'|'BOW'|'VAMPIRE'|'LASER'|'SHIELD'|'BOOMERANG'|'CLONE'|'WILDCARD'|'POISON'|'MAGNET',string>> = Object.freeze({
   NIGHT_TEAL:'#1F5F63', NIGHT_TEAL_DEEP:'#154144', WARM_PAPER:'#F4EEDB', MOON_CREAM:'#F4E7B0',
-  DEEP_INK:'#1C1C18', BADGE_RED:'#CF432F', BURNT_ORANGE:'#E8792B', GOLD:'#F2B63C',
+  DEEP_INK:CUT.ink, BADGE_RED:'#CF432F', BURNT_ORANGE:'#E8792B', GOLD:'#F2B63C',
   LIGHT_AQUA:'#7EC6BD', ROOF_RUST:'#A8442C',
-  SWORD:'#CF432F', HAMMER:'#F5AA20', DAGGER:'#16B9CF', BOW:'#229957',
-  VAMPIRE:'#9E2B3B', LASER:'#A63D8F', SHIELD:'#2964CE', BOOMERANG:'#D96B27',
-  CLONE:'#62B68E', WILDCARD:'#7545CB', POISON:'#7EA832', MAGNET:'#4B5B9C',
+  SWORD:'#EB5044', HAMMER:'#F8C059', DAGGER:'#27D1E8', BOW:'#2ABF6C',
+  VAMPIRE:'#931934', LASER:'#B8449E', SHIELD:'#265EC1', BOOMERANG:'#DE7F44',
+  CLONE:'#93CDB2', WILDCARD:'#7747CC', POISON:'#9BC948', MAGNET:'#3D4B80',
 });
 export function rgbChannels(hex:string):[number,number,number] {
   const n=parseInt(hex.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255];
@@ -20,9 +21,14 @@ export function lightness(hex:string,delta:number):string {
   const next=Math.max(0,Math.min(1,l+delta)),c=(1-Math.abs(2*next-1))*s;
   return hexOf([r,g,b].map(v=>255*(d===0?next:(v-lo)/d*c+next-c/2)));
 }
+// Preserve hue while targeting a fixed brightness difference for each accent.
+function tone(base:string,delta:number){
+  const [r,g,b]=rgbChannels(base),y=.299*r+.587*g+.114*b;
+  return mix(base,delta<0?"#000000":"#FFFFFF",Math.abs(delta)/(delta<0?y:255-y));
+}
 const ids=['sword','hammer','dagger','bow','vampire','laser','shield','boomerang','clone','wildcard','poison','magnet'] as const;
 export const FIGHTER_PAINT = Object.freeze(Object.fromEntries(ids.map(id=>{
-  const base=P[id.toUpperCase() as keyof typeof P];return [id,Object.freeze({base,lipShadow:lightness(base,-.18),topRim:lightness(base,.14)})];
+  const base=P[id.toUpperCase() as keyof typeof P];return [id,Object.freeze({base,lipShadow:tone(base,-32),topRim:tone(base,32)})];
 }))) as Readonly<Record<string,Readonly<{base:string;lipShadow:string;topRim:string}>>>;
 /** Semantic aliases for the existing shared card and text helpers. */
 export const PALETTE = {
@@ -38,6 +44,7 @@ export const PALETTE = {
 export type PaletteKey=keyof typeof PALETTE;
 export function installPaperPalette():void {
   const style=document.documentElement.style;
+  installCutoutStyle(style);
   for(const [key,value] of Object.entries(P)){
     const name=key.toLowerCase().replaceAll('_','-');
     style.setProperty('--paint-'+name,value);style.setProperty('--rgb-'+name,rgbChannels(value).join(' '));

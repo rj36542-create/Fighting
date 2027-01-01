@@ -1,5 +1,7 @@
+import {CUT,snapTurn,castShadow} from '../theme/cutoutStyle';
+import {weaponCutout} from './weaponCutoutCache';
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
-import { P, alpha as paintAlpha } from '../theme/palette';
+import { P } from '../theme/palette';
 import { drawAnimatedWeapon } from './weaponAnimator';
 import { PALETTE } from '../theme/palette';
 import type { Archetype } from '../fighters/types';
@@ -22,25 +24,14 @@ function shade(hex: string, factor: number): string {
   return `rgb(${Math.min(255, Math.round(r * factor))}, ${Math.min(255, Math.round(g * factor))}, ${Math.min(255, Math.round(b * factor))})`;
 }
 
-function rgba(hex: string, alpha: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 /* ------------------------------------------------------------------ */
 /* Grounded contact shadow + 8-layer 2.5D puck                         */
 /* ------------------------------------------------------------------ */
 
-export function drawContactShadow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, alpha = 1): void {
+export function drawContactShadow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, _alpha = 1): void {
   ctx.save();
-  ctx.fillStyle = paintAlpha(P.DEEP_INK,0.42 * alpha);
-  ctx.beginPath();
-  ctx.ellipse(x, y + radius * 0.66, radius * 1.08, radius * 0.52, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = paintAlpha(P.DEEP_INK,0.22 * alpha);
-  ctx.beginPath();
-  ctx.ellipse(x, y + radius * 0.62, radius * 1.3, radius * 0.64, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle=CUT.ink;ctx.beginPath();ctx.arc(x+CUT.dx,y+CUT.dy,radius,0,Math.PI*2);ctx.fill();
   ctx.restore();
 }
 
@@ -67,7 +58,8 @@ export function drawFighterBadge(
   ctx.save();
   ctx.translate(x, y);
   if (opts.phase) ctx.rotate(Math.sin(opts.phase) * 0.05);
-  ctx.shadowOffsetY=3;
+  const cut=weaponCutout(opts.emblem??'wildcard');
+  if(cut){ctx.save();const m=ctx.getTransform();castShadow(ctx,Math.atan2(m.b,m.a));ctx.drawImage(cut.shadow,-s/2,-s/2,s,s);ctx.restore();}
   ctx.drawImage(spr, -s / 2, -s / 2, s, s);
   ctx.restore();
   void color;
@@ -91,7 +83,7 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, tim
   if (isArrow) {
     ctx.save();
     ctx.rotate(p.angle);
-    const grd = rgba(p.accent, 0.85);ctx.strokeStyle = grd;
+    const grd = p.accent;ctx.strokeStyle = grd;
     ctx.lineWidth = 7 * sc;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -103,13 +95,9 @@ export function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, tim
     const size = 46 * sc;
     ctx.drawImage(spr, -size / 2, -size / 2, size, size);
   } else {
-    ctx.rotate(p.angle + time * p.spin);
+    ctx.rotate(p.angle + snapTurn(time,p.spin));
     const size = 50 * sc;
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.46, 0, Math.PI * 2);
-    ctx.strokeStyle = rgba(p.accent, 0.3);
-    ctx.lineWidth = 4;
-    ctx.stroke();
     ctx.drawImage(spr, -size / 2, -size / 2, size, size);
   }
   ctx.restore();
@@ -122,10 +110,7 @@ export function drawBeam(ctx: CanvasRenderingContext2D, beam: Beam): void {
   ctx.save();
   ctx.lineCap = 'round';
   const passes: Array<[number, string]> = [
-    [beam.width * 2.1 * t, rgba(beam.color, 0.24 * t)],
-    [beam.width * 1.2 * t, rgba(beam.color, 0.6 * t)],
-    [beam.width * 0.6 * t, rgba(beam.accent, 0.9 * t)],
-    [beam.width * 0.24 * t, paintAlpha(P.WARM_PAPER,0.95 * t)],
+    [beam.width*t+2*CUT.line,CUT.ink], [beam.width*t,beam.color], [beam.width*.35*t,P.WARM_PAPER],
   ];
   for (const [width, color] of passes) {
     ctx.strokeStyle = color;
@@ -136,7 +121,7 @@ export function drawBeam(ctx: CanvasRenderingContext2D, beam: Beam): void {
     ctx.stroke();
   }
   // Impact flare at the muzzle.
-  ctx.fillStyle = rgba(beam.accent, 0.8 * t);
+  ctx.fillStyle=beam.accent;
   ctx.beginPath();
   ctx.arc(beam.x, beam.y, beam.width * 0.9 * t, 0, Math.PI * 2);
   ctx.fill();
@@ -152,7 +137,7 @@ export function drawPillar(ctx: CanvasRenderingContext2D, p: Pillar, time: numbe
     ctx.arc(p.x, p.y - i * 3, p.r, 0, Math.PI * 2);
     ctx.fillStyle = shade(P.LIGHT_AQUA, 0.5 + (1 - i / 6) * 0.35);
     ctx.fill();
-    ctx.strokeStyle = paintAlpha(P.DEEP_INK,0.5);
+    ctx.strokeStyle = CUT.ink;
     ctx.lineWidth = 2.5;
     ctx.stroke();
   }
@@ -166,8 +151,8 @@ export function drawPillar(ctx: CanvasRenderingContext2D, p: Pillar, time: numbe
   // Bumper ring + chevrons (ice-blue glow).
   ctx.beginPath();
   ctx.arc(p.x, p.y, p.r * 0.72, 0, Math.PI * 2);
-  ctx.strokeStyle = paintAlpha(P.DAGGER,0.55 + pulse * 0.4);
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = P.DAGGER;
+  ctx.lineWidth = 4+2*pulse;
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(p.x, p.y, p.r * 0.42, 0, Math.PI * 2);
@@ -198,22 +183,17 @@ export function drawCrate(ctx: CanvasRenderingContext2D, crate: CrateState, time
   ctx.save();
   ctx.beginPath();
   ctx.arc(crate.x, crate.y, 46 + pulse * 6, 0, Math.PI * 2);
-  ctx.strokeStyle = paintAlpha(P.GOLD,0.35 + pulse * 0.35);
+  ctx.strokeStyle = P.GOLD;
   ctx.lineWidth = 6;
   ctx.setLineDash([12, 10]);
   ctx.lineDashOffset = -time * 60;
   ctx.stroke();
   ctx.setLineDash([]);
-  const glow = paintAlpha(P.GOLD,0);ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(crate.x, crate.y, 100, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
 
   const cy = crate.y - lift - bob;
   // Shadow shrinks with height.
   ctx.save();
-  ctx.globalAlpha = Math.max(0.1, 1 - lift / 520);
   drawContactShadow(ctx, crate.x, crate.y + 4, 36, 1);
   ctx.restore();
 
@@ -235,7 +215,7 @@ export function drawCrate(ctx: CanvasRenderingContext2D, crate: CrateState, time
   ctx.strokeStyle = INK;
   ctx.stroke();
   // Plank lines.
-  ctx.strokeStyle = paintAlpha(P.NIGHT_TEAL_DEEP,0.55);
+  ctx.strokeStyle = CUT.ink;
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(-W / 2 + 8, -8);

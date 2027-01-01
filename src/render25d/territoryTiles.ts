@@ -1,3 +1,4 @@
+import {CUT} from '../theme/cutoutStyle';
 import { P } from '../theme/palette';
 import { PALETTE } from '../theme/palette';
 import { roundRectPath } from './text';
@@ -67,7 +68,7 @@ export function drawBeveledTile(
     ctx.translate(-(x + w / 2), -(y + h / 2));
   }
 
-  const inset = 1.6;
+  const inset = CUT.line/2;
   const tx = x + inset;
   const ty = y + inset;
   const tw = Math.max(4, w - inset * 2);
@@ -82,8 +83,8 @@ export function drawBeveledTile(
   roundRectPath(ctx, tx, ty + depth, tw, th, rad);
   ctx.fillStyle = shadeHex(color, 0.48);
   ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = '#1C1C18';
+  ctx.lineWidth = CUT.line;
+  ctx.strokeStyle = CUT.ink;
   ctx.stroke();
 
   // Top beveled face.
@@ -113,8 +114,8 @@ export function drawBeveledTile(
     ctx.fillStyle = `rgba(255, 255, 255, ${flash * 0.42})`;
     ctx.fill();
   } else {
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = 'rgba(16, 20, 32, 0.65)';
+    ctx.lineWidth = CUT.line;
+    ctx.strokeStyle = CUT.ink;
     ctx.stroke();
   }
 

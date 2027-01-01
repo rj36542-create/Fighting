@@ -1,3 +1,4 @@
+import {CUT} from '../theme/cutoutStyle';
 import { P, alpha as paintAlpha } from '../theme/palette';
 import { stampPose, tagPose, springEase, climbEase, backOut14, backOut16, backOut20, power3In } from '../ui/hudMotion';
 import { SURGE_LABELS, evolutionStage } from '../physics/engine';
@@ -184,7 +185,7 @@ function starburst(ctx: CanvasRenderingContext2D, cx: number, cy: number, outer:
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
-  ctx.lineWidth = lineWidth;
+  ctx.lineWidth = lineWidth>0?CUT.line:0;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = stroke;
   ctx.stroke();
@@ -560,7 +561,7 @@ export class HudRenderer {
     roundRectPath(ctx, 10, 10, w - 20, h - 20, 17);
     ctx.fillStyle = PALETTE.paper;
     ctx.fill();
-    ctx.lineWidth = 3;
+    ctx.lineWidth = CUT.line;
     ctx.strokeStyle = ink(0.85);
     ctx.stroke();
     // Challenger awning.
@@ -731,14 +732,14 @@ export class HudRenderer {
       // Thick double ink frame.
       ctx.save();
       roundRectPath(ctx, -w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 10);
-      ctx.lineWidth = 4.5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      ctx.lineWidth = CUT.line; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
       ctx.restore();
       if(e.time-active.start<.39){
         const d=Math.max(0,e.time-active.start-.15)*220;
         for(const dir of [-1,1])for(const j of [0,1]){
           ctx.save();ctx.translate(dir*(w/2+d+15),42+j*28-d*j);ctx.rotate(dir*d*.06);
           ctx.beginPath();ctx.moveTo(-12,9);ctx.lineTo(0,-14);ctx.lineTo(10,7);ctx.closePath();
-          ctx.fillStyle=P.MOON_CREAM;ctx.fill();ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=3;ctx.stroke();ctx.restore();
+          ctx.fillStyle=P.MOON_CREAM;ctx.fill();ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=CUT.line;ctx.stroke();ctx.restore();
         }
       }
       // Corner ink rivets.

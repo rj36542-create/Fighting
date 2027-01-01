@@ -1,3 +1,4 @@
+import {weaponCutout} from '../render25d/weaponCutoutCache';
 import { P, alpha as paintAlpha } from '../theme/palette';
 import { gsap } from 'gsap';
 import { nativeVideo, recordVideo, recordNativeVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
@@ -31,10 +32,14 @@ import {
 import { matchPalette } from "../fighters/colors";
 import { clear, h, ICONS, svgIcon } from '../ui/dom';
 
-/** V2: real game-icons.net (CC BY 3.0) weapon SVGs used on cards, previews and the roster. */
+const iconCache = new Map<string,string>();
 const ICON_SLUGS = new Set(['sword', 'dagger', 'hammer', 'bow', 'clone', 'shield', 'boomerang', 'laser', 'magnet', 'poison', 'vampire', 'wildcard']);
 function weaponIconUrl(archetype: string): string {
-  return `assets/weapons/${ICON_SLUGS.has(archetype) ? archetype : 'wildcard'}.png`;
+  const id=ICON_SLUGS.has(archetype)?archetype:'wildcard';
+  const cached=iconCache.get(id);if(cached)return cached;
+  const icon=weaponCutout(id)?.canvas.toDataURL();
+  if(icon)iconCache.set(id,icon);
+  return icon??'assets/weapons/'+id+'.png';
 }
 
 const PLAYABLE_RULES=CHAOS_RULES.filter(r=>r.id==='standard'||r.id==='weapon_swap');

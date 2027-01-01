@@ -98,7 +98,7 @@ export class WorldRenderer {
     const outer = engine.arena;
     if(engine.arenaSurge?.kind==='meteor_burst'){
       const u=(time*.7)%1;
-      this.vfx.draw(ctx,'shockwave',outer.x+outer.w/2,outer.y+outer.h/2,outer.w*1.35,0,u,P.BURNT_ORANGE,Math.sin(Math.PI*u)*.85);
+      this.vfx.draw(ctx,'shockwave',outer.x+outer.w/2,outer.y+outer.h/2,outer.w*1.35,0,u,P.BURNT_ORANGE);
     }
     this.vfx.drawPool(ctx);
     this.drawTrails(ctx, engine, engine.time);
@@ -131,7 +131,7 @@ export class WorldRenderer {
     for (const b of bodies) {
       if (b.tierPulse <= 0) continue;
       const u = clamp(1 - b.tierPulse / 0.4,0,1);
-      this.vfx.draw(ctx,'shockwave',b.x,b.y,b.radius*(4+u*6),0,u,b.color,Math.max(0,1-u)*.9);
+      this.vfx.draw(ctx,'shockwave',b.x,b.y,b.radius*(4+u*6),0,u,b.color);
     }
     orbitSprites(ctx,engine);
     // 7. Projectiles (arrows, homing boomerangs).
@@ -167,12 +167,12 @@ export class WorldRenderer {
       ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=3;ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.stroke();
       ctx.restore();
       const left=clamp((o.expires-e.time)/5,0,1);
-      this.vfx.draw(ctx,'shockwave',o.x,o.y,120+40*(1-left),0,1-left,P.GOLD,.8);
+      this.vfx.draw(ctx,'shockwave',o.x,o.y,120+40*(1-left),0,1-left,P.GOLD);
     }
     if(e.overdriveSide!==null)for(const b of e.bodies){
       if(!b.alive||b.side!==e.overdriveSide||b.role!=='primary')continue;
       const u=(time*.9+b.uid*.17)%1;
-      this.vfx.draw(ctx,'shockwave',b.x,b.y,b.radius*6.5,0,u,b.color,Math.sin(Math.PI*u)*.8);
+      this.vfx.draw(ctx,'shockwave',b.x,b.y,b.radius*6.5,0,u,b.color);
     }
   }
 
@@ -183,13 +183,13 @@ export class WorldRenderer {
    * No coded straight-line trails (zero spiderweb). */
   private drawTrails(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     for(const b of engine.bodies){
-      if(!b.alive||!b.trail.length)continue;
+      if(!b.alive||b.actionDur<=0||!b.trail.length)continue;
       const v=b.trail[b.trail.length-1];
       const age=clamp((time-v.t)/.4,0,1);
-      if(age<1)this.vfx.draw(ctx,'smoke',v.x,v.y,70+b.radius*1.4,0,age,'',(1-age)*.5);
+      if(age<1)this.vfx.draw(ctx,'smoke',v.x,v.y,70+b.radius*1.4,0,age,'');
       const tailLen=Math.min(72,b.baseSpeed*.15);
       this.vfx.draw(ctx,'swing',b.x-Math.cos(b.heading)*tailLen*.45,b.y-Math.sin(b.heading)*tailLen*.45,
-        86+tailLen*1.3,b.heading,(time*2.6+b.uid*.13)%1,b.color,b.surgeActive?.5:.28);
+        86+tailLen*1.3,b.heading,(time*2.6+b.uid*.13)%1,b.color);
     }
   }
 
@@ -225,17 +225,17 @@ export class WorldRenderer {
     for(const f of e.fx){
       if(f.t<f.delay)continue;
       const u=(f.t-f.delay)/(f.life-f.delay||1);
-      ctx.globalAlpha=1-u;
+      ctx.globalAlpha=1;
       if(f.kind==='meteorBurst'){
         this.vfx.draw(ctx,'explosion',f.x,f.y,170*f.size,0,u);
-        this.vfx.draw(ctx,'smoke',f.x,f.y,160*f.size,0,u,'',.72);
+        this.vfx.draw(ctx,'smoke',f.x,f.y,160*f.size,0,u,'');
       }else if(f.kind==='crack'||f.kind==='ring'||f.kind==='clutchBurst'){
         this.vfx.draw(ctx,'shockwave',f.x,f.y,Math.max(100,150*f.size),0,u,f.color);
       }else if(f.kind==='spark'||f.kind==='hijack'||f.kind==='split'||f.kind==='clashStar'){
         this.vfx.draw(ctx,'clash',f.x,f.y,Math.max(68,95*f.size),f.angle||0,u,f.color);
       }else if(f.kind==='imprint'){
         // Fading board imprint: vector cutout, tinted by fighter color.
-        this.vfx.draw(ctx,f.accent===P.BADGE_RED?'slash':'shockwave',f.x,f.y,96*f.size,f.angle||0,u,f.color,.55*(1-u));
+        this.vfx.draw(ctx,f.accent===P.BADGE_RED?'slash':'shockwave',f.x,f.y,96*f.size,f.angle||0,u,f.color);
       }else if(f.kind==='savedRipple'||f.kind==='evoRing'){
         this.vfx.draw(ctx,'shockwave',f.x,f.y,190*f.size,0,u,f.color);
       }else if(f.kind==='hijackSnap'){
@@ -268,7 +268,7 @@ export class WorldRenderer {
     ctx.save();
     if (b.overclockTimer > 0) {
       const u = (time * 1.6) % 1;
-      this.vfx.draw(ctx, 'shockwave', b.x, b.y, b.radius * 4.2, 0, u, P.DAGGER, Math.sin(Math.PI * u) * 0.9);
+      this.vfx.draw(ctx, 'shockwave', b.x, b.y, b.radius * 4.2, 0, u, P.DAGGER);
     }
 
     const strength = Math.max(b.telegraphRatio, b.aiLocked ? 0.85 : 0);
@@ -280,7 +280,7 @@ export class WorldRenderer {
       const x2 = b.x + Math.cos(dir) * len;
       const y2 = b.y + Math.sin(dir) * len;
 
-      ctx.globalAlpha = Math.min(0.85, 0.28 + strength * 0.55);
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = b.aiLocked ? P.DAGGER : b.accent;
       ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';

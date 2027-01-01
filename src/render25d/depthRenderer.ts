@@ -1,3 +1,4 @@
+import {CUT,snapTurn} from '../theme/cutoutStyle';
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
 import type {MatchEngine} from '../physics/engine';
@@ -25,7 +26,7 @@ export function slab(c:C){
   c.restore();
 }
 function stroke(c:C,color:string,width:number){
-  c.strokeStyle=P.DEEP_INK;c.lineWidth=width+3;c.stroke();c.strokeStyle=color;c.lineWidth=width;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=width*.32;c.stroke();
+  c.strokeStyle=P.DEEP_INK;c.lineWidth=width+2*CUT.line;c.stroke();c.strokeStyle=color;c.lineWidth=width;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=width*.32;c.stroke();
 }
 const waveCount=new Uint8Array(4);
 const visibleRays:MatchEngine["chains"]["rays"]=[];
@@ -39,7 +40,7 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
     waveCount[w.side]++;
     const age=e.time-w.start,u=age/w.duration;
     if(u<0||u>=1)continue;
-    c.save();c.globalCompositeOperation='source-over';c.globalAlpha=Math.min(1,(1-u)*4);
+    c.save();c.globalCompositeOperation='source-over';c.globalAlpha=1;
     if(w.kind==='sword'){
       const dist=Math.min(w.reach,age/.00045);
       vfx.draw(c,'slash',w.x+Math.cos(w.angle)*dist,w.y+Math.sin(w.angle)*dist,Math.max(110,w.width*2.8),w.angle,u,e.sideColors[w.side]);
@@ -61,7 +62,7 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
       const extent=Math.max(100,2*(w.reach+e.territory.tileW));
       if(age>=delay){
         vfx.draw(c,'shockwave',w.x,w.y,extent,0,p,e.sideColors[w.side]);
-        vfx.draw(c,'smoke',w.x,w.y,Math.min(340,Math.max(120,radius*1.8)),0,p,'',.75);
+        vfx.draw(c,'smoke',w.x,w.y,Math.min(340,Math.max(120,radius*1.8)),0,p,'');
       }else vfx.draw(c,'clash',w.x,w.y,85,0,Math.min(.99,age/Math.max(.01,delay)),e.sideColors[w.side]);
 
     }
@@ -83,12 +84,12 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
       if(r.kind==='laser'){
         const start=Math.max(0,r.vertices.length-3);c.moveTo(r.vertices[start].x,r.vertices[start].y);
         for(let i=start+1;i<r.vertices.length;i++)c.lineTo(r.vertices[i].x,r.vertices[i].y);
-      }else {const tail=Math.min(.105,r.age);c.moveTo(r.x-r.vx*tail,r.y-r.vy*tail);}
+      }else {const tail=Math.min(.105,r.age,70/(Math.hypot(r.vx,r.vy)||1));c.moveTo(r.x-r.vx*tail,r.y-r.vy*tail);}
       c.lineTo(r.x,r.y);batched=true;
     }
     if(batched){
-      c.globalAlpha=rays.length>14?.65:1;
-      const color=rays[0].kind==="arrow"?P.GOLD:e.sideColors[side];c.strokeStyle=P.DEEP_INK;c.lineWidth=12;c.stroke();stroke(c,color,4.5);
+      c.globalAlpha=1;
+      const color=rays[0].kind==="arrow"?P.GOLD:e.sideColors[side];stroke(c,color,4.5);
     }
     c.restore();
     // Dagger shards: short, crisp, fading local motion tails (~45-70px).
@@ -97,10 +98,10 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
       const speed=Math.hypot(r.vx,r.vy)||1;
       const len=Math.max(45,Math.min(70,speed*.055));
       const fade=Math.max(.12,1-r.age/1.15);
-      const tx=r.x-r.vx/speed*len,ty=r.y-r.vy/speed*len;
-      c.save();c.globalAlpha=fade*.8;c.lineCap='round';
+      const tx=r.x-r.vx/speed*len*fade,ty=r.y-r.vy/speed*len*fade;
+      c.save();c.globalAlpha=1;c.lineCap='round';
       c.beginPath();c.moveTo(tx,ty);c.lineTo(r.x,r.y);
-      c.strokeStyle=P.DEEP_INK;c.lineWidth=10;c.stroke();
+      c.strokeStyle=P.DEEP_INK;c.lineWidth=4.5+2*CUT.line;c.stroke();
       c.strokeStyle=e.sideColors[side];c.lineWidth=4.5;c.stroke();
       c.restore();
     }
@@ -111,7 +112,7 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
       const sprite=r.kind==='laser'||r.kind==='reversed'?null:getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
       if(sprite){
         const size=r.kind==='shard'?36:47;
-        c.rotate(r.kind==='glaive'?e.time*20:Math.atan2(r.vy,r.vx)+Math.PI/2);c.drawImage(sprite,-size/2,-size/2,size,size);
+        c.rotate(r.kind==='glaive'?snapTurn(e.time,9):Math.atan2(r.vy,r.vx)+Math.PI/2);c.drawImage(sprite,-size/2,-size/2,size,size);
       }else{c.fillStyle=P.WARM_PAPER;c.beginPath();c.arc(0,0,7,0,Math.PI*2);c.fill();}
       c.restore();
     }
@@ -125,7 +126,7 @@ export function orbitSprites(c:C,e:MatchEngine){
     const sprite=getCachedSprite(spriteUrl('weapons','boomerang'));if(!sprite)continue;
     for(let i=0;i<n;i+=Math.ceil(n/45)){
       const a=orbit(i,n,e.time);c.save();c.translate(b.x+34*Math.cos(a),b.y+34*Math.sin(a));
-      c.rotate(a+e.time*9);c.drawImage(sprite,-15,-15,30,30);c.restore();
+      c.rotate(snapTurn(e.time,5)+i);c.drawImage(sprite,-15,-15,30,30);c.restore();
     }
   }
 }

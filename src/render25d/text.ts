@@ -1,3 +1,4 @@
+import {CUT,castShadow} from '../theme/cutoutStyle';
 import { P } from '../theme/palette';
 import { FONT } from '../config/typography';
 
@@ -164,14 +165,13 @@ export function drawCard(
   r: number,
   opts: { fill: string; stroke?: string; strokeWidth?: number; shadowColor?: string; shadowX?: number; shadowY?: number; alpha?: number },
 ): void {
-  const sw = opts.strokeWidth ?? 5;
-  const sx = opts.shadowX ?? (opts.shadowY===0?0:4);
-  const sy = opts.shadowY ?? 5;
+  const sw = CUT.line;
   ctx.save();
   ctx.globalAlpha *= opts.alpha ?? 1;
-  if (sy !== 0 || sx !== 0) {
-    roundRectPath(ctx, x + sx, y + sy, w, h, r);
-    ctx.fillStyle = opts.shadowColor ?? P.DEEP_INK;
+  if (opts.shadowY !== 0) {
+    const m=ctx.getTransform();ctx.save();castShadow(ctx,Math.atan2(m.b,m.a));
+    roundRectPath(ctx, x, y, w, h, r);
+    ctx.lineWidth=sw;ctx.stroke();ctx.restore();ctx.fillStyle=CUT.ink;
     ctx.fill();
   }
   roundRectPath(ctx, x, y, w, h, r);
@@ -185,7 +185,7 @@ export function drawCard(
   }
   if (sw > 0) {
     ctx.lineWidth = sw;
-    ctx.strokeStyle = opts.stroke ?? P.DEEP_INK;
+    ctx.strokeStyle = CUT.ink;
     ctx.lineJoin = 'round';
     ctx.stroke();
   }

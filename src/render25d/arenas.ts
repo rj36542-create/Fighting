@@ -1,3 +1,4 @@
+import {CUT} from '../theme/cutoutStyle';
 import {roundRectPath} from './text';
 import { ARENA, VIEW } from '../config/layout';
 import { P, PALETTE, alpha } from '../theme/palette';
@@ -40,14 +41,14 @@ export class ArenaArt {
     ctx.save();
     // Deep drop shadow on the table.
     ctx.fillStyle = '#1C1C18';
-    roundRectPath(ctx, x - 8, y + 8, w + 24, h + 17, 25);
+    roundRectPath(ctx, x - 16 + CUT.dx, y - 16 + CUT.dy, w + 32, h + 32, 25);
     ctx.fill();
     // Outer wooden frame.
     ctx.fillStyle="#DC8342";
     roundRectPath(ctx, x - 16, y - 16, w + 32, h + 32, 25);
     ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#1C1C18';
+    ctx.lineWidth = CUT.line;
+    ctx.strokeStyle = CUT.ink;
     ctx.stroke();
     // Top bevel highlight.
     ctx.lineWidth = 4;

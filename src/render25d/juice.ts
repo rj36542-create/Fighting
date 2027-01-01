@@ -1,5 +1,6 @@
+import {CUT,castShadow} from '../theme/cutoutStyle';
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
-import { P, alpha as paintAlpha } from '../theme/palette';
+import { P } from '../theme/palette';
 import { PALETTE } from '../theme/palette';
 import type { EngineEvent, FighterBody } from '../physics/engine';
 import { Rng } from '../physics/rng';
@@ -519,35 +520,20 @@ export class JuiceSystem {
   }
 
   drawWorld(ctx: CanvasRenderingContext2D,vfx?:SpriteSheetVFXPlayer): void {
-    // V2 confetti (tumbling tabletop paper).
     for (const c of this.confettiPieces) {
-      const fade = Math.min(1, c.life / 0.35);
-      ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.translate(c.x, c.y);
-      ctx.rotate(c.rot);
-      ctx.fillStyle = c.color;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2.5;
-      if (c.shape === 'star') {
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const rad = k % 2 === 0 ? c.w : c.w * 0.45;
-          const a = (k / 8) * Math.PI * 2;
-          ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        const sq = Math.abs(Math.cos(c.rot * 1.7));
-        ctx.fillRect(-c.w / 2, (-c.h * (0.25 + 0.75 * sq)) / 2, c.w, c.h * (0.25 + 0.75 * sq));
-        ctx.strokeRect(-c.w / 2, (-c.h * (0.25 + 0.75 * sq)) / 2, c.w, c.h * (0.25 + 0.75 * sq));
+      const end=Math.ceil(4*Math.min(1,c.life/.35))/4;
+      ctx.save();ctx.globalAlpha=1;ctx.translate(c.x,c.y);
+      ctx.beginPath();
+      const count=c.shape==='star'?8:4;
+      for(let k=0;k<count;k++){
+        const a=c.rot+k*2*Math.PI/count;
+        const r=end*(count===8?(k%2?c.w*.45:c.w):(k%2?c.h:c.w)*.6);
+        ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r);
       }
-      ctx.restore();
+      ctx.closePath();ctx.fillStyle=c.color;ctx.fill();
+      ctx.strokeStyle=CUT.ink;ctx.lineWidth=CUT.line;ctx.stroke();ctx.restore();
     }
 
-    // Use downloaded particle artwork for all expanding impact rings.
     if(vfx)for(const r of this.rings){
       const u=1-r.life/r.maxLife;
       vfx.draw(ctx,'shockwave',r.x,r.y,r.r1*2,0,u,r.color);
@@ -555,19 +541,8 @@ export class JuiceSystem {
 
     // Shatter fragments (2.5D stacked shards with a grounded shadow).
     for (const f of this.fragments) {
-      const fade = Math.min(1, f.life / 0.45);
-      const s = f.size;
-      ctx.save();
-      ctx.globalAlpha = fade;
-      // Ground shadow on the arena floor under the fragment.
-      if (f.y < f.floorY + 20) {
-        const height = Math.max(0, f.floorY - f.y);
-        const shAlpha = Math.max(0, 0.3 - height * 0.00035);
-        ctx.fillStyle = paintAlpha(P.DEEP_INK,shAlpha);
-        ctx.beginPath();
-        ctx.ellipse(f.x, f.floorY + 8, s * 0.9, s * 0.34, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      const s = f.size*Math.ceil(4*Math.min(1,f.life/.45))/4;
+      ctx.save();ctx.globalAlpha=1;
       ctx.translate(f.x, f.y);
       ctx.rotate(f.rot);
       const trace = (dy: number) => {
@@ -592,22 +567,12 @@ export class JuiceSystem {
           ctx.closePath();
         }
       };
-      // Side wall.
-      trace(5);
-      ctx.fillStyle = f.color;
-      ctx.globalAlpha = fade * 0.75;
-      ctx.fill();
-      trace(2.5);
-      ctx.fillStyle = f.color;
-      ctx.globalAlpha = fade * 0.9;
-      ctx.fill();
-      // Top face.
-      ctx.globalAlpha = fade;
+      ctx.save();castShadow(ctx,f.rot);trace(0);ctx.fill();ctx.restore();
       trace(0);
       ctx.fillStyle=f.color;
       ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = CUT.line;
+      ctx.strokeStyle = CUT.ink;
       ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();
@@ -618,13 +583,13 @@ export class JuiceSystem {
     ctx.lineCap = 'round';
     for (const s of this.sparks) {
       const alpha = Math.max(0, s.life / s.maxLife);
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = 1;
       ctx.fillStyle = s.color;
-      ctx.strokeStyle = s.color;
-      const r=s.size*(.8+.5*alpha);
+      ctx.strokeStyle = CUT.ink;ctx.lineWidth=CUT.line;
+      const r=s.size*Math.ceil(alpha*4)/4;
       ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.life*18+s.vx);
-      ctx.scale(Math.max(.12,Math.abs(Math.cos(s.life*24))),1);
-      ctx.beginPath();ctx.moveTo(-r,r);ctx.lineTo(0,-1.6*r);ctx.lineTo(r,.5*r);ctx.fill();ctx.restore();
+      ctx.lineJoin="round";
+      ctx.beginPath();ctx.moveTo(-r,r);ctx.lineTo(0,-1.6*r);ctx.lineTo(r,.5*r);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
     }
     ctx.restore();
 
@@ -632,9 +597,9 @@ export class JuiceSystem {
     for (const f of this.floats) {
       const remain = f.life / f.maxLife;
       const alpha = remain < 0.3 ? remain / 0.3 : 1;
-      const scale = 1 + f.pop * 0.35;
+      const scale = (1 + f.pop * 0.35)*Math.ceil(alpha*4)/4;
       ctx.save();
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = 1;
       ctx.translate(f.x, f.y);
       ctx.scale(scale, scale);
       drawText(ctx, f.text, 0, 0, { ...f.style, size: (f.style.size ?? 32) });
