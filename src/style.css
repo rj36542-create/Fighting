@@ -1772,3 +1772,7 @@ html,body,#stage-wrap,#ui-root { background:var(--paint-night-teal); }
 .menu-tile .tile-sub,.next-card .muted,.fighter-badge .fb-hook,.lb-row .lb-sub,.chaos-chip .chaos-desc {color:var(--paint-night-teal-deep);}
 .btn-primary,.btn-gold {background:var(--paint-gold);color:var(--paint-deep-ink);border:2px solid var(--paint-deep-ink);}
 .btn,.menu-tile,.pick-chip,.chaos-chip {transition:transform .2s cubic-bezier(.34,1.56,.64,1);}
+
+.rec-fab{font-family:var(--mono);font-size:10px;font-weight:800;padding:0 10px;border:2px solid var(--paint-warm-paper);background:var(--paint-deep-ink);color:var(--paint-warm-paper);border-radius:100px;cursor:pointer}
+.rec-fab[aria-pressed="true"]{background:var(--paint-badge-red);color:var(--paint-warm-paper)}
+.frame-perf{font:9px var(--mono);color:var(--paint-warm-paper);background:var(--paint-deep-ink);padding:4px;max-width:55vw}

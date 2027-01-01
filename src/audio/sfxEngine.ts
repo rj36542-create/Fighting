@@ -73,6 +73,15 @@ export class SfxEngine {
     return dest.stream;
   }
 
+  /** Recorder tap leaves the live speaker path and its volume untouched. */
+  liveRecordingTap():{stream:MediaStream;release:()=>void}{
+    this.unlock();
+    if(!this.ctx||!this.compressor)throw new Error('WebAudio capture unavailable');
+    const dest=this.ctx.createMediaStreamDestination(),bus=this.compressor;
+    bus.connect(dest);
+    return {stream:dest.stream,release:()=>{try{bus.disconnect(dest);}catch{/* Already disconnected. */}dest.stream.getTracks().forEach(t=>t.stop());}};
+  }
+
   async closeRecording():Promise<void>{
     if(this.ctx&&this.ctx.state!=='closed')await this.ctx.close();
   }

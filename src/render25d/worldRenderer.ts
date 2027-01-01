@@ -38,6 +38,7 @@ export class WorldRenderer {
   readonly theme: ArenaTheme;
   private readonly seed: number;
   koAge=0;
+  boardMs=0;
   particleCount=0;
   private particleBudget=35;
   private useParticle():boolean {if(this.particleBudget<=0)return false;this.particleBudget--;this.particleCount++;return true;}
@@ -69,6 +70,7 @@ export class WorldRenderer {
   }
 
   render(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
+    const started=performance.now();
     const W = VIEW.W;
     const H = VIEW.H;
     this.particleCount=this.juice.sparks.length+this.juice.fragments.length+this.juice.confettiPieces.length;this.particleBudget=Math.max(0,35-this.particleCount);
@@ -89,6 +91,7 @@ export class WorldRenderer {
 
     // 2. Square Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine);
+    this.boardMs=performance.now()-started;
     if(engine.arenaSurge?.kind==='neon_blackout'){
       ctx.save();ctx.strokeStyle=P.ROOF_RUST;ctx.lineWidth=12;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=3;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.restore();
       this.grid.frontline(ctx);
