@@ -74,16 +74,36 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
     if(!rays.length)continue;
     c.save();c.globalCompositeOperation='source-over';c.beginPath();
     const step=Math.ceil(rays.length/10);
+    let batched=false;
     for(let k=0;k<rays.length;k+=step){
       const r=rays[k];
-      if(r.kind==='laser'||r.kind==='shard'){
+      // Dagger shards are rendered with short local motion tails below,
+      // never through Laser's full-arena 3-vertex polyline renderer.
+      if(r.kind==='shard')continue;
+      if(r.kind==='laser'){
         const start=Math.max(0,r.vertices.length-3);c.moveTo(r.vertices[start].x,r.vertices[start].y);
         for(let i=start+1;i<r.vertices.length;i++)c.lineTo(r.vertices[i].x,r.vertices[i].y);
       }else {const tail=Math.min(.105,r.age);c.moveTo(r.x-r.vx*tail,r.y-r.vy*tail);}
-      c.lineTo(r.x,r.y);
+      c.lineTo(r.x,r.y);batched=true;
     }
-    c.globalAlpha=rays.length>14?.65:1;
-    const color=rays[0].kind==="arrow"?P.GOLD:e.sideColors[side];c.strokeStyle=rgbaHex(color,.35);c.lineWidth=12;c.stroke();stroke(c,color,4.5);c.restore();
+    if(batched){
+      c.globalAlpha=rays.length>14?.65:1;
+      const color=rays[0].kind==="arrow"?P.GOLD:e.sideColors[side];c.strokeStyle=rgbaHex(color,.35);c.lineWidth=12;c.stroke();stroke(c,color,4.5);
+    }
+    c.restore();
+    // Dagger shards: short, crisp, fading local motion tails (~45-70px).
+    for(const r of rays){
+      if(r.kind!=='shard')continue;
+      const speed=Math.hypot(r.vx,r.vy)||1;
+      const len=Math.max(45,Math.min(70,speed*.055));
+      const fade=Math.max(.12,1-r.age/1.15);
+      const tx=r.x-r.vx/speed*len,ty=r.y-r.vy/speed*len;
+      c.save();c.globalAlpha=fade*.8;c.lineCap='round';
+      c.beginPath();c.moveTo(tx,ty);c.lineTo(r.x,r.y);
+      c.strokeStyle=rgbaHex(e.sideColors[side],.35);c.lineWidth=10;c.stroke();
+      c.strokeStyle=e.sideColors[side];c.lineWidth=4.5;c.stroke();
+      c.restore();
+    }
     for(let i=0;i<rays.length;i+=step){
       const r=rays[i];c.save();
       c.fillStyle=P.WARM_PAPER;
@@ -114,7 +134,7 @@ export function victorySweep(c:C,e:MatchEngine,age:number){
   if(!e.winnerBody||e.winnerSide===null)return;
   let order=sweepCache.get(e);
   if(!order){order=bfs(cellAt(e.winnerBody.x,e.winnerBody.y),()=>true);sweepCache.set(e,order);}
-  const ring=age/.45*((order.at(-1)?.d??1)+1);
+  const ring=age/1.0*((order.at(-1)?.d??1)+1);
   for(const {id,d} of order)if(d<=ring){
     c.fillStyle=rgbaHex(e.sideColors[e.winnerSide],.82);const p=CELLS[id].center;c.fillRect(p.x-CELL_W/2,p.y-CELL_H/2,CELL_W,CELL_H);
     if(ring-d<1.2){c.fillStyle=paintAlpha(P.WARM_PAPER,0.3137);c.fillRect(p.x-CELL_W/2,p.y-CELL_H/2,CELL_W,CELL_H);}

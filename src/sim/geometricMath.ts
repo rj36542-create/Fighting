@@ -114,6 +114,8 @@ export class Chains {
   readonly queue=new TileFlipQueue();
   readonly rays:Ray[]=[];
   readonly waves:Wave[]=[];
+  /** Early-merge hook fired immediately after a launch (live-projectile budget). */
+  onLaunch?: (side:number,kind:RayKind)=>void;
   private free:Ray[]=[];
   private previous:Point={x:0,y:0};
   launch(kind:RayKind,side:number,p:Point,angle:number,speed:number,bounces:number,range=Infinity,weight=1){
@@ -121,6 +123,7 @@ export class Chains {
     const ray=this.free.pop()??{vertices:[]} as unknown as Ray;
     Object.assign(ray,{speed,weight,kind,side,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,bounces,remaining:range,step:0,last:-1,flash:0,age:0});
     ray.vertices.length=0;ray.vertices.push({x,y});this.rays.push(ray);
+    this.onLaunch?.(side,kind);
   }
   /** Return one live ray to the pool immediately (used by live-projectile caps). */
   retire(index:number):void{

@@ -1,7 +1,7 @@
 import { P } from '../theme/palette';
-// Boot-time offscreen sprite pre-cache for the 2.5D fighter tokens, weapon sprites and projectiles.
-// Every SVG in public/assets/{fighters,weapons,projectiles} is decoded once into an ImageBitmap /
-// offscreen canvas so the 60 FPS render loop and the 1080x1920 Shorts export never wait on IO.
+// Boot-time offscreen sprite pre-cache for the 2.5D fighter tokens, weapon sprites and projectile sprites.
+// Every PNG in public/assets/weapons is decoded once into an offscreen canvas so the 60 FPS
+// render loop and the 1080x1920 Shorts export never wait on IO.
 
 export const FIGHTER_IDS = [
   'sword',
@@ -24,10 +24,10 @@ const sprites = new Map<string, HTMLCanvasElement>();
 let started: Promise<void> | null = null;
 
 export function spriteUrl(kind: 'fighters' | 'weapons' | 'projectiles', name: string): string {
-  if(kind==='weapons'||kind==='fighters')return `assets/weapons/${name}.png`;
-  if(name==='bat')return 'assets/weapons/vampire_bat.png';
-  if(name==='arrow')return 'assets/weapons/bow_arrow.png';
-  if(name==='glaive')return 'assets/weapons/boomerang.png';
+  if (kind === 'weapons' || kind === 'fighters') return `assets/weapons/${name}.png`;
+  if (name === 'bat') return 'assets/weapons/vampire_bat.png';
+  if (name === 'arrow') return 'assets/weapons/bow_arrow.png';
+  if (name === 'glaive') return 'assets/weapons/boomerang.png';
   return `assets/${kind}/${name}.svg`;
 }
 
@@ -46,12 +46,12 @@ function cacheSprite(url: string, size = 256): Promise<void> {
         cv.width = size;
         cv.height = size;
         const ctx = cv.getContext('2d');
-        if(ctx){
+        if (ctx) {
           // Bake a fine cut-paper rim into the cached silhouette once.
-          for(const [x,y] of [[-2,0],[2,0],[0,-2],[0,2]])ctx.drawImage(img,x,y,size,size);
-          ctx.globalCompositeOperation='source-in';
-          ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(0,0,size,size);
-          ctx.globalCompositeOperation='source-over';ctx.drawImage(img,0,0,size,size);
+          for (const [x, y] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) ctx.drawImage(img, x, y, size, size);
+          ctx.globalCompositeOperation = 'source-in';
+          ctx.fillStyle = P.WARM_PAPER; ctx.fillRect(0, 0, size, size);
+          ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(img, 0, 0, size, size);
         }
         sprites.set(url, cv);
       } catch {

@@ -118,8 +118,7 @@ console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and no
  const e=make('laser','shield'); const {advanceChains}=await import('../src/sim/attacks');
  const {ARENA}=await import('../src/config/layout');
  e.time=1;e.chains.launch('laser',0,{x:ARENA.x+ARENA.w-5,y:ARENA.y+30},0,980,2);
- advanceChains(e,1/60,()=>{});assert.equal(e.hitstopLeft,.035);
- e.hitstopLeft=0;e.microImpactHitstop();assert.equal(e.hitstopLeft,0);
- e.time+=.2;e.microImpactHitstop();assert.equal(e.hitstopLeft,.035);
- console.log('PASS 35ms laser vertex/armor contact hitstop with anti-stall cooldown');
+ advanceChains(e,1/60,()=>{});
+ assert.equal((e as unknown as {hitstopLeft?:number}).hitstopLeft,undefined);
+ console.log('PASS laser vertex/armor contact has zero active-combat hitstop');
 }

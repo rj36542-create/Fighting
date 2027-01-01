@@ -115,7 +115,7 @@ const BASE_STARTERS: FighterDef[] = [
     accent: P.WARM_PAPER,
     hook: 'VOLLEY ARCHER',
     powerLine: '+1 ARROW / 3 BOUNCES',
-    escalationLine: 'Fan volley on every wall or border rebound',
+    escalationLine: 'Growing arrow volleys fire on enemy border hits',
     overdriveLine: '+1 ARROW / 3 BOUNCES',
     directionStyle: 'VOLLEY ARCHER',
     doublingLine: '+1 ARROW / 3 BOUNCES',

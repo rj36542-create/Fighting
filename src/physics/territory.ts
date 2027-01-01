@@ -22,7 +22,6 @@ export interface ClaimOpts {
   ignoreArmor?: boolean;
 }
 
-export const FLIP_TIME = 0.11;
 /** Inward Lock-In hold after t=75s, in seconds. Constant: no late-match shortcut. */
 export const LOCK_HOLD_SECONDS = 4.0;
 
@@ -41,8 +40,6 @@ export class TerritoryGrid {
 
   readonly owners: Uint8Array;
   readonly flipGlow:string[]=[];
-  readonly flipTimers: Float32Array;
-  readonly reconnectTimers: Float32Array;
   readonly armor: Uint8Array;
   readonly infected: Uint8Array;
   readonly locked: Uint8Array;
@@ -56,7 +53,6 @@ export class TerritoryGrid {
 
   powerTiles: PowerTileState[] = [];
   toxicPools: ToxicPool[] = [];
-  readonly trackFlips: boolean;
   sideCount = 2;
   armoredSides=new Set<number>();
   armorCracks: number[]=[];
@@ -72,11 +68,8 @@ export class TerritoryGrid {
   private nextLockWave=0;
   private nextPoolId = 1;
 
-  constructor(trackFlips = true) {
-    this.trackFlips = trackFlips;
+  constructor(_trackFlips = true) {
     this.owners = new Uint8Array(this.total);
-    this.flipTimers = new Float32Array(this.total);
-    this.reconnectTimers = new Float32Array(this.total);
     this.armor = new Uint8Array(this.total);
     this.infected = new Uint8Array(this.total);
     this.locked = new Uint8Array(this.total);
@@ -107,7 +100,6 @@ export class TerritoryGrid {
           owner = r < this.rows / 2 ? 0 : 1;
         }
         this.owners[idx] = owner;
-        this.flipTimers[idx] = 0;this.reconnectTimers[idx]=0;
         this.armor[idx] = 0;
         this.infected[idx] = 0;
         c[owner]++;
@@ -199,7 +191,6 @@ export class TerritoryGrid {
     this.flipsThisStep++;
     this.armor[idx] = opts.armor ?? (this.armoredSides.has(side)?2:0);
     this.infected[idx] = 0;
-    if (this.trackFlips) this.flipTimers[idx] = FLIP_TIME;
     this.counts[prev] = Math.max(0, (this.counts[prev] ?? 0) - 1);
     this.counts[side] = (this.counts[side] ?? 0) + 1;
     this.onFlip?.(idx,prev,side);
@@ -411,10 +402,6 @@ export class TerritoryGrid {
   }
 
   step(time: number, _rng: Rng, _poisonBleedRate: number): { spawnedPowerTile: PowerTileState | null } {
-    for (let i = 0; i < this.total; i++) {
-      if(this.reconnectTimers[i]>0)this.reconnectTimers[i]=Math.max(0,this.reconnectTimers[i]-1/60);
-      if (this.flipTimers[i] > 0 && this.changedAt[i]!==time) this.flipTimers[i] = Math.max(0, this.flipTimers[i] - 1 / 60);
-    }
     for (let i = this.toxicPools.length - 1; i >= 0; i--) {
       const p = this.toxicPools[i];
       p.life -= 1 / 60;

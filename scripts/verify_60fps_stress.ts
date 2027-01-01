@@ -2,8 +2,8 @@
  * Gate 2 — headless 60 FPS stress proof.
  *
  * Pairs: Hammer vs Boomerang, Vampire vs Clone, Sword vs Dagger, Laser vs Wildcard.
- * Asserts, per seed: live pooled projectiles <= 80 (and <= 40 per fighter),
- * avg step < 10ms, p95 < 16ms, finish inside 20s..85s, zero leaks / NaN.
+ * Asserts, per seed: live pooled projectiles <= MAX_LIVE_PROJECTILES (and <= PER_FIGHTER_PROJECTILES),
+ * avg step < 10ms, p95 < 16ms, finish inside 20s..114.5s (Final Count ends at 114.4s), zero leaks / NaN.
  * Run: npx tsx scripts/verify_60fps_stress.ts
  */
 import { getFighter } from '../src/fighters/registry';
@@ -19,7 +19,7 @@ const PAIRS: [string, string][] = [
 ];
 const SEEDS = [11, 29, 47];
 const chaos: ChaosRuleId = 'standard';
-const MAX_SECONDS = 90;
+const MAX_SECONDS = 120;
 let failures = 0;
 const fail = (msg: string) => { failures++; console.log('FAIL ' + msg); };
 
@@ -65,7 +65,7 @@ for (const [a, b] of PAIRS) {
     const sorted = frameMs.slice().sort((x, y) => x - y);
     const avg = frameMs.reduce((x, y) => x + y, 0) / Math.max(1, frameMs.length);
     const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? 0;
-    const okFinish = e.finished && finishT >= 20 && finishT <= 85.5;
+    const okFinish = e.finished && finishT >= 20 && finishT <= 114.5;
     const okPerf = avg < 10 && p95 < 16;
     const ok = okFinish && okPerf && !nan && !leak && borderLeaks === 0;
     if (!ok) {

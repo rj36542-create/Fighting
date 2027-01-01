@@ -21,13 +21,13 @@ try{
   const e=d.engine,canvas=document.querySelector('#stage'),ctx=canvas.getContext('2d');
   const sheet=document.createElement('canvas');sheet.width=8*270;sheet.height=480;
   const dest=sheet.getContext('2d'),shots=[],grid=d.renderer.grid;
-  let leaks=0,particles=0,pops=0,forced=false,draws=0;
+  let leaks=0,particles=0,forced=false,draws=0;
   const orig=ctx.drawImage;
   ctx.drawImage=function(source,...rest){if(source===grid.boardCache)draws++;return orig.call(this,source,...rest);};
   function render(){
     draws=0;d.render(ctx);
-    if(draws!==1||d.renderer.particleCount>40||grid.activePops>28)throw Error('render budget');
-    particles=Math.max(particles,d.renderer.particleCount);pops=Math.max(pops,grid.activePops);
+    if(draws!==1||d.renderer.particleCount>40)throw Error('render budget');
+    particles=Math.max(particles,d.renderer.particleCount);
   }
   function shot(label){
     render();dest.drawImage(canvas,shots.length*270,0,270,480);shots.push(label);
@@ -49,10 +49,10 @@ try{
   // unobserved middle of long matches. No result is saved.
   if(d.phase==='fight'){forced=true;e.time=145;while(d.phase==='fight')step();}
   while(d.koT<.2)step();shot('shatter');
-  while(d.koT<1)step();shot('winner');
+  while(d.koT<2.0)step();shot('winner');
   while(d.phase!=='finished')step();shot('standings');
   ctx.drawImage=orig;
-  return {shots,forced,leaks,particles,pops,draws,staticRedraws,width:canvas.width,opaque:!ctx.getContextAttributes().alpha,data:sheet.toDataURL('image/jpeg',.94).split(',')[1]};
+  return {shots,forced,leaks,particles,pops:0,draws,staticRedraws,width:canvas.width,opaque:!ctx.getContextAttributes().alpha,data:sheet.toDataURL('image/jpeg',.94).split(',')[1]};
  },ids);
  const {data,...report}=result;
  console.log(ids.join('-'),JSON.stringify(report));

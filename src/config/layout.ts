@@ -42,13 +42,14 @@ export const SAFE = {
   safeRight: 1080 * 0.86,
 } as const;
 
-/** Intro / outro timings from the V3 Shorts director spec (9.5s total Phase C). */
+/** Director timings: 5.0s animated intro, upgraded 3.8s Knockout finale,
+ * dynamic 3.8s leaderboard with live rank climb + comment-bait callout. */
 export const DIRECTOR = {
-  INTRO_SECONDS: 2.5,
-  KO_SLOWMO_SECONDS: 2.2,
-  OUTRO_SECONDS: 7.3,
-  LEADERBOARD_ENTER_SECONDS: 0.4,
-  COMMENT_BAIT_SECONDS: 4.3,
+  INTRO_SECONDS: 5.0,
+  KO_SLOWMO_SECONDS: 3.8,
+  OUTRO_SECONDS: 3.8,
+  LEADERBOARD_ENTER_SECONDS: 0.42,
+  COMMENT_BAIT_SECONDS: 1.45,
   /** Lock-In begins at t=75s; Final Count begins at t=110s. */
   OVERTIME_SECONDS: 75,
   SUDDEN_DEATH_SECONDS: 110,

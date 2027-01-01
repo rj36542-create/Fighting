@@ -59,9 +59,9 @@ for(const n of [2,3,4]){const t=new TerritoryGrid();t.reset(n);assert.equal(t.to
 {
  const e=make(),t=e.territory;
  e.time=75-2/60;e.step();assert(!t.lockActive);assert.equal(t.lockedCounts.reduce((a,b)=>a+b,0),0);
- e.hitstopLeft=0;e.step();assert(t.lockActive);assert(Math.abs(e.time-75)<1e-6);
+ e.step();assert(t.lockActive);assert(Math.abs(e.time-75)<1e-6);
  const core=e.getPrimary(0)!;assert(!intern(e).canLock(cellAt(core.x,core.y)));
- e.time=110-1/60;e.hitstopLeft=0;e.step();assert(Math.abs(e.finalCountStarted!-110)<1e-6);assert.equal(e.countdown,3);
+ e.time=110-1/60;e.step();assert(Math.abs(e.finalCountStarted!-110)<1e-6);assert.equal(e.countdown,3);
  console.log('PASS real engine lock activation at 75s, occupied-cell lock veto, final count at 110s');
 }
 {

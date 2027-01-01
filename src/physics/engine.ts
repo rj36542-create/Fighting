@@ -58,12 +58,6 @@ export const SPEED_RAMP_PER_SECOND = 3.5;
 export const IMPACT_SPEED_MULTIPLIER = 2;
 export const IMPACT_BURST_SECONDS = .45;
 const IMPACT_RECOVERY_SECONDS = .12;
-/** Real-time hitstop durations, always measured in milliseconds. */
-export const HITSTOP_HAMMER_MS = 35;
-export const HITSTOP_CLASH_MS = 35;
-export const HITSTOP_RECOIL_MS = 35;
-export const HITSTOP_HIJACK_MS = 35;
-export const HITSTOP_EVOLUTION_MS = 50;
 export const LAVA_STEP_SECONDS = 8;
 export const LAVA_STEP_PX = 24;
 export const LAVA_STEP_CAP = 220;
@@ -575,9 +569,6 @@ export class MatchEngine {
 
   time = 0;
   frame = 0;
-  /** Remaining real-time hitstop in seconds; decremented by the fixed 1/60s timestep. */
-  hitstopLeft = 0;
-  private lastMicroImpact=-Infinity;
   finished = false;
   timedOut = false;
   winnerSide: number | null = null;
@@ -592,7 +583,7 @@ export class MatchEngine {
   private nextEventId = 1;
   private nextFxUid = 1;
   private nextSummonUid = 1;
-  readonly chains=new Chains();
+  readonly chains=Object.assign(new Chains(),{onLaunch:(side:number)=>this.mergeEarly(side)});
   chainStep=0;
   private hits: number[] = [0, 0, 0, 0];
   private lowestPct: number[] = [100, 100, 100, 100];
@@ -608,13 +599,14 @@ export class MatchEngine {
   private sawOvertime = false;
   private sawSuddenDeath = false;
   private sweepFrames = 0;
-  private trailingSample = 0;
   arenaSurge:ArenaSurgeState|null=null;
   surgeWarning:ArenaSurgeState|null=null;
   frontlineOrb:FrontlineOrb|null=null;
   overdriveSide:number|null=null;
   overdriveUntil=0;
   private nextSurge=ARENA_SURGE.INTERVAL;
+  /** 1-based ordinal of the latest started Chaos Surge (0 before the first). */
+  surgeOrdinal=0;
   private readonly surgeRng:Rng;
   private readonly surgeBag:ShuffleBag<ArenaSurgeKind>;
   private clutchSide:number|null=null;
@@ -965,6 +957,7 @@ export class MatchEngine {
     if(this.time>=this.nextSurge-eps){
       const kind=this.surgeWarning?.kind??this.surgeBag.draw();
       const start=this.nextSurge;this.arenaSurge={kind,start,end:start+ARENA_SURGE.DURATION};
+      this.surgeOrdinal++;
       this.surgeWarning=null;this.nextSurge+=ARENA_SURGE.INTERVAL;
       if(kind==='frontline_orb')this.spawnFrontlineOrb(this.arenaSurge.end);
       this.emit({type:'surge_start',value:kind});
@@ -1053,15 +1046,6 @@ export class MatchEngine {
     b.impactBurstUntil=this.time+IMPACT_BURST_SECONDS;
   }
   movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost*this.impactMultiplier(b);}
-  /** Real-time hitstop, measured in milliseconds (never frame counts). */
-  addHitstop(ms:number):void {this.hitstopLeft=Math.max(this.hitstopLeft,ms/1000);}
-  /** Dense laser ricochets and multi-plate cracks share one contact
-   * hitstop in a short window so an uncapped barrage cannot freeze the clock. */
-  microImpactHitstop():void {
-    if(this.time-this.lastMicroImpact<.18)return;
-    this.lastMicroImpact=this.time;this.addHitstop(HITSTOP_CLASH_MS);
-  }
-  get inHitstop():boolean {return this.hitstopLeft>0;}
   private updateDesperation(side:number):void {
     const core=this.primaryOf(side);
     if(!core)return;
@@ -1090,11 +1074,6 @@ export class MatchEngine {
       this.updateFx(DT);
       this.updateBeams(DT);
       this.territory.step(this.time, this.rng, 0);
-      return;
-    }
-    if (this.hitstopLeft > 0) {
-      // Real-time hitstop: freeze the simulation for the remaining milliseconds.
-      this.hitstopLeft = Math.max(0, this.hitstopLeft - DT);
       return;
     }
     this.time += DT;
@@ -1162,7 +1141,6 @@ export class MatchEngine {
     this.territory.step(this.time, this.rng, 0);
 
     // No relocation: a captured occupied pocket is handled at the claim site.
-    if(t.armorCracks.length)this.microImpactHitstop();
     for(const idx of t.armorCracks.splice(0)){
       const p=CELLS[idx].center;
       this.addFx({kind:'spark',x:p.x,y:p.y,side:t.owners[idx],life:.23,size:1.1,color:P.LIGHT_AQUA,accent:P.WARM_PAPER});
@@ -1180,16 +1158,6 @@ export class MatchEngine {
     }
     if (this.escalation.overtimeTriggered) this.sawOvertime = true;
     if (this.escalation.suddenDeath) this.sawSuddenDeath = true;
-
-    // Bounce trail sampling for every body (geometric neon trail).
-    this.trailingSample++;
-    if (this.trailingSample % 3 === 0) {
-      for (const b of this.bodies) {
-        if (!b.alive) continue;
-        b.trail.push({ x: b.x, y: b.y, t: this.time });
-        if (b.trail.length > 26) b.trail.shift();
-      }
-    }
 
     this.checkEnd();
     if(!this.finished){
@@ -1377,7 +1345,7 @@ export class MatchEngine {
           path=[];for(let i=target;i!==-1;i=parent.get(i)??-1)path.unshift(i);
           this.recoilPaths.set(core.uid,path);
           if(request){
-            core.flashFrames=15;core.snapBoost=.25;this.addHitstop(HITSTOP_RECOIL_MS);
+            core.flashFrames=15;core.snapBoost=.25;
             this.addFx({kind:'spark',x:core.x,y:core.y,side:core.side,life:.25,size:1.6,color:P.WARM_PAPER,accent:core.color});
             this.emit({type:'knockback',side:core.side,otherSide:request.side,uid:core.uid,x:core.x,y:core.y});
           }
@@ -1448,7 +1416,7 @@ export class MatchEngine {
       const main=t.pocket(cellAt(core.x,core.y),side);
       if(main.has(idx)){
         let saved=0;
-        for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2){saved++;t.reconnectTimers[n]=.34;}t.clearCut(n);}
+        for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2){saved++;}t.clearCut(n);}
         if(saved){
           // White-gold SAVED pulse ripple rushing across the rescued tiles.
           this.addFx({kind:'savedRipple',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.22,size:2.4,value:saved,color:P.WARM_PAPER,accent:P.GOLD});
@@ -1482,7 +1450,7 @@ export class MatchEngine {
       const visited=new Set(main);
       let saved=0;
       for(const i of main)if(t.cutKind[i]){
-        if(t.cutKind[i]===2){saved++;t.reconnectTimers[i]=.34;}
+        if(t.cutKind[i]===2)saved++;
         t.clearCut(i);
       }
       if(saved&&core){
@@ -1687,7 +1655,7 @@ export class MatchEngine {
       if(genuine)this.triggerImpact(b);
       speed=this.movementSpeed(b);
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
-      b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>26)b.trail.shift();
+      b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>4)b.trail.shift();
       if(genuine&&hit&&hit.idx>=0&&t.owners[hit.idx]!==b.side&&!t.locked[hit.idx]){
         this.ripples.push({x:b.x,y:b.y,t:this.time});if(this.ripples.length>50)this.ripples.shift();
         this.emit({type:'border_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});
@@ -1717,7 +1685,7 @@ export class MatchEngine {
     return Math.atan2(vy, vx);
   }
 
-  /** Direct fighter-vs-fighter frontline clash: 35ms hitstop, recoil, ink star + shock ring. */
+  /** Direct fighter-vs-fighter frontline clash: recoil, ink star + shock ring (no simulation freeze). */
   private resolveClashes(): void {
     const cores = this.bodies.filter((b) => b.alive && b.role === 'primary');
     const t = this.territory;
@@ -1747,7 +1715,6 @@ export class MatchEngine {
         };
         recoil(a, nx, ny); recoil(c, -nx, -ny);
         const ix = (a.x + c.x) / 2, iy = (a.y + c.y) / 2;
-        this.addHitstop(HITSTOP_CLASH_MS);
         // Sharp 4-point comic-ink star burst + white shock ring at the impact point.
         this.addFx({ kind: 'clashStar', x: ix, y: iy, side: a.side, angle: Math.atan2(ny, nx), life: 0.18, size: 1.35, color: P.WARM_PAPER, accent: P.GOLD });
         this.addFx({ kind: 'ring', x: ix, y: iy, side: a.side, life: 0.26, size: 1.5, color: P.WARM_PAPER, accent: P.GOLD });
@@ -1756,13 +1723,23 @@ export class MatchEngine {
     }
   }
 
+  /** Outer arena wall bounce: 2x burst already armed, frontline-biased rebound, wall spark.
+   * No fighter fires a weapon attack on the outer wall. */
   private onWallBounce(b: FighterBody): void {
-    if (b.role !== 'primary') {this.emit({type:'wall_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});return;}
-    const arch = this.effectiveArchetype(b);
-    if (arch === 'bow') {
-      b.actionKind='draw';b.actionT=0;b.actionDur=.305;
-      b.kit.bounces++;
-      this.fireVolley(b);
+    const t=this.territory;
+    if (b.role === 'primary' && t.ownerAtPoint(b.x,b.y) === b.side) {
+      // Softly bias the outgoing triangle angle (10deg..20deg) toward the nearest
+      // active enemy frontline so fighters hunt the battlefront, not empty corners.
+      const target = nearestFront(t, b, b.side, true);
+      const delta = wrapAngle(target - b.heading);
+      if (Math.abs(delta) > 0.02) {
+        const bias = Math.sign(delta) * clamp(Math.abs(delta), 10 * Math.PI / 180, 20 * Math.PI / 180);
+        b.heading = this.enforceAxisFloors(wrapAngle(b.heading + bias));
+        b.angle = b.heading;
+      }
+    }
+    if (b.role === 'primary') {
+      this.addFx({ kind: 'spark', x: b.x, y: b.y, side: b.side, life: 0.22, size: 1.05, color: P.WARM_PAPER, accent: b.color });
     }
     this.emit({ type: 'wall_bounce', side: b.side, uid: b.uid, x: b.x, y: b.y });
   }
@@ -1812,7 +1789,6 @@ export class MatchEngine {
       b.tierPulse=.32;
       // 0.35s upward cardstock aura ring on the weapon itself.
       this.addFx({kind:'evoRing',x:b.x,y:b.y,side,angle:b.weaponAngle,life:.32,size:1.5+stage*.22,value:stage,color:b.color,accent:P.WARM_PAPER});
-      if(stage===3)this.addHitstop(HITSTOP_EVOLUTION_MS);
     }
     this.noteHit(side,b);
     const pose:Partial<Record<Archetype,string>>={hammer:'slam',sword:'lunge',clone:'pulse',vampire:'slash',shield:'bash',bow:'draw',laser:'recoil',boomerang:'fling',poison:'bite',dagger:'flurry'};
@@ -1824,7 +1800,6 @@ export class MatchEngine {
     }else attack(this,b,_br*t.cols+_bc,ang);
     if(arch==='clone'&&kit.hitCount%2===0)this.splitColony(b,factor);
     if(arch==='hammer'){
-      this.addHitstop(HITSTOP_HAMMER_MS);
       this.addFx({kind:'crack',x:ix,y:iy,side,angle:ang,life:.38,size:1.2,color:b.color,accent:P.GOLD});
       // Fading crater imprint on the captured tiles.
       this.addFx({kind:'imprint',x:ix,y:iy,side,angle:ang,life:1.4,size:1.25,color:P.DEEP_INK,accent:P.GOLD});
@@ -1952,6 +1927,18 @@ export class MatchEngine {
     return n;
   }
 
+  /** Early merge at launch time: keeps live visual projectiles below the budget
+   * (never grows up to 400 intermediate objects) while preserving combined weights. */
+  private mergeEarly(side:number):void{
+    let sideCount=0,total=0;
+    for(const r of this.chains.rays){if(r.side===side)sideCount++;total++;}
+    for(const s of this.summons)if(s.life>0){if(s.side===side)sideCount++;total++;}
+    for(const b of this.bodies)if(b.alive&&b.isMini){if(b.side===side)sideCount++;total++;}
+    if(sideCount>PER_FIGHTER_PROJECTILES||total>MAX_LIVE_PROJECTILES){
+      this.collapseOneProjectile(sideCount>PER_FIGHTER_PROJECTILES?side:undefined);
+    }
+  }
+
   /** Merge excess entities into compatible hosts, preserving their accumulated weights. */
   private capProjectiles(): void {
     for (let guard = 0; guard < 400; guard++) {
@@ -1966,28 +1953,48 @@ export class MatchEngine {
     }
   }
 
-  /** Merge or retire the oldest live projectile; returns false when nothing can be collapsed. */
+  /** Merge or retire the oldest live projectile; returns false when nothing can be collapsed.
+   * Single-pass O(n) per kind (no nested some/find scans). */
   private collapseOneProjectile(onlySide?: number): boolean {
     const rays = this.chains.rays;
-    let victimIdx = -1, best = -1;
-    for (let i = 0; i < rays.length; i++) {
-      const r = rays[i];
-      if (onlySide !== undefined && r.side !== onlySide) continue;
-      if (r.age > best && rays.some((h)=>h!==r&&h.side===r.side&&h.kind===r.kind)) { best = r.age; victimIdx = i; }
+    for (let pass = 0; pass < 2; pass++) {
+      const restrict = pass === 0 && onlySide !== undefined;
+      const counts = new Map<string, number>();
+      for (const r of rays) {
+        const k = r.side + '|' + r.kind;
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      }
+      let victimIdx = -1, bestAge = -1;
+      for (let i = 0; i < rays.length; i++) {
+        const r = rays[i];
+        if (restrict && r.side !== onlySide) continue;
+        if ((counts.get(r.side + '|' + r.kind) ?? 0) < 2) continue;
+        if (r.age > bestAge) { bestAge = r.age; victimIdx = i; }
+      }
+      if (victimIdx >= 0) {
+        const victim = rays[victimIdx];
+        let host: (typeof rays)[number] | null = null;
+        for (const r of rays) {
+          if (r === victim || r.side !== victim.side || r.kind !== victim.kind) continue;
+          if (!host || r.age < host.age) host = r;
+        }
+        if (host) host.weight += victim.weight;
+        this.chains.retire(victimIdx);
+        return true;
+      }
+      // If the preferred side had nothing to collapse, fall back to any side when
+      // the global cap is the reason we are here.
+      if (!restrict) continue;
     }
-    if (victimIdx >= 0) {
-      const victim = rays[victimIdx];
-      const host = rays.find((r) => r !== victim && r.side === victim.side && r.kind === victim.kind);
-      if (host) host.weight += victim.weight;
-      this.chains.retire(victimIdx);
-      return true;
-    }
-    // No rays: merge the oldest bat into a same-side Mega bat (power preserved).
+    // Merge the oldest bat into a same-side Mega bat (power preserved).
+    const batCounts = new Map<number, number>();
+    for (const s of this.summons) if (s.kind === 'bat' && s.life > 0) batCounts.set(s.side, (batCounts.get(s.side) ?? 0) + 1);
     let bat: (typeof this.summons)[number] | null = null;
     for (const s of this.summons) {
       if (s.kind !== 'bat' || s.life <= 0) continue;
       if (onlySide !== undefined && s.side !== onlySide) continue;
-      if ((!bat || s.mega < bat.mega) && this.summons.some(h=>h!==s&&h.side===s.side&&h.kind===s.kind&&h.life>0)) bat = s;
+      if ((batCounts.get(s.side) ?? 0) < 2) continue;
+      if (!bat || s.mega < bat.mega) bat = s;
     }
     if (bat) {
       let host: (typeof this.summons)[number] | null = null;
@@ -1999,12 +2006,15 @@ export class MatchEngine {
       bat.life = 0;
       return true;
     }
-    // No summons: merge the oldest mini clone into a same-side Mega clone.
+    // Merge the oldest mini clone into a same-side Mega clone.
+    const cloneCounts = new Map<number, number>();
+    for (const b of this.bodies) if (b.alive && b.isMini) cloneCounts.set(b.side, (cloneCounts.get(b.side) ?? 0) + 1);
     let mini: FighterBody | null = null;
     for (const b of this.bodies) {
       if (!b.alive || !b.isMini) continue;
       if (onlySide !== undefined && b.side !== onlySide) continue;
-      if ((!mini || b.megaStacks > mini.megaStacks) && this.bodies.some(h=>h!==b&&h.alive&&h.isMini&&h.side===b.side)) mini = b;
+      if ((cloneCounts.get(b.side) ?? 0) < 2) continue;
+      if (!mini || b.megaStacks > mini.megaStacks) mini = b;
     }
     if (mini) {
       const host = this.bodies.find((b) => b !== mini && b.alive && b.isMini && b.side === mini.side);
@@ -2165,9 +2175,8 @@ export class MatchEngine {
     s.color=magnet.color;s.accent=magnet.accent;
     magnet.kit.hijacks+=s.mega;
     this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: P.DAGGER, accent: P.MOON_CREAM });
-    // Electric polarity-swap ring snap + 35ms freeze.
+    // Electric polarity-swap ring snap (no simulation freeze).
     this.addFx({ kind: 'hijackSnap', x: s.x, y: s.y, side: magnet.side, life: 0.15, size: 1, color: magnet.color, accent: P.DAGGER });
-    this.addHitstop(HITSTOP_HIJACK_MS);
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
     const speed=Math.hypot(s.vx,s.vy)||520;
     const reverse=Math.atan2(-s.vy,-s.vx);

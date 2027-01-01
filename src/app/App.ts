@@ -105,6 +105,8 @@ export class App {
   private btnRec?:HTMLButtonElement;
   private perfLabel?:HTMLElement;
   private perfAt=0;
+  /** Live FPS + frame-time corner readout. Default OFF, persisted in Settings. */
+  private showFps=false;
   private muted = false;
   private resultTimer: number | null = null;
 
@@ -157,6 +159,7 @@ export class App {
   /* ------------------------------ boot ------------------------------- */
 
   async init(params: URLSearchParams): Promise<void> {
+    try { this.showFps = localStorage.getItem('arena_chaos_show_fps_v1') === '1'; } catch { this.showFps = false; }
     await ensureFontsLoaded();
     const isDirector = params.get('mode') === 'director';
     this.directorMode = isDirector;
@@ -1048,8 +1051,8 @@ export class App {
     const recorderMs=this.liveRecorder.submit(ts);
     this.profiler.record(ts,simMs,boardMs,vfxMs,recorderMs,performance.now()-started);
     if(this.perfLabel&&ts>=this.perfAt){
-      this.perfAt=ts+1000;const p=this.profiler.latest;
-      this.perfLabel.textContent=`${p.fps.toFixed(0)} FPS · SIM ${p.simMs.toFixed(1)} · BOARD ${p.boardMs.toFixed(1)} · VFX ${p.vfxMs.toFixed(1)} · REC ${p.recorderMs.toFixed(1)} · TOTAL ${p.totalMs.toFixed(1)}ms`;
+      this.perfAt=ts+500;const p=this.profiler.latest;
+      this.perfLabel.textContent=`${p.fps.toFixed(0)} FPS · ${p.totalMs.toFixed(1)} ms`;
     }
     this.updateControls();
   };
@@ -1083,10 +1086,21 @@ export class App {
     this.btnRec=h('button',{class:'rec-fab',type:'button','aria-pressed':'false',title:'Record live at 30 FPS','aria-label':'Toggle live recording',onClick:()=>this.toggleRecording()},'REC');
     this.controls.append(this.btnRec,this.btnPause);
     this.perfLabel=undefined;
-    if(new URLSearchParams(location.search).get('perf')==='1'){
-      this.perfLabel=h('span',{class:'frame-perf'});this.controls.prepend(this.perfLabel);
-    }
+    this.syncPerfLabel();
     this.controls.classList.remove('hidden');
+  }
+
+  /** Settings toggle: live FPS + frame-time corner readout, default OFF. */
+  private syncPerfLabel(): void {
+    if (this.showFps) {
+      if (!this.perfLabel) {
+        this.perfLabel = h('span', { class: 'frame-perf' }, '-- FPS · -- ms');
+        this.controls.prepend(this.perfLabel);
+      }
+    } else if (this.perfLabel) {
+      this.perfLabel.remove();
+      this.perfLabel = undefined;
+    }
   }
 
   private updateControls(): void {
@@ -1125,6 +1139,21 @@ export class App {
       },
       soundLabel(),
     );
+    const fpsLabel = (): string => (this.showFps ? 'FPS COUNTER: ON' : 'FPS COUNTER: OFF');
+    const fpsBtn = h(
+      'button',
+      {
+        class: 'btn btn-ghost',
+        type: 'button',
+        onClick: () => {
+          this.showFps = !this.showFps;
+          try { localStorage.setItem('arena_chaos_show_fps_v1', this.showFps ? '1' : '0'); } catch { /* ignore storage errors */ }
+          this.syncPerfLabel();
+          fpsBtn.textContent = fpsLabel();
+        },
+      },
+      fpsLabel(),
+    );
 
     const modal = h(
       'div',
@@ -1149,6 +1178,7 @@ export class App {
           h('span', null, 'RESUME'),
         ),
         soundBtn,
+        fpsBtn,
         h(
           'button',
           {

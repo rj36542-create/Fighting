@@ -9,6 +9,7 @@ import { MatchEngine, SURGE_LABELS, type ArenaSurgeKind, type EngineEvent, type 
 import { clamp, Rng } from '../physics/rng';
 import { PhysicsCards } from '../render25d/physicsCards';
 import { WorldRenderer } from '../render25d/worldRenderer';
+import { prepareVfxTints } from '../render25d/vfxSpritePlayer';
 import {
   applyMatchResult,
   cloneLeaderboard,
@@ -69,9 +70,9 @@ function titleName(name: string): string {
 }
 
 /**
- * Shorts Director timeline (File 03):
- *   intro 4.0s → live deterministic physics (uncapped) → 1.2s KO slow-mo →
- *   6.5s outro (leaderboard + remaining strip + next fight + comment bait).
+ * Shorts Director timeline (docs 02–05):
+ *   5.0s animated intro splash → live deterministic physics (uncapped) →
+ *   3.8s upgraded Knockout finale → 3.8s dynamic leaderboard outro.
  *
  * One `stepFrame()` = exactly 1/60s of timeline. The same class drives the
  * headless exporter and the interactive app, so both are frame-identical.
@@ -147,6 +148,8 @@ export class Director {
     this.chaos = getChaosRule(opts.chaos);
     this.arenaTheme = opts.arena ?? defaultArenaForChaos(opts.chaos);
     this.engine = new MatchEngine(opts.defA, opts.defB, opts.chaos, opts.seed, { collectEvents: true, third:opts.defC,fourth:opts.defD });
+    // Lazy per-match VFX tinting: only the 2-4 active fighters' colors are tinted.
+    prepareVfxTints(this.engine.sideColors);
     this.renderer = new WorldRenderer(this.arenaTheme, opts.seed);
     this.cards = new PhysicsCards(opts.seed);
     this.hud = new HudRenderer();
@@ -267,9 +270,9 @@ export class Director {
   private sfxTriggerTimes:number[]=[];
 
   private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number;chainStep?:number } = {}): void {
-    // Audio throttle: max 3 SFX triggers per 50 ms so huge slams/swarms never overload WebAudio.
-    while(this.sfxTriggerTimes.length&&this.timelineT-this.sfxTriggerTimes[0]>=.05-1e-8)this.sfxTriggerTimes.shift();
-    if(this.sfxTriggerTimes.length>=3)return;
+    // Audio throttle: max 19 SFX triggers per rolling second (no WebAudio node thrash).
+    while(this.sfxTriggerTimes.length&&this.timelineT-this.sfxTriggerTimes[0]>=1-1e-8)this.sfxTriggerTimes.shift();
+    if(this.sfxTriggerTimes.length>=19)return;
     this.sfxTriggerTimes.push(this.timelineT);
     this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch,chainStep:opts.chainStep });
   }
@@ -292,35 +295,57 @@ export class Director {
   private stepIntro(dt: number): void {
     this.introT += dt;
     const t = this.introT;
+    // 0.0-1.2s fighters lock in; 1.2-3.6s WHAT DO YOU THINK? / WHO WILL WIN + ?;
+    // 3.6-5.0s 3-2-1-FIGHT! and whip-off launch.
     if (!this.introCues.has('banner')) {
       this.introCues.add('banner');
       this.playSfx('card_drop_thud', { gain: 0.95 });
     }
-    if (t >= 0.5 && !this.introCues.has('cardL')) {
+    if (t >= 0.16 && !this.introCues.has('cardL')) {
       this.introCues.add('cardL');
-      this.playSfx('card_drop_thud', { pan: -0.55, gain: 0.82 });
+      this.playSfx('whoosh', { pan: -0.55, gain: 0.7 });
     }
-    if (t >= 0.62 && !this.introCues.has('cardR')) {
+    if (t >= 0.26 && !this.introCues.has('cardR')) {
       this.introCues.add('cardR');
-      this.playSfx('card_drop_thud', { pan: 0.55, gain: 0.82 });
+      this.playSfx('whoosh', { pan: 0.55, gain: 0.7 });
     }
-    if (t >= .65 && !this.introCues.has('pick')) {
-      this.introCues.add('pick');
-      this.playSfx('whoosh', { gain: 0.5 });
-      this.playSfx('scale_up_chime', { gain: 0.34 });
+    if (t >= 0.42 && !this.introCues.has('cardsLand')) {
+      this.introCues.add('cardsLand');
+      this.playSfx('card_drop_thud', { gain: 0.55 });
     }
-    if (t >= 1.15 && !this.introCues.has('count2')) {
+    if (t >= 1.2 && !this.introCues.has('think')) {
+      this.introCues.add('think');
+      this.playSfx('scale_up_chime', { gain: 0.44 });
+    }
+    if (t >= 1.78 && !this.introCues.has('whoWillWin')) {
+      this.introCues.add('whoWillWin');
+      this.playSfx('card_drop_thud', { gain: 0.86, pitch: 1.12 });
+      this.playSfx('whoosh', { gain: 0.42 });
+    }
+    if (t >= 2.55 && !this.introCues.has('question')) {
+      this.introCues.add('question');
+      this.playSfx('card_drop_thud', { gain: 0.62, pitch: 1.32 });
+    }
+    if (t >= 3.6 && !this.introCues.has('count3')) {
+      this.introCues.add('count3');
+      this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.12 });
+    }
+    if (t >= 3.9 && !this.introCues.has('count2')) {
       this.introCues.add('count2');
-      this.playSfx('card_drop_thud', { gain: 0.28, pitch: 1.18 });
+      this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.22 });
     }
-    if (t >= 1.65 && !this.introCues.has('count1')) {
+    if (t >= 4.2 && !this.introCues.has('count1')) {
       this.introCues.add('count1');
-      this.playSfx('card_drop_thud', { gain: 0.32, pitch: 1.32 });
+      this.playSfx('card_drop_thud', { gain: 0.34, pitch: 1.34 });
     }
-    if (t >= 2.15 && !this.introCues.has('fight')) {
+    if (t >= 4.5 && !this.introCues.has('fight')) {
       this.introCues.add('fight');
-      this.playSfx('scale_up_chime', { gain: 0.4 });
-      this.playSfx('card_drop_thud', { gain: 0.36, pitch: 1.45 });
+      this.playSfx('scale_up_chime', { gain: 0.42 });
+      this.playSfx('card_drop_thud', { gain: 0.4, pitch: 1.46 });
+    }
+    if (t >= 4.62 && !this.introCues.has('whip')) {
+      this.introCues.add('whip');
+      this.playSfx('whoosh', { gain: 0.5 });
     }
     this.renderer.updateCamera(this.engine, dt, { intro: true, introT: t });
     this.renderer.juice.update(dt);
@@ -342,9 +367,6 @@ export class Director {
 
   private beatAt=0;
   private beat=0;
-  private clutchSlowT = 0;
-  private timeScale = 1;
-  private tsAcc = 0;
   private stepFight(dt: number): void {
     if(this.timelineT>=this.beatAt){
       const interval=this.engine.arenaSurge ? .34 : this.engine.territory.lockActive ? .44 : .64;
@@ -353,14 +375,8 @@ export class Director {
     }
     this.exitT = Math.min(99, this.exitT + dt);
     this.fightElapsed += dt;
-    // Smooth-damped timeScale: clutch ignition dips 0.55x -> 1.0x over 0.25s.
-    const dip = this.clutchSlowT > 0 ? 0.55 + 0.45 * clamp(1 - this.clutchSlowT / 0.22, 0, 1) : 1;
-    if (this.clutchSlowT > 0) this.clutchSlowT = Math.max(0, this.clutchSlowT - dt);
-    this.timeScale += (dip - this.timeScale) * (1 - Math.exp(-dt * 16));
-    this.tsAcc = Math.min(this.tsAcc + dt * this.timeScale, DT * 2);
-    let simSteps = 0;
-    while (this.tsAcc >= DT - 1e-9 && simSteps < 2) { this.tsAcc -= DT; this.engine.step(); simSteps++; }
-    if (simSteps === 0) this.timeScale = Math.min(1, this.timeScale);
+    // Zero active-combat hitstop / slow-mo: exactly one deterministic 60 Hz step per frame.
+    this.engine.step();
     const events = this.engine.drainEvents();
     if (events.length > 0) this.processEvents(events);
     if (this.microZoomT > 0) this.microZoomT = Math.max(0, this.microZoomT - dt);
@@ -392,8 +408,6 @@ export class Director {
       this.crateAt = this.timelineT;
     } else if (ev.type === 'clutch') {
       if (this.clutchAt === null) this.clutchAt = this.timelineT;
-      // Brief 0.25s micro slow-mo dip directly on the desperate fighter.
-      this.clutchSlowT = 0.22;
     } else if (ev.type === 'sudden_death' && this.suddenAt === null) {
       this.suddenAt = this.timelineT;
     }
@@ -404,17 +418,24 @@ export class Director {
     const t = this.timelineT;
     switch (ev.type) {
       case 'border_bounce':
-      case 'wall_bounce':
+        // Enemy border strike: 2-layer CC0 punch (low thump + sharp strike).
         if(t-this.lastBorderPopAt>=0.035){
           this.lastBorderPopAt=t;
-          this.playSfx('border_pop',{pan,pitch:1+this.fxRng.range(-.08,.08)});
+          this.playSfx('border_hit',{pan,pitch:1+this.fxRng.range(-.06,.06)});
+        }
+        break;
+      case 'wall_bounce':
+        // Outer arena wall: CC0 wood clack with pitch randomized 0.94x-1.06x.
+        if(t-this.lastBorderPopAt>=0.035){
+          this.lastBorderPopAt=t;
+          this.playSfx('wall_bounce',{pan,pitch:1+this.fxRng.range(-.06,.06)});
         }
         break;
       case 'cell_flip':
-        // Coalesce bursts to one tactile tick per frame, <= 3 in any 50ms.
+        // Coalesce bursts; CC0 tile pop pitched up the pentatonic scale on chained captures.
         if(t-this.lastTileTickAt>=0.025){
           this.lastTileTickAt=t;
-          const step=Number(ev.value??0);this.playSfx('tile_tick',{gain:.34,chainStep:step,pitch:chainPitch(step%10)});
+          const step=Number(ev.value??0);this.playSfx('tile_pop',{gain:.42,chainStep:step,pitch:chainPitch(step%10)});
         }
         break;
       case 'last_stand':
@@ -560,7 +581,7 @@ export class Director {
         }
         break;
       case 'clash':
-        this.playSfx('weapon_clash', { pan, gain: 0.5 });
+        this.playSfx('clash_hit', { pan, gain: 0.62 });
         break;
       case 'ricochet':
         this.playSfx('weapon_clash', { pan, gain: 0.44 });
@@ -665,10 +686,16 @@ export class Director {
     const loser = this.engine.loserBody;
     const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
     if (loser) {this.renderer.juice.shatter(loser,22);this.renderer.vfx.spawn('explosion',loser.x,loser.y,350,0,this.timelineT,.5);}
+    // Upgraded Knockout Finale: obliteration impact (OpenVFX explosion + clash splash,
+    // crisp paper flash frame, heavy CC0 knockout explosion SFX).
+    if (loser) {
+      this.renderer.vfx.spawn('clash',loser.x,loser.y,300,0,this.timelineT,.38);
+      this.renderer.vfx.spawn('explosion',loser.x,loser.y,240,0,this.timelineT+.12,.6);
+      this.renderer.juice.addFlash(0.55);
+      this.renderer.juice.addShake(1.6);
+    }
     this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 72);
-    this.renderer.juice.addFlash(0.42);
-    this.renderer.juice.addShake(1.2);
-    this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 0.95 });
+    this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 1.0 });
     this.playSfx('crowd_roar', { gain: 0.5 });
     this.renderer.camera.posLambda = 8;
     this.renderer.camera.zoomLambda = 10;
@@ -678,9 +705,10 @@ export class Director {
   private stepKo(dt: number): void {
     this.koT += dt;
     this.renderer.koAge=this.koT;
-    // Cinematic KO: smooth 0.2x -> 1.0x timeScale over the 0.45s slow-mo window.
-    const k=clamp(this.koT/0.45,0,1),ease=k*k*(3-2*k);
-    const ts=0.22+0.78*ease;
+    // 0.0-0.6s obliteration impact: smooth slow-motion dip 0.20x -> 0.6x,
+    // then ease back to real-time for the board sweep and winner showcase.
+    const k=clamp(this.koT/0.6,0,1),ease=k*k*(3-2*k);
+    const ts=this.koT<0.6?0.20+0.40*ease:0.6+0.4*clamp((this.koT-0.6)/0.35,0,1);
     this.renderer.juice.update(dt*ts);
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
@@ -722,16 +750,16 @@ export class Director {
     this.cue('lb_in', 0, () => {
       this.playSfx('whoosh', { gain: 0.5 });
     });
-    this.cue('rows_land', 0.52, () => {
+    this.cue('rows_land', 0.22, () => {
       this.playSfx('card_drop_thud', { gain: 0.42, pitch: 0.95 });
     });
-    this.cue('strip_in', 0.62, () => {
+    this.cue('strip_in', 0.5, () => {
       this.playSfx('scale_up_chime', { gain: 0.28 });
     });
-    this.cue('next_in', 0.86, () => {
+    this.cue('next_in', 0.68, () => {
       this.playSfx('card_drop_thud', { gain: 0.36, pan: 0.25, pitch: 1.08 });
     });
-    this.cue('rank', 1.66, () => {
+    this.cue('rank', 1.0, () => {
       const r = this.resSummary;
       if (!r) return;
       if (r.rankUp) {
@@ -745,7 +773,7 @@ export class Director {
       this.playSfx('card_drop_thud', { gain: 0.86 });
       this.playSfx('whoosh', { gain: 0.36 });
     });
-    this.cue('bait_words1', DIRECTOR.COMMENT_BAIT_SECONDS + 0.24, () => {
+    this.cue('bait_words1', DIRECTOR.COMMENT_BAIT_SECONDS + 0.22, () => {
       this.playSfx('scale_up_chime', { gain: 0.26 });
     });
 

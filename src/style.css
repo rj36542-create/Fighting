@@ -1765,8 +1765,16 @@ html.export-mode #stage {
 .video-export-status:empty {display:none;}
 
 /* Painted-paper desk and hand-cut UI surfaces. */
-html,body,#stage-wrap,#ui-root { background:var(--paint-night-teal); }
-#stage {background:var(--paint-night-teal);box-shadow:none;}
+html,body { background:#3a2113; }
+/* Full-bleed warm wooden tabletop backdrop across the whole viewport during battle. */
+#stage-wrap {
+  background:
+    repeating-linear-gradient(92deg, rgba(28,28,24,.10) 0 3px, transparent 3px 46px),
+    repeating-linear-gradient(88deg, rgba(255,230,190,.05) 0 2px, transparent 2px 74px),
+    radial-gradient(120% 80% at 50% 42%, #7a4a29 0%, #633a1f 55%, #4a2814 100%);
+}
+#ui-root { background:var(--paint-night-teal); }
+#stage {background:#633a1f;box-shadow:none;}
 .screen-title,.hero-title {color:var(--paint-warm-paper);text-shadow:3px 3px 0 var(--paint-deep-ink);}
 .next-card,.menu-tile,.lb-row,.pick-chip,.chaos-chip,.fighter-badge,.modal-panel {
   background:var(--paint-warm-paper);color:var(--paint-deep-ink);
@@ -1778,4 +1786,4 @@ html,body,#stage-wrap,#ui-root { background:var(--paint-night-teal); }
 
 .rec-fab{font-family:var(--mono);font-size:10px;font-weight:800;padding:0 10px;border:2px solid var(--paint-warm-paper);background:var(--paint-deep-ink);color:var(--paint-warm-paper);border-radius:100px;cursor:pointer}
 .rec-fab[aria-pressed="true"]{background:var(--paint-badge-red);color:var(--paint-warm-paper)}
-.frame-perf{font:9px var(--mono);color:var(--paint-warm-paper);background:var(--paint-deep-ink);padding:4px;max-width:55vw}
+.frame-perf{font:700 11px var(--mono);letter-spacing:.3px;color:var(--paint-warm-paper);background:rgba(28,28,24,.86);border:2px solid rgba(241,235,221,.35);border-radius:999px;padding:6px 10px;white-space:nowrap;max-width:55vw;line-height:1.1}

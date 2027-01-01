@@ -4,7 +4,6 @@ import {ARENA_GRID as G,VIEW} from '../config/layout';
 import {CELLS} from '../physics/boardGeometry';
 import type {MatchEngine} from '../physics/engine';
 import {drawBeveledTile} from './territoryTiles';
-import {FLIP_TIME} from '../physics/territory';
 
 type C=CanvasRenderingContext2D;
 export const enum TileFace { NORMAL, FLIP_FLASH, ARMORED, UNSTABLE_CUT, LOCKED_WALL }
@@ -18,6 +17,7 @@ const S=G.cellSize,H=G.cellSize,W=G.cols;
 const GAP = "#24150d"; // historical recessed walnut board
 const atlas=new Map<string,HTMLCanvasElement>();
 const templates=new Map<TileFace,HTMLImageElement>();
+let lightMask:HTMLImageElement|null=null;
 let boot:Promise<void>|undefined;
 
 /** Optional templates are local, neutral-color, square die-cut PNGs.
@@ -36,6 +36,16 @@ async function loadTemplate(face:TileFace,file:string){
       if(img.naturalWidth>0&&img.naturalHeight>0)templates.set(face,img);
     }finally{URL.revokeObjectURL(url);}
   }catch{/* Always retain the procedural fallback. */}
+}
+
+/** CC0 Kenney light mask used as solid glow nodes on the glowing white frontline. */
+async function loadLightMask(){
+  try{
+    const img=new Image();
+    img.src=new URL('assets/vfx/light_mask.png',document.baseURI).href;
+    await img.decode();
+    if(img.naturalWidth>0&&img.naturalHeight>0)lightMask=img;
+  }catch{lightMask=null;}
 }
 
 function makeTinted(img:HTMLImageElement,color:string):HTMLCanvasElement{
@@ -105,6 +115,7 @@ export function bakeTiles():Promise<void>{
       loadTemplate(Face.LOCKED_WALL,'tile_locked.png'),
       loadTemplate(Face.ARMORED,'tile_armored.png'),
       loadTemplate(Face.UNSTABLE_CUT,'tile_cut.png'),
+      loadLightMask(),
     ]);
     atlas.clear();
     for(const [color,dark] of Object.values(SIGNATURE_COLORS))sheet(color,dark);
@@ -118,15 +129,13 @@ export class BoardCache {
   private readonly borderCache=document.createElement('canvas');
   private readonly borderLayer:C;
   frontlineRebuilds=0;
-  private flashes=new Uint16Array(24);
-  private lockAt=new Float32Array(CELLS.length).fill(-1);
   private cutPaths=[new Path2D(),new Path2D()];
   private cutKeys=new Uint8Array(CELLS.length);
   private cutCount=0;
   private layer:C;
   private match?:MatchEngine;
   private tiles:HTMLCanvasElement[]=[];
-  blits=0;redraws=0;activePops=0;
+  blits=0;redraws=0;
   constructor(){
     // Cache coordinates are local (0,0). DPR is applied only by the main
     // canvas transform; the cache is never translated by boardX or boardY.
@@ -151,10 +160,10 @@ export class BoardCache {
     }
     const sx=w/G.boardW,sy=h/G.boardH;
     if(this.match!==e){
-      this.match=e;this.keys.fill(-1);this.lockAt.fill(-1);
+      this.match=e;this.keys.fill(-1);
       this.tiles=e.sideColors.map((color,i)=>sheet(color,e.sideTiles[i]));
     }
-    let changed=false,cutChanged=false;this.activePops=0;this.cutCount=0;
+    let changed=false,cutChanged=false;this.cutCount=0;
     for(let i=0;i<t.total;i++){
       const face=t.locked[i]?Face.LOCKED_WALL:t.cutSince[i]>=0?Face.UNSTABLE_CUT:t.armor[i]>1?Face.ARMORED:Face.NORMAL;
       const cut=face===Face.UNSTABLE_CUT?(e.time-t.cutSince[i]>=2.2?2:1):0;
@@ -162,14 +171,9 @@ export class BoardCache {
       if(cut!==this.cutKeys[i]){this.cutKeys[i]=cut;cutChanged=true;}
       const key=t.owners[i]*5+face;
       if(key!==this.keys[i]){
-        if(this.keys[i]>=0&&face===Face.LOCKED_WALL&&this.keys[i]%5!==Face.LOCKED_WALL)this.lockAt[i]=e.time;
         if(Math.floor(this.keys[i]/5)!==t.owners[i])changed=true;
         this.dirtyCells.add(i);this.keys[i]=key;
       }
-      // Locked faces are permanent: never cover them with a transient
-      // capture animation. Reconnection uses the same tile-centered flash.
-      if(((!t.locked[i]&&(t.flipTimers[i]>0||t.reconnectTimers[i]>0))||(this.lockAt[i]>=0&&e.time-this.lockAt[i]<.14))&&this.activePops<this.flashes.length)
-        this.flashes[this.activePops++]=i;
     }
     this.redraws=this.dirtyCells.size;
     for(const i of this.dirtyCells){
@@ -179,21 +183,35 @@ export class BoardCache {
       this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,x2-x,y2-y);
     }
     this.dirtyCells.clear();
-    if(changed){
+    // The glowing white frontline is rebuilt ONLY when ownership changed.
+    if(changed&&this.redraws>0){
       const path=new Path2D();
+      const corners=new Map<string,{x:number;y:number}>();
       // Use the simulation's actual shared edge coordinates, once per edge.
       for(let i=0;i<t.total;i++)for(const edge of CELLS[i].edges){
         if(edge.neighbor>i&&t.owners[i]!==t.owners[edge.neighbor]){
           path.moveTo(edge.a.x,edge.a.y);path.lineTo(edge.b.x,edge.b.y);
+          for(const p of [edge.a,edge.b]){
+            const k=Math.round(p.x)+','+Math.round(p.y);
+            if(!corners.has(k))corners.set(k,p);
+          }
         }
       }
       const edgeCtx=this.borderLayer;
       edgeCtx.clearRect(0,0,w,h);
       edgeCtx.save();edgeCtx.setTransform(sx,0,0,sy,-G.boardX*sx,-G.boardY*sy);
       edgeCtx.lineJoin='round';edgeCtx.lineCap='round';
-      edgeCtx.strokeStyle='rgba(22,12,7,.65)';edgeCtx.lineWidth=9;edgeCtx.stroke(path);
-      edgeCtx.strokeStyle='rgba(255,248,223,.55)';edgeCtx.lineWidth=6;edgeCtx.stroke(path);
-      edgeCtx.strokeStyle='#fff8e7';edgeCtx.lineWidth=3;edgeCtx.stroke(path);
+      // Three vivid solid passes (zero shadowBlur):
+      // 1) 10px warm-white outer bloom, 2) 5.5px bright white inner bloom, 3) 2.5px razor core.
+      edgeCtx.strokeStyle='rgba(244,231,176,0.30)';edgeCtx.lineWidth=10;edgeCtx.stroke(path);
+      edgeCtx.strokeStyle='rgba(255,255,255,0.62)';edgeCtx.lineWidth=5.5;edgeCtx.stroke(path);
+      edgeCtx.strokeStyle='#FFFFFF';edgeCtx.lineWidth=2.5;edgeCtx.stroke(path);
+      if(lightMask){
+        const node=26;
+        edgeCtx.globalAlpha=.9;
+        for(const p of corners.values())edgeCtx.drawImage(lightMask,p.x-node/2,p.y-node/2,node,node);
+        edgeCtx.globalAlpha=1;
+      }
       edgeCtx.restore();this.frontlineRebuilds++;
     }
     c.save();c.beginPath();c.rect(G.boardX,G.boardY,G.boardW,G.boardH);c.clip();
@@ -210,16 +228,6 @@ export class BoardCache {
       c.save();c.setLineDash([5,4]);c.lineWidth=2.5;
       for(let k=0;k<2;k++){c.strokeStyle=P.BADGE_RED;c.globalAlpha=.4+.6*(.5+.5*Math.sin(e.time*Math.PI*2*(k?8:4)));c.stroke(this.cutPaths[k]);}
       c.restore();
-    }
-    for(let k=0;k<this.activePops;k++){
-      const i=this.flashes[k],p=CELLS[i].center;
-      const locking=t.locked[i]!==0;
-      const f=Math.min(1,locking?1-(e.time-this.lockAt[i])/.14:Math.max(t.flipTimers[i]/FLIP_TIME,t.reconnectTimers[i]/.22));
-      const scale=1+(locking?.15:.13)*f*f,w=S*scale,h=H*scale,x=p.x-w/2,y=p.y-h/2;
-      c.save();c.globalAlpha=f*.5;c.fillStyle=P.DEEP_INK;c.fillRect(x+2,y+2,w,h);c.restore();
-      c.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,w,h);
-      if(!locking){c.save();c.globalAlpha=.72*f;c.drawImage(this.tiles[t.owners[i]],Face.FLIP_FLASH*S,0,S,H,x,y,w,h);c.restore();}
-
     }
     this.frontline(c);c.restore();
   }

@@ -47,7 +47,12 @@ export type SfxType =
   | 'glaive_throw'
   | 'magnet_pull'
   | 'morph_roll'
-  | 'boomerang_catch';
+  | 'boomerang_catch'
+  | 'wall_bounce'
+  | 'border_hit'
+  | 'clash_hit'
+  | 'tile_pop'
+  | 'surge_stamp';
 
 export interface SfxEvent {
   chainStep?:number;
@@ -98,6 +103,11 @@ export const DEFAULT_GAINS: Record<SfxType, number> = {
   magnet_pull: 0.46,
   morph_roll: 0.44,
   boomerang_catch: 0.38,
+  wall_bounce: 0.62,
+  border_hit: 0.82,
+  clash_hit: 0.72,
+  tile_pop: 0.4,
+  surge_stamp: 0.95,
 };
 
 /* ---------------- CC0 sample bank (Kenney Impact Sounds) ---------------- */
@@ -188,19 +198,26 @@ export function addSample(
   }
 }
 
-/** Sample layer map: CC0 Kenney impact recordings layered under the synth recipes. */
+/** Pre-downloaded CC0 1.0 sample layers (public/assets/sfx) mapped per cue.
+ * Border strikes and clashes are 2-layer punches (low thump + sharp strike). */
 export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = {
-  card_drop_thud: [['wood_heavy_0', 0.5]],
+  wall_bounce: [['sfx_wall_bounce', 0.95]],
+  border_hit: [['sfx_border_hit_low', 0.9], ['sfx_border_hit_high', 0.78]],
+  clash_hit: [['sfx_clash', 0.95]],
+  tile_pop: [['sfx_tile_pop', 0.9]],
+  surge_stamp: [['sfx_surge_stamp', 1.0]],
+  surge_stinger: [['sfx_surge_stamp', 0.8]],
+  tile_tick: [['sfx_tile_pop', 0.8]],
+  card_drop_thud: [['wood_heavy_0', 0.5], ['punch_heavy_0', 0.25]],
   bell_start: [['bell_heavy_0', 0.55]],
-  weapon_clash: [['metal_heavy_0', 0.62], ['metal_medium_0', 0.32]],
-  parry_clang: [['metal_light_0', 0.72], ['metal_heavy_1', 0.4]],
-
-  ko_shatter: [['glass_heavy_0', 0.7], ['punch_heavy_1', 0.4]],
-  hammer_slam: [['plate_heavy_0', 0.22]],
+  weapon_clash: [['sfx_clash', 0.9], ['metal_heavy_0', 0.3]],
+  parry_clang: [['sfx_clash', 0.72], ['metal_light_0', 0.4]],
+  ko_shatter: [['sfx_knockout', 0.95], ['glass_heavy_0', 0.35]],
+  hammer_slam: [['sfx_border_hit_low', 0.7], ['plate_heavy_0', 0.22]],
   combo_hit: [['metal_light_1', 0.42]],
   last_stand: [['plate_heavy_1', 0.45]],
   sword_slash: [['metal_medium_0', 0.3]],
-  shield_clang: [['metal_heavy_1', 0.55]],
+  shield_clang: [['sfx_clash', 0.55], ['metal_heavy_1', 0.4]],
   boomerang_catch: [['metal_light_0', 0.35]],
 };
 

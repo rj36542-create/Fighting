@@ -1,5 +1,6 @@
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
+import { ARENA } from '../config/layout';
 import { evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 import { weaponCutout } from './weaponCutoutCache';
@@ -46,9 +47,19 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
   const id=b.isMini?'clone':b.emblem,cut=weaponCutout(id),sprite=cut?.canvas??getCachedSprite(spriteUrl('weapons',id));
   if(!sprite)return;
   const p=weaponPose(b,time),size=b.radius*5.32*(b.isMini?b.sizeMult:1);
-  if(introT!==undefined)p.z=lerp(28,4,backOut(clamp((introT-2.21)/.22)));
+  // 5-second intro countdown & launch: weapons drop onto their carrier pucks near the end.
+  if(introT!==undefined)p.z=lerp(28,4,backOut(clamp((introT-4.22)/.55)));
   const aim=b.aimTimer>0?b.weaponAngle:b.heading;
-  const x=b.x+Math.cos(aim)*p.kick,y=b.y+Math.sin(aim)*p.kick;
+  // Subtle inward visual edge clearance near the four walls so sword/hammer blades
+  // are never sliced off by the wooden frame (simulation position is untouched).
+  const clearance=Math.max(26,b.radius*1.35);
+  let edgeDx=0,edgeDy=0;
+  if(b.x-ARENA.x<clearance)edgeDx+=clearance-(b.x-ARENA.x);
+  if(ARENA.x+ARENA.w-b.x<clearance)edgeDx-=clearance-(ARENA.x+ARENA.w-b.x);
+  if(b.y-ARENA.y<clearance)edgeDy+=clearance-(b.y-ARENA.y);
+  if(ARENA.y+ARENA.h-b.y<clearance)edgeDy-=clearance-(ARENA.y+ARENA.h-b.y);
+  const vx=b.x+edgeDx,vy=b.y+edgeDy;
+  const x=vx+Math.cos(aim)*p.kick,y=vy+Math.sin(aim)*p.kick;
   // Anchor the grip in its idle position; the blade rotates around that grip.
   const px=(cut?.pivotX??.5)*size,py=(cut?.pivotY??.5)*size;
   const ox=px-size/2,oy=py-size/2;
@@ -58,8 +69,20 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
     c.save();c.translate(pivotX+dx,pivotY+dy);c.rotate(p.rotation);c.scale(p.sx*p.scaleSnap,p.sy*p.scaleSnap);
     c.globalAlpha*=opacity;c.drawImage(image,-px,-py,size,size);c.restore();
   }
+  // 2D tabletop carrier puck / token directly underneath every fighter.
+  // Fill = locked fighter color; 2.5px deep-ink outline; 1.5px warm-paper rim;
+  // flat offset grounded shadow (+3px,+5px, 0.35 alpha, zero shadowBlur).
+  if(!b.isMini){
+    const r=Math.max(24,b.radius*1.02);
+    c.save();
+    c.fillStyle='rgba(28,28,24,0.35)';c.beginPath();c.arc(vx+3,vy+5,r,0,Math.PI*2);c.fill();
+    c.fillStyle=b.color;c.beginPath();c.arc(vx,vy,r,0,Math.PI*2);c.fill();
+    c.lineWidth=2.5;c.strokeStyle=P.DEEP_INK;c.stroke();
+    c.beginPath();c.arc(vx,vy,Math.max(2,r-4),0,Math.PI*2);c.lineWidth=1.5;c.strokeStyle=P.WARM_PAPER;c.stroke();
+    c.restore();
+  }
   if(!b.isMini&&b.surge>.01){
-    c.save();c.translate(b.x,b.y);c.rotate(time*5);c.lineCap='butt';
+    c.save();c.translate(vx,vy);c.rotate(time*5);c.lineCap='butt';
     for(let i=0;i<4;i++){
       c.beginPath();c.arc(0,0,size*.51,i*Math.PI/2,i*Math.PI/2+1.0);
       c.strokeStyle=P.DEEP_INK;c.lineWidth=11;c.stroke();c.strokeStyle=P.BURNT_ORANGE;c.lineWidth=7;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=2;c.stroke();
@@ -78,14 +101,14 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
   if(!b.isMini){
     const stage=evolutionStage(b.evolutionHits);
     if(stage||id==='clone'){
-      c.save();c.translate(b.x,b.y-p.z-size*.44);
+      c.save();c.translate(vx,vy-p.z-size*.44);
       for(let i=0;i<Math.max(stage,id==='clone'?1:0);i++){
         const dx=(i-(Math.max(stage,1)-1)/2)*9;c.fillStyle=P.MOON_CREAM;c.strokeStyle=P.DEEP_INK;c.lineWidth=2;
         c.beginPath();c.moveTo(dx,-8);c.lineTo(dx+5,0);c.lineTo(dx,-2);c.lineTo(dx-5,0);c.closePath();c.fill();c.stroke();
       }c.restore();
     }
     if(id==='bow'&&p.intensity>0){
-      c.save();c.translate(b.x,b.y-p.z);c.rotate(p.rotation);c.strokeStyle=P.MOON_CREAM;c.lineWidth=3;c.beginPath();c.moveTo(0,-size*.3);c.lineTo(-10*p.intensity,0);c.lineTo(0,size*.3);c.stroke();c.restore();
+      c.save();c.translate(vx,vy-p.z);c.rotate(p.rotation);c.strokeStyle=P.MOON_CREAM;c.lineWidth=3;c.beginPath();c.moveTo(0,-size*.3);c.lineTo(-10*p.intensity,0);c.lineTo(0,size*.3);c.stroke();c.restore();
     }
   }
 }

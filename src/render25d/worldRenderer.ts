@@ -192,30 +192,38 @@ export class WorldRenderer {
     }
   }
 
-  /** Clean geometric neon bounce trail behind each fighter (own tiles are never painted). */
+  /** Crisp fading 2-segment straight-line bounce trail behind each carrier puck
+   * center (current position -> latest wall vertex -> previous vertex), with tiny
+   * spark dots on the bounce vertices. Own tiles are never painted. */
   private drawTrails(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
-    for(let side=0;side<engine.sideCount;side++){
-      ctx.save();
-      ctx.beginPath();ctx.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);ctx.clip();
-      ctx.lineCap='round';ctx.lineJoin='round';
-      for(const b of engine.bodies){
-        if(!b.alive||b.side!==side||b.trail.length<2)continue;
-        ctx.strokeStyle=b.color;
-        for(let i=1;i<b.trail.length;i++){
-          const p0=b.trail[i-1],p1=b.trail[i];
-          const boost=(b.arenaBoost??1)*(b.surgeActive?2:1)*engine.impactMultiplier(b);
-          // Linear speed growth brightens and widens the geometric triangle trail.
-          const grow=clamp(b.baseSpeed/BASE_LAUNCH_SPEED,1,2.4);
-          const bright=1+(grow-1)*.55;
-          const alpha=Math.max(0,1-(time-p1.t)/(.22+Math.min(.18,Math.log1p(b.baseSpeed/500)*.08)))*(i/b.trail.length);
-          if(alpha<=0.02)continue;
-          ctx.globalAlpha=Math.min(1,alpha*(boost>1.05?.95:.6)*bright);ctx.lineWidth=2+alpha*(6+Math.min(8,Math.log1p(b.baseSpeed/400)*2))*Math.min(1.9,boost*bright);
-          
-          ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
-        }
+    ctx.save();
+    ctx.beginPath();ctx.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);ctx.clip();
+    ctx.lineCap='round';ctx.lineJoin='round';
+    for(const b of engine.bodies){
+      if(!b.alive||b.trail.length<1)continue;
+      const vertices=b.trail.slice(-2);
+      const pts=[{x:b.x,y:b.y},...vertices.slice().reverse()];
+      const boost=(b.arenaBoost??1)*(b.surgeActive?2:1)*engine.impactMultiplier(b);
+      const grow=clamp(b.baseSpeed/BASE_LAUNCH_SPEED,1,2.4);
+      const bright=1+(grow-1)*.55;
+      ctx.strokeStyle=b.color;
+      for(let i=0;i<pts.length-1;i++){
+        const a=pts[i],c=pts[i+1];
+        const born=vertices[Math.max(0,vertices.length-1-i)]?.t??time;
+        const alpha=Math.max(0,1-(time-born)/.55);
+        if(alpha<=.02)continue;
+        ctx.globalAlpha=Math.min(1,alpha*(boost>1.05?.9:.62)*bright);
+        ctx.lineWidth=2.5+alpha*(5+Math.min(6,Math.log1p(b.baseSpeed/400)*1.6))*Math.min(1.8,boost*bright);
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(c.x,c.y);ctx.stroke();
       }
-      ctx.restore();
+      ctx.fillStyle=P.WARM_PAPER;
+      for(const v of vertices){
+        const a=Math.max(0,1-(time-v.t)/.55);
+        if(a<=.02)continue;
+        ctx.globalAlpha=a*.9;ctx.beginPath();ctx.arc(v.x,v.y,3.2,0,Math.PI*2);ctx.fill();
+      }
     }
+    ctx.restore();
   }
 
   /** Animated summons: flapping blood bats, streaking arrows, ribbon-trailed glaives, blood orbs. */
@@ -288,7 +296,7 @@ export class WorldRenderer {
 
   private drawTerritoryGrid(ctx: CanvasRenderingContext2D, engine: MatchEngine): void {
     this.grid.draw(ctx,engine);
-    if(engine.finished&&this.koAge>=.45)victorySweep(ctx,engine,this.koAge-.45);
+    if(engine.finished&&this.koAge>=.6)victorySweep(ctx,engine,this.koAge-.6);
   }
 
   private drawTelegraph(

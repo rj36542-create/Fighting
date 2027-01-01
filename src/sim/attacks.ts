@@ -107,7 +107,6 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
       r.side=m.side;r.vx*=-1;r.vy*=-1;r.flash=.25;r.last=-1;r.vertices.length=0;r.vertices.push({x:r.x,y:r.y});m.kit.hijacks+=r.weight;
       if(!snapped){snapped=true;e.spawnFx({kind:'hijackSnap',x:r.x,y:r.y,side:m.side,life:.15,size:1,color:m.color,accent:P.DAGGER});}
     }
-    if(snapped)e.addHitstop(35);
   }
   const hasTargets=e.summons.length>0||e.bodies.some(b=>b.isMini&&b.alive);
   e.chains.advance(t,e.time*1000,dt,e.sideColors,s=>!!e.getPrimary(s)?.alive,(r,a,b)=>{
@@ -117,7 +116,7 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
       const q=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));
       return Math.hypot(x-a.x-q*dx,y-a.y-q*dy)<20;
     });
-  },r=>{if(r.kind==='laser')e.microImpactHitstop();});
+  });
   e.chains.queue.drain(e.time*1000,f=>{
     const {cellId:id,newOwner:side,kind}=f;
     if(!e.getPrimary(side)?.alive||t.locked[id])return;
