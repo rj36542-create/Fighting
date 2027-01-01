@@ -64,9 +64,9 @@ export const BASE_LAUNCH_SPEED = 260;
 export const SPEED_RAMP_START = 22.0;
 export const SPEED_RAMP_PER_SECOND = 3.0;
 /** Non-stacking 2× speed burst refreshed on physical impact or attack.
- * Holds full 2× for the first 0.30s, then eases back to 1× by 0.60s. */
+ * Holds full 2× for the first 0.38s, then eases back to 1× by 0.68s. */
 export const IMPACT_SPEED_MULTIPLIER = 2;
-export const IMPACT_BURST_SECONDS = .6;
+export const IMPACT_BURST_SECONDS = .68;
 const IMPACT_RECOVERY_SECONDS = .30;
 export const LAVA_STEP_SECONDS = 8;
 export const LAVA_STEP_PX = 24;
@@ -203,6 +203,7 @@ export interface FighterBody {
   maxHp: number;
   shield: number;
   baseSpeed: number;
+  physicalHits:number;
   impactBurstUntil: number;
   speedMult: number;
   damageMult: number;
@@ -766,7 +767,7 @@ export class MatchEngine {
       maxHp: def.hp,
       shield: 0,
       baseSpeed: launchSpeed,
-      impactBurstUntil: -1,
+      physicalHits:0, impactBurstUntil: -1,
       speedMult: 1,
       damageMult: 1,
       sizeMult: 1,
@@ -1054,7 +1055,13 @@ export class MatchEngine {
     // Full 2× while more than IMPACT_RECOVERY_SECONDS remain, then linear ease.
     return 1+(IMPACT_SPEED_MULTIPLIER-1)*Math.min(1,left/IMPACT_RECOVERY_SECONDS);
   }
-  private triggerImpact(b:FighterBody):void {
+  private triggerImpact(b:FighterBody,physical=false):void {
+    // Dispatching a power on the same contact refreshes the burst only.
+    // Square-root accumulation avoids exponential acceleration in narrow lanes.
+    if(physical && b.role==='primary'){
+      const n=b.physicalHits++;
+      b.baseSpeed+=4.2/(Math.sqrt(1+(n+1)/20)+Math.sqrt(1+n/20));
+    }
     b.impactBurstUntil=this.time+IMPACT_BURST_SECONDS;
   }
   movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost*this.impactMultiplier(b);}
@@ -1103,7 +1110,7 @@ export class MatchEngine {
     t.flipsThisStep = 0;
     if (this.finalCountStarted !== null) {
       const age = this.time - this.finalCountStarted;
-      // The 3-2-1 count starts at 110s; scoring is frozen at that instant.
+      // The 3-2-1 count starts at 145s; scoring is frozen at that instant.
       const next = Math.max(0, 3 - Math.floor(age / 1.4 + 1e-7));
       if (next !== this.countdown) {
         this.countdown = next;
@@ -1665,7 +1672,7 @@ export class MatchEngine {
       // Enforce both a minimum X and Y velocity floor after every bounce.
       b.heading=this.enforceAxisFloors(b.heading);
       // A real physical rebound kicks into double-speed momentum.
-      if(genuine)this.triggerImpact(b);
+      if(genuine)this.triggerImpact(b,true);
       speed=this.movementSpeed(b);
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
       b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>4)b.trail.shift();
@@ -1673,7 +1680,7 @@ export class MatchEngine {
         this.ripples.push({x:b.x,y:b.y,t:this.time});if(this.ripples.length>50)this.ripples.shift();
         this.emit({type:'border_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});
         this.onBorderHit(b,hit.idx%t.cols,Math.floor(hit.idx/t.cols),incoming);
-      }else if(genuine)this.onWallBounce(b);
+      }else if(genuine)this.onWallBounce(b,inward);
       // At a shared vertex numerical zero-length contacts still consume a
       // tiny slice of time; turn toward the current cell center when needed.
       if((hit?.u??0)<1e-5){
@@ -1692,10 +1699,10 @@ export class MatchEngine {
 
   /** Never let a fighter ride flat along a wall or drift with near-zero X or Y speed. */
   private enforceAxisFloors(heading: number): number {
-    let vx = Math.cos(heading), vy = Math.sin(heading);
-    if (Math.abs(vx) < MIN_AXIS_FLOOR) vx = Math.sign(vx || 1) * MIN_AXIS_FLOOR;
-    if (Math.abs(vy) < MIN_AXIS_FLOOR) vy = Math.sign(vy || 1) * MIN_AXIS_FLOOR;
-    return Math.atan2(vy, vx);
+    const x=Math.cos(heading),y=Math.sin(heading);
+    const minimum=Math.asin(MIN_AXIS_FLOOR);
+    const a=clamp(Math.atan2(Math.abs(y),Math.abs(x)),minimum,Math.PI/2-minimum);
+    return Math.sign(y||1)*(x<0?Math.PI-a:a);
   }
 
   /** Direct fighter-vs-fighter frontline clash: recoil, ink star + shock ring (no simulation freeze). */
@@ -1723,7 +1730,7 @@ export class MatchEngine {
           b.heading = this.enforceAxisFloors(h);
           b.angle = b.heading; b.weaponAngle = b.heading; b.aimTimer = Math.max(b.aimTimer, 0.22);
           b.snapBoost = 0.22; b.flashFrames = 12;
-          this.triggerImpact(b);
+          this.triggerImpact(b,true);
           const speed=this.movementSpeed(b);b.vx=Math.cos(b.heading)*speed;b.vy=Math.sin(b.heading)*speed;
         };
         recoil(a, nx, ny); recoil(c, -nx, -ny);
@@ -1738,18 +1745,23 @@ export class MatchEngine {
 
   /** Outer arena wall bounce: 2x burst already armed, frontline-biased rebound, wall spark.
    * No fighter fires a weapon attack on the outer wall. */
-  private onWallBounce(b: FighterBody): void {
+  private onWallBounce(b:FighterBody,inward:number):void {
     const t=this.territory;
-    if (b.role === 'primary' && t.ownerAtPoint(b.x,b.y) === b.side) {
-      // Softly bias the outgoing triangle angle (10deg..20deg) toward the nearest
-      // active enemy frontline so fighters hunt the battlefront, not empty corners.
-      const target = nearestFront(t, b, b.side, true);
-      const delta = wrapAngle(target - b.heading);
-      if (Math.abs(delta) > 0.02) {
-        const bias = Math.sign(delta) * clamp(Math.abs(delta), 10 * Math.PI / 180, 20 * Math.PI / 180);
-        b.heading = this.enforceAxisFloors(wrapAngle(b.heading + bias));
-        b.angle = b.heading;
+    if(b.role==='primary'&&t.ownerAtPoint(b.x,b.y)===b.side){
+      const reflected=wrapAngle(b.heading-inward);
+      const target=wrapAngle(nearestFront(t,b,b.side,true)-inward);
+      const vertical=Math.abs(Math.cos(inward))>.5;
+      const contact=vertical?(b.y-ARENA.y)/ARENA.h:(b.x-ARENA.x)/ARENA.w;
+      const corner=Math.min(contact,1-contact)*(vertical?ARENA.h:ARENA.w)<1.35*t.tileW;
+      // Keep a bevel escape near corners. Else steer the tangent only when
+      // the front clearly lies on the opposite side of the reflected path.
+      if(!corner){
+        const toward=Math.abs(target)<Math.PI/2&&Math.abs(target)>.38;
+        const sign=Math.sign((toward?target:reflected)||1);
+        const deg=.65*Math.abs(reflected)*180/Math.PI+.35*(38+20*contact);
+        b.heading=wrapAngle(inward+sign*clamp(deg,REBOUND_MIN_DEG,REBOUND_MAX_DEG)*Math.PI/180);
       }
+      b.angle=b.heading;
     }
     if (b.role === 'primary') {
       this.addFx({ kind: 'spark', x: b.x, y: b.y, side: b.side, life: 0.22, size: 1.05, color: P.WARM_PAPER, accent: b.color });

@@ -150,7 +150,8 @@ export function decodeSample(name: string): DecodedSample | null {
       const size = view.getUint32(off + 4, true);
       if (id === 'data') {
         dataOff = off + 8;
-        dataLen = size;
+        // Streamed WAVs use 0xffffffff when the encoder cannot seek back.
+        dataLen = Math.min(size, bytes.length - dataOff);
         break;
       }
       off += 8 + size + (size % 2);
@@ -201,12 +202,11 @@ export function addSample(
 /** Pre-downloaded CC0 1.0 sample layers (public/assets/sfx) mapped per cue.
  * Border strikes and clashes are 2-layer punches (low thump + sharp strike). */
 export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = {
-  wall_bounce: [['sfx_wall_bounce', 0.95]],
+  wall_bounce: [['sfx_wall_bounce', .8], ['punch_heavy_0', .24]],
   border_hit: [['sfx_border_hit_low', 0.9], ['sfx_border_hit_high', 0.78]],
   clash_hit: [['sfx_border_hit_low', 0.7], ['sfx_border_hit_high', 0.6], ['sfx_clash', 0.95]],
   tile_pop: [['sfx_tile_pop', 0.9]],
-  surge_stamp: [['sfx_surge_stamp', 1.0]],
-  surge_stinger: [['sfx_surge_stamp', 0.8]],
+  surge_stamp: [['sfx_surge_stamp', .95], ['sfx_border_hit_low', .55]],
   tile_tick: [['sfx_tile_pop', 0.8]],
   card_drop_thud: [['wood_heavy_0', 0.5], ['punch_heavy_0', 0.25]],
   bell_start: [['bell_heavy_0', 0.55]],
@@ -216,7 +216,8 @@ export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = 
   hammer_slam: [['sfx_border_hit_low', 0.7], ['plate_heavy_0', 0.22]],
   combo_hit: [['metal_light_1', 0.42]],
   last_stand: [['plate_heavy_1', 0.45]],
-  sword_slash: [['metal_medium_0', 0.3]],
+  sword_slash: [['metal_medium_0', .38], ['sfx_clash', .18]],
+  dagger_flurry: [['metal_light_1', .35], ['sfx_border_hit_high', .21]],
   shield_clang: [['sfx_clash', 0.55], ['metal_heavy_1', 0.4]],
   boomerang_catch: [['metal_light_0', 0.35]],
 };

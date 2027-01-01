@@ -1,5 +1,5 @@
 /** Impact speed rule checks: launch band, non-stacking 2x physical impact,
- * no per-tile speed gains, smooth +3.5 px/s/s ramp from t=25s, exact timers. */
+ * no per-tile speed gains, smooth +3 px/s/s ramp from t=22s, exact timers. */
 import assert from 'node:assert/strict';
 import {
   IMPACT_SPEED_MULTIPLIER,
@@ -50,7 +50,7 @@ console.log('PASS all 12 starters launch in 250-270 px/s band');
   const before = b.baseSpeed;
   x.updateBody(b, 1 / 60);
   const ev = e.drainEvents();
-  assert.equal(b.baseSpeed,before);
+  assert(b.baseSpeed>before+2 && b.baseSpeed<before+2.1);assert.equal(b.physicalHits,1);
   assert.equal(e.impactMultiplier(b),2);
   e.time+=IMPACT_BURST_SECONDS+.01;assert.equal(e.impactMultiplier(b),1);
   assert(ev.some((v) => v.type === 'wall_bounce'), 'wall_bounce event missing');
@@ -70,7 +70,7 @@ console.log('PASS all 12 starters launch in 250-270 px/s band');
   const before = b.baseSpeed;
   x.updateBody(b, 1 / 60);
   const ev = e.drainEvents();
-  assert.equal(b.baseSpeed,before);
+  assert(b.baseSpeed>before+2 && b.baseSpeed<before+2.1);assert.equal(b.physicalHits,1);
   assert.equal(e.impactMultiplier(b),2);
   assert(ev.some((v) => v.type === 'border_bounce'), 'border_bounce event missing');
   console.log('PASS physical enemy-border bounce triggers a non-stacking 2x burst');
@@ -94,7 +94,7 @@ for (const arch of ['sword', 'hammer', 'laser'] as Archetype[]) {
 }
 console.log('PASS AoE tile flips never add speed per tile');
 
-// 5. Fighter-vs-fighter clash recoils with a temporary burst and no base-speed change.
+// 5. Fighter-vs-fighter clash recoils with a temporary burst and one contact increment.
 {
   const e = make(), a = e.getPrimary(0)!, c = e.getPrimary(1)!, x = intern(e);
   e.time = 5;
@@ -103,55 +103,55 @@ console.log('PASS AoE tile flips never add speed per tile');
   c.y = ARENA.y + ARENA.h / 2 + 10;
   const sa = a.baseSpeed, sc = c.baseSpeed;
   x.resolveClashes();
-  assert.equal(a.baseSpeed, sa, 'clash added speed to side 0');
-  assert.equal(c.baseSpeed, sc, 'clash added speed to side 1');
+  assert(a.baseSpeed>sa);assert.equal(a.physicalHits,1);
+  assert(c.baseSpeed>sc);assert.equal(c.physicalHits,1);
   assert.equal(e.impactMultiplier(a),2);assert.equal(e.impactMultiplier(c),2);
   console.log('PASS fighter-vs-fighter clash gives both cores a 2x impact burst');
 }
 
-// 6. Ramp is off before 25s and adds a smooth +3.5 px/s per second after 25s.
+// 6. Ramp is off before 22s and adds a smooth +3 px/s per second after 22s.
 {
   const e = make(), a = e.getPrimary(0)!, c = e.getPrimary(1)!;
-  assert.equal(SPEED_RAMP_START, 25);
+  assert.equal(SPEED_RAMP_START, 22);
   assert(SPEED_RAMP_PER_SECOND >= 3 && SPEED_RAMP_PER_SECOND <= 4);
   const place = () => {
     a.x = CELLS[5 * 18 + 9].center.x; a.y = CELLS[5 * 18 + 9].center.y; a.heading = 0; a.aimTimer = 0;
     c.x = CELLS[20 * 18 + 9].center.x; c.y = CELLS[20 * 18 + 9].center.y; c.heading = Math.PI; c.aimTimer = 0;
   };
   place();
-  e.time = 24.9;
+  e.time = 21.9;
   const a0 = a.baseSpeed;
   e.step();
-  assert(near(a.baseSpeed, a0), 'ramp started before t=25s');
+  assert(near(a.baseSpeed, a0), 'ramp started before t=22s');
   place();
-  e.time = 25.0;
+  e.time = 22.0;
   const a1 = a.baseSpeed, c1 = c.baseSpeed;
   e.step();
   const expect = SPEED_RAMP_PER_SECOND * Math.min(DT, e.time - SPEED_RAMP_START);
   assert(near(a.baseSpeed - a1, expect, 1e-5), `ramp side 0 delta ${a.baseSpeed - a1} expected ${expect}`);
   assert(near(c.baseSpeed - c1, expect, 1e-5), `ramp side 1 delta ${c.baseSpeed - c1} expected ${expect}`);
   assert(near((a.baseSpeed - a1) / DT, SPEED_RAMP_PER_SECOND, 1e-3));
-  console.log(`PASS ramp off before 25s, smooth +${SPEED_RAMP_PER_SECOND} px/s per second from t=25s`);
+  console.log(`PASS ramp off before 22s, smooth +${SPEED_RAMP_PER_SECOND} px/s per second from t=22s`);
 }
 
 // 7. Exact timers.
 assert.equal(ARENA_SURGE.INTERVAL, 30);
-assert.equal(DIRECTOR.OVERTIME_SECONDS, 75);
-assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS, 110);
+assert.equal(DIRECTOR.OVERTIME_SECONDS, 80);
+assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS, 145);
 assert.equal(DESPERATION_SECONDS, 6);
 assert.equal(DESPERATION_THRESHOLD, 0.12);
-console.log('PASS exact timers: ramp 25s, surge 30s, lock-in 75s, final count 110s, clutch 6s @ <=12%');
+console.log('PASS exact timers: ramp 22s, surge 30s, lock-in 80s, final count 145s, clutch 6s @ <=12%');
 
-// 8. Lock-In hold stays a constant 4.0s before and after t=70s.
-assert.equal(LOCK_HOLD_SECONDS, 4.0);
-for (const wave of [75.25, 95.25]) {
+// 8. Lock-In hold stays a constant 8.0s across successive waves.
+assert.equal(LOCK_HOLD_SECONDS, 8.0);
+for (const wave of [80.25, 95.25]) {
   const t = new TerritoryGrid(false);
   t.enableLock(DIRECTOR.OVERTIME_SECONDS);
-  t.heldSince.fill(wave - 3.9);
+  t.heldSince.fill(wave - 7.9);
   t.updateLocks(wave);
-  assert.equal(t.lockedCounts[0] + t.lockedCounts[1], 0, `tile locked before 4.0s hold at t=${wave}`);
-  t.heldSince.fill(wave - 4.0);
-  t.updateLocks(wave + 4);
-  assert(t.lockedCounts[0] + t.lockedCounts[1] > 0, `no tile locked after 4.0s hold at t=${wave}`);
+  assert.equal(t.lockedCounts[0] + t.lockedCounts[1], 0, `tile locked before 8.0s hold at t=${wave}`);
+  t.heldSince.fill(wave - 8.0);
+  t.updateLocks(wave + 8);
+  assert(t.lockedCounts[0] + t.lockedCounts[1] > 0, `no tile locked after 8.0s hold at t=${wave}`);
 }
-console.log('PASS Lock-In hold is a constant 4.0s at t=75s and t=95s');
+console.log('PASS Lock-In hold is a constant 8.0s at t=80s and t=95s');

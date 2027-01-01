@@ -31,3 +31,6 @@ These assets by Kenney use [CC0 1.0](https://creativecommons.org/publicdomain/ze
 The Impact Sounds conversions use the existing [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) bank in this repository. The RPG and UI files use the [Kenney Asset Pack 1 mirror](https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/LICENSE.md).
 
 Combat effects are original vector cutouts. Historical OpenVFX and light mask licences are retained for provenance.
+
+### Cutout impact mix
+Reuses Kenney [Impact Sounds](https://kenney.nl/assets/impact-sounds) (CC0 1.0). The wall clack adds punch_heavy_0, Sword and Dagger use metal_medium_0 and metal_light_1 with clash and border transients, and the stamp adds the low border thump. See public/assets/sfx/manifest.json for individual sources.

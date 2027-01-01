@@ -108,6 +108,7 @@ export class Director {
   private introCues = new Set<string>();
   private outroCues = new Set<string>();
   private microZoomT = 0;
+  private chainNote=0;
   private stampImpactAt = -1;
   private lastHitSfxAt = -10;
   private lastScaleSfxAt = -10;
@@ -274,7 +275,8 @@ export class Director {
   private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number;chainStep?:number } = {}): void {
     // Audio throttle: max 19 SFX triggers per rolling second (no WebAudio node thrash).
     while(this.sfxTriggerTimes.length&&this.timelineT-this.sfxTriggerTimes[0]>=1-1e-8)this.sfxTriggerTimes.shift();
-    if(this.sfxTriggerTimes.length>=19)return;
+    const featured=type==='surge_stamp'||type==='ko_shatter'||type==='surge_stinger'||type==='bell_start';
+    if(this.sfxTriggerTimes.length>=(featured?19:16))return;
     this.sfxTriggerTimes.push(this.timelineT);
     this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch,chainStep:opts.chainStep });
   }
@@ -382,6 +384,7 @@ export class Director {
     this.renderer.juice.update(dt);
     if (this.stampImpactAt>0&&this.timelineT>=this.stampImpactAt){
       this.stampImpactAt=-1;
+      this.playSfx('surge_stamp');
       this.renderer.juice.addShake(1.0);
     }
 
@@ -422,21 +425,23 @@ export class Director {
         // Enemy border strike: 2-layer CC0 punch (low thump + sharp strike).
         if(t-this.lastBorderPopAt>=0.035){
           this.lastBorderPopAt=t;
-          this.playSfx('border_hit',{pan,pitch:1+this.fxRng.range(-.06,.06)});
+          this.playSfx('border_hit',{pan,pitch:1+this.fxRng.range(-.06,.06),gain:this.fxRng.range(.82,.96)});
         }
         break;
       case 'wall_bounce':
         // Outer arena wall: CC0 wood clack with pitch randomized 0.94x-1.06x.
         if(t-this.lastBorderPopAt>=0.035){
           this.lastBorderPopAt=t;
-          this.playSfx('wall_bounce',{pan,pitch:1+this.fxRng.range(-.06,.06)});
+          this.playSfx('wall_bounce',{pan,pitch:1+this.fxRng.range(-.06,.06),gain:this.fxRng.range(.82,.96)});
         }
         break;
       case 'cell_flip':
         // Coalesce bursts; CC0 tile pop pitched up the pentatonic scale on chained captures.
-        if(t-this.lastTileTickAt>=0.025){
+        if(t-this.lastTileTickAt>=.09){
+          this.chainNote=t-this.lastTileTickAt>.22?0:(this.chainNote+1)%8;
           this.lastTileTickAt=t;
-          const step=Number(ev.value??0);this.playSfx('tile_pop',{gain:.42,chainStep:step,pitch:chainPitch(step%10)});
+          const step=this.chainNote;
+          this.playSfx('tile_pop',{gain:.42,chainStep:step,pitch:chainPitch(step%10)});
         }
         break;
       case 'last_stand':

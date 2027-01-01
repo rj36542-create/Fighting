@@ -101,6 +101,8 @@ export class SfxEngine {
     }
   }
 
+  private activeSamples=0;
+  private duckUntil=0;
   private sampleLayer(dest: AudioNode, when: number, name: string, gain: number, pitch: number): void {
     const ctx = this.ctx;
     const buf = this.sampleBufs.get(name);
@@ -112,6 +114,8 @@ export class SfxEngine {
     g.gain.value = Math.max(0.0005, gain * 0.85);
     src.connect(g);
     g.connect(dest);
+    this.activeSamples++;
+    src.onended=()=>{this.activeSamples--;src.disconnect();g.disconnect();};
     src.start(when);
   }
 
@@ -267,9 +271,12 @@ export class SfxEngine {
     const ctx = this.ctx;
     const when = ctx.currentTime + 0.004;
     const p = ev.pitch;
+    const featured=ev.type==='surge_stamp'||ev.type==='ko_shatter';
+    if(featured)this.duckUntil=when+.16;
+    if(!featured&&when<this.duckUntil)ev={...ev,gain:ev.gain*.52};
     const g = ev.gain;
     const layers = SAMPLE_LAYERS[ev.type];
-    if (layers) for (const [name, lvl] of layers) this.sampleLayer(dest, when, name, lvl * g, p);
+    if (layers) for (const [name, lvl] of layers) if(this.activeSamples<(featured?12:8)) this.sampleLayer(dest, when, name, lvl * g, p);
     crispLayers(ctx,dest,ev,when,this.noiseBuf);
     switch(ev.type){
       case 'ambient_pulse': case 'border_pop': case 'tile_tick':break;

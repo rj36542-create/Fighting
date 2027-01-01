@@ -1,5 +1,7 @@
 # ARENA CHAOS — AUTHORITATIVE PROJECT RULES & ARCHITECTURE
 
+**Research before editing.** The current user prompt takes precedence over this file. Before each major design, mechanics, or audio decision, use Firecrawl to search Reddit and read relevant developer discussions. Cite the threads and distinguish their advice from project-specific choices. Preserve the approved board, weapon cutouts and combat VFX unless the user requests changes.
+
 **Repository:** `rj36542-create/Fighting` (`main` branch)  
 **Scope:** Work ONLY inside this repository. NEVER touch any Math app files.
 
@@ -35,11 +37,11 @@
   - **Enemy Territory Border Hit / Fighter Clash:** Fires the fighter's uncapped geometric weapon power + vector cutout burst.
 - **Match Pacing:**
   - **NO `HALF BOARD LOCKED` early win.** Matches end ONLY by true `0`-tile Knockout or `FINAL COUNT`.
-  - `0:00`: Combat starts (`2.5s` taped Intro).
-  - `0:25`: Progressive speed escalation begins.
+  - `0:00`: Combat starts (`5s` striped Intro).
+  - `0:22`: Progressive speed escalation begins.
   - `0:30, 1:00, 1:30`: Shuffle-bag **Chaos Surge** (`5s` active) with bold angled upper-zone stamp (ZERO center-screen pop-up spam).
-  - `1:15`: Gradual Edge-Inward Lock-In (`4.0s` hold per ring).
-  - `1:50`: `FINAL COUNT`.
+  - `1:20`: Gradual Edge-Inward Lock-In (`8.0s` hold per ring).
+  - `2:25`: `FINAL COUNT`.
   - Low-tile (`<= 12%`) clutch overdrive: `6.0s`, once per fighter, `2×` speed + `2×` power (no global slow-mo stutter).
 
 ---

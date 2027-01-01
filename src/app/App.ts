@@ -1,7 +1,6 @@
 import {weaponCutout} from '../render25d/weaponCutoutCache';
 import { P, alpha as paintAlpha } from '../theme/palette';
 import { gsap } from 'gsap';
-import { nativeVideo, recordVideo, recordNativeVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { SfxEngine } from '../audio/sfxEngine';
 import { FramePacer, FrameProfiler } from './framePacer';
@@ -90,7 +89,6 @@ export class App {
   private toastRoot: HTMLDivElement;
   private controls: HTMLDivElement;
   private btnPause: HTMLButtonElement | null = null;
-  private exportCancelled = false;
 
   private sfx = new SfxEngine(20261230);
   private leaderboard: LeaderboardData = normalizeLeaderboard(null);
@@ -415,7 +413,6 @@ export class App {
           'div',
           { class: 'home-foot' },
           this.soundButton(),
-          h('span', { class: 'tiny muted' }, 'Shorts Director Mode: add ?mode=director&a=sword&b=clone&chaos=standard&seed=42'),
         ),
       );
     });
@@ -966,7 +963,6 @@ export class App {
   /* ------------------------------ MATCH ------------------------------ */
 
   private startMatch(cfg: { a: string; b: string; c?:string; d?:string; chaos: ChaosRuleId; seed: number; arena?: 'wood' | 'stone' | 'lava' | 'ice'; showSafe?: boolean }): void {
-    this.exportCancelled = true;
     this.unlockAudio();
     if (this.resultTimer !== null) {
       window.clearTimeout(this.resultTimer);
@@ -1189,7 +1185,6 @@ export class App {
   }
 
   private quitMatch(): void {
-    this.exportCancelled = true;
     cancelAnimationFrame(this.raf);
     if (this.resultTimer !== null) {
       window.clearTimeout(this.resultTimer);
@@ -1217,48 +1212,9 @@ export class App {
     }, 150);
   }
 
-  private downloadUrl(url: string, filename: string): void {
-    const a = h('a', { href: url, download: filename });
-    document.body.append(a);
-    a.click();
-    a.remove();
-  }
-
   private showResultModal(res: DirectorResult): void {
     const r = res.result;
     const rankLine = r.rankUp ? `RANK UP  #${r.winnerRankBefore} → #${r.winnerRankAfter}` : `Rank #${r.winnerRankAfter} · +1 WIN`;
-
-    const videoBtn=h('button',{class:'btn btn-gold',type:'button'},nativeVideo?'SAVE TO GALLERY':'DOWNLOAD VIDEO');
-    const shareBtn=h('button',{class:'btn btn-ghost',type:'button'},'SHARE VIDEO');
-    const status=h('p',{class:'video-export-status',role:'status','aria-live':'polite'},'');
-    const update=(message:string)=>{status.textContent=message;};
-    let cached:CachedVideo|undefined;
-    const opts=this.director?.opts;
-    const exportVideo=async(share:boolean)=>{
-      this.exportCancelled=false;videoBtn.disabled=true;shareBtn.disabled=true;
-      try{
-        if(!cached){
-          const replayOptions={
-            defA:getFighter(res.script.meta.fighterA as string)??getStarterFallback(),
-            defB:getFighter(res.script.meta.fighterB as string)??getStarterFallback(),
-            defC:opts?.defC,defD:opts?.defD,chaos:res.chaos,arena:res.arenaTheme,seed:res.seed,leaderboard:res.leaderboardBefore,
-          };
-          if(nativeVideo)cached=await recordNativeVideo(replayOptions,res.frames,res.matchId,update,()=>this.exportCancelled);
-          else {const blob=await recordVideo(replayOptions,res.frames,update,()=>this.exportCancelled);
-          if(this.exportCancelled)return;
-            const url=URL.createObjectURL(blob);this.downloadUrl(url,res.matchId+(blob.type==='video/mp4'?'.mp4':'.webm'));
-            setTimeout(()=>URL.revokeObjectURL(url),10000);update('VIDEO DOWNLOADED');return;
-          }
-        }
-        if(this.exportCancelled)return;
-        if(!cached)throw new Error("No recorded video is available");
-        if(share){update('OPENING SHARE...');await shareVideo(cached);update('SHARE SHEET CLOSED · VIDEO READY');}
-        else {update('SAVING TO GALLERY...');const result=await saveGallery(cached);update('SAVED TO '+result.path);}
-      }catch(e){update(videoError(e));}
-      finally{videoBtn.disabled=false;shareBtn.disabled=false;}
-    };
-    videoBtn.addEventListener('click',()=>void exportVideo(false));
-    shareBtn.addEventListener('click',()=>void exportVideo(true));
 
     const modal = h(
       'div',
@@ -1275,9 +1231,6 @@ export class App {
           h('span', { class: 'pill' }, res.summary.finishReason==='count'?'FINAL COUNT':`${Math.round(res.summary.finalTerritoryPct[res.summary.winnerSide??0]??0)}% TERRITORY · CORE WIN`),
           h('span', { class: 'pill' }, `${res.summary.duration.toFixed(1)}s`),
         ),
-        h('div', { class: 'section-label' }, 'RECORD & SAVE'),
-        h('div', { class: 'export-actions video-actions' }, videoBtn, ...(nativeVideo?[shareBtn]:[])),
-        status,
         h(
           'div',
           { class: 'result-nav-stack' },
