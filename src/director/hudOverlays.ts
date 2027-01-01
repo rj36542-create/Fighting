@@ -591,7 +591,7 @@ export class HudRenderer {
   private drawSurgeStamp(ctx:CanvasRenderingContext2D,s:HudState):void {
     const e=s.engine,warning=e.surgeWarning,active=e.arenaSurge;
     if(!warning&&!active){
-      if(e.time>=55&&e.time<57.2){
+      if(e.time>=DIRECTOR.OVERTIME_SECONDS&&e.time<DIRECTOR.OVERTIME_SECONDS+2.2){
         drawCard(ctx,340,158,400,39,6,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:3,shadowY:4});
         drawText(ctx,'LOCK-IN ACTIVE',540,178,{size:27,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null});
       }
@@ -624,7 +624,7 @@ export class HudRenderer {
     ctx.save();
     // Dark-neon champion banner, with the actual victory condition.
     const pop=1+.5*(1-springEase(clamp(t/.5,0,1))),color=o.winnerDef.color;
-    const reason=s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
+    const reason=s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
     ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
     ctx.scale(pop,pop);
     drawCard(ctx,-445,-177,890,340,30,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:3,shadowColor:P.DEEP_INK,shadowY:4});

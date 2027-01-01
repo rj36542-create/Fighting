@@ -1291,7 +1291,7 @@ export class App {
           'div',
           { class: 'result-chips' },
           h('span', { class: 'pill gold' }, rankLine),
-          h('span', { class: 'pill' }, res.summary.finishReason==='lock'?'HALF BOARD LOCKED':res.summary.finishReason==='count'?'FINAL COUNT':`${Math.round(res.summary.finalTerritoryPct[res.summary.winnerSide??0]??0)}% TERRITORY · CORE WIN`),
+          h('span', { class: 'pill' }, res.summary.finishReason==='count'?'FINAL COUNT':`${Math.round(res.summary.finalTerritoryPct[res.summary.winnerSide??0]??0)}% TERRITORY · CORE WIN`),
           h('span', { class: 'pill' }, `${res.summary.duration.toFixed(1)}s`),
         ),
         h('div', { class: 'section-label' }, 'RECORD & SAVE'),

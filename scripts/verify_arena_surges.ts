@@ -16,7 +16,7 @@ const activate=(e:MatchEngine,kind:ArenaSurgeState['kind'])=>{e.time=70;e.arenaS
 {
  const e=make(),x=cast(e);
  let previous:string|undefined;
- for(let n=0;n<2;n++){
+ for(let n=0;n<3;n++){
   const time=(n+1)*30;
   at(e,time-1.51);assert.equal(e.surgeWarning,null);
   at(e,time-1.5);const kind=(e.surgeWarning as ArenaSurgeState|null)!.kind;assert(SURGE_SEQUENCE.includes(kind));assert.equal(e.arenaSurge,null);assert.notEqual(kind,previous);previous=kind;
@@ -35,10 +35,10 @@ const activate=(e:MatchEngine,kind:ArenaSurgeState['kind'])=>{e.time=70;e.arenaS
   at(e,time+5);assert.equal(e.arenaSurge,null);assert.equal(e.frontlineOrb,null);
   if(kind==='hyper_speed'){const b=e.getPrimary(0)!;for(let j=0;j<15;j++)x.updateArenaBoost(b,1/60);assert(Math.abs(b.arenaBoost-1)<1e-7);}
  }
- const events=e.drainEvents();assert.deepEqual(events.filter(v=>v.type==='surge_warning').map(v=>v.t),[28.5,58.5]);
- assert.deepEqual(events.filter(v=>v.type==='surge_start').map(v=>v.t),[30,60]);
- assert.deepEqual(events.filter(v=>v.type==='surge_end').map(v=>v.t),[35,65]);
- console.log('PASS exact warnings/start/end at 30s and 60s, shuffle-bag no repeat, 1.8x swept speed/fade and orb expiry');
+ const events=e.drainEvents();assert.deepEqual(events.filter(v=>v.type==='surge_warning').map(v=>v.t),[28.5,58.5,88.5]);
+ assert.deepEqual(events.filter(v=>v.type==='surge_start').map(v=>v.t),[30,60,90]);
+ assert.deepEqual(events.filter(v=>v.type==='surge_end').map(v=>v.t),[35,65,95]);
+ console.log('PASS exact warnings/start/end at 30s, 60s and 90s, shuffle-bag no repeat, 1.8x swept speed/fade and orb expiry');
 }
 for(const arch of ['sword','hammer','vampire','laser','clone','shield','poison','bow','boomerang','dagger','magnet','wildcard']){
  const e=make(arch,'dagger'),x=cast(e),b=e.getPrimary(0)!;
@@ -80,17 +80,17 @@ console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and no
  const e=make('sword','dagger');
  Object.assign(e,{onBorderHit:()=>{}});
  let firstLock:number|null=null,firstActivation:number|null=null;
- for(let k=0;k<7000&&!e.finished;k++){
+ for(let k=0;k<10000&&!e.finished;k++){
   e.step();
   for(const b of e.bodies)if(b.alive)assert(e.territory.passable(cellAt(b.x,b.y),b.side),'lock wall leak');
   if(e.territory.lockActive&&firstActivation===null)firstActivation=e.time;
   if(e.territory.locked.some(Boolean)&&firstLock===null)firstLock=e.time;
-  if(e.time<55-1e-7)assert(!e.territory.locked.some(Boolean));
+  if(e.time<75-1e-7)assert(!e.territory.locked.some(Boolean));
  }
- assert(Math.abs(firstActivation!-55)<1e-6);assert(firstLock!==null&&firstLock>=55-1e-7);
- assert(e.finalCountStarted!==null&&e.finalCountStarted>=85-4.4-1e-7);
- assert(e.finished&&Math.abs(e.time-85)<0.02,`final tally lands on 85s (got ${e.time})`);
- console.log('PASS full 85s constrained clock fixture: no early locks, swept locked-wall movement, final tally at 85s');
+ assert(Math.abs(firstActivation!-75)<1e-6);assert(firstLock!==null&&firstLock>=75-1e-7);
+ assert(e.finalCountStarted!==null&&e.finalCountStarted>=110-1e-7);
+ assert(e.finished&&Math.abs(e.time-114.4)<0.02,`final tally lands on 114.4s (got ${e.time})`);
+ console.log('PASS full 114.4s constrained clock fixture: no early locks, swept locked-wall movement, final count starts at 110s');
 }
 {
  const found=new Set<string>();

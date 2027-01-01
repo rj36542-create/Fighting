@@ -136,22 +136,22 @@ console.log('PASS AoE tile flips never add speed per tile');
 
 // 7. Exact timers.
 assert.equal(ARENA_SURGE.INTERVAL, 30);
-assert.equal(DIRECTOR.OVERTIME_SECONDS, 55);
-assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS, 85);
+assert.equal(DIRECTOR.OVERTIME_SECONDS, 75);
+assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS, 110);
 assert.equal(DESPERATION_SECONDS, 6);
 assert.equal(DESPERATION_THRESHOLD, 0.12);
-console.log('PASS exact timers: ramp 25s, surge 30s, lock-in 55s, final count 85s, clutch 6s @ <=12%');
+console.log('PASS exact timers: ramp 25s, surge 30s, lock-in 75s, final count 110s, clutch 6s @ <=12%');
 
 // 8. Lock-In hold stays a constant 4.0s before and after t=70s.
 assert.equal(LOCK_HOLD_SECONDS, 4.0);
-for (const wave of [60.25, 75.25]) {
+for (const wave of [75.25, 95.25]) {
   const t = new TerritoryGrid(false);
   t.enableLock(DIRECTOR.OVERTIME_SECONDS);
   t.heldSince.fill(wave - 3.9);
   t.updateLocks(wave);
   assert.equal(t.lockedCounts[0] + t.lockedCounts[1], 0, `tile locked before 4.0s hold at t=${wave}`);
   t.heldSince.fill(wave - 4.0);
-  t.updateLocks(wave + 0.25);
+  t.updateLocks(wave + 4);
   assert(t.lockedCounts[0] + t.lockedCounts[1] > 0, `no tile locked after 4.0s hold at t=${wave}`);
 }
-console.log('PASS Lock-In hold is a constant 4.0s at t=60s and t=75s');
+console.log('PASS Lock-In hold is a constant 4.0s at t=75s and t=95s');

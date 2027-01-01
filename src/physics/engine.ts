@@ -39,29 +39,29 @@ export const WIN_TERRITORY_PCT = 100.0;
 export const SQUADRON_MERGE_LIMIT = 40;
 /** Above this many clone bodies per fighter, new clones merge into existing Mega clones (power stays uncapped). */
 export const CLONE_MERGE_LIMIT = 40;
-/** Hard visual/perf caps: <=40 live rays/comets/clones/bats per fighter, <=80 total. */
-export const PER_FIGHTER_PROJECTILES = 40;
-export const MAX_LIVE_PROJECTILES = 80;
+/** Hard visual/perf caps: weighted live representation, never a limit on logical power. */
+export const PER_FIGHTER_PROJECTILES = 29;
+export const MAX_LIVE_PROJECTILES = 59;
 /** Rebound angle from the wall normal stays inside 38deg..58deg. */
 export const REBOUND_MIN_DEG = 38;
 export const REBOUND_MAX_DEG = 58;
 /** Minimum |vx| and |vy| share of total speed after every bounce (anti-flat drift). */
 export const MIN_AXIS_FLOOR = .34;
 /** Sub-step length as a fraction of the smaller tile edge. */
-export const SUBSTEP_TILE = .4;
+export const SUBSTEP_TILE = .35;
 /** Crisp readable launch speed band for every fighter (~250-270 px/s). */
 export const BASE_LAUNCH_SPEED = 260;
 /** Gradual additive speed ramp: +3.5 px/s per second, smooth, from t = 25.0s. */
 export const SPEED_RAMP_START = 25.0;
 export const SPEED_RAMP_PER_SECOND = 3.5;
-/** Flat px/s added strictly on each physical enemy-border or arena-wall bounce. */
+/** Non-stacking 2× speed burst refreshed on physical impact or attack. */
 export const IMPACT_SPEED_MULTIPLIER = 2;
 export const IMPACT_BURST_SECONDS = .45;
 const IMPACT_RECOVERY_SECONDS = .12;
 /** Real-time hitstop durations, always measured in milliseconds. */
 export const HITSTOP_HAMMER_MS = 35;
-export const HITSTOP_CLASH_MS = 40;
-export const HITSTOP_RECOIL_MS = 40;
+export const HITSTOP_CLASH_MS = 35;
+export const HITSTOP_RECOIL_MS = 35;
 export const HITSTOP_HIJACK_MS = 35;
 export const HITSTOP_EVOLUTION_MS = 50;
 export const LAVA_STEP_SECONDS = 8;
@@ -69,7 +69,7 @@ export const LAVA_STEP_PX = 24;
 export const LAVA_STEP_CAP = 220;
 export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
-export const MAX_FRAMES = 10800; // legacy caller safety timeout; normal matches finish by ~89.35s
+export const MAX_FRAMES = 10800; // legacy caller safety timeout; normal matches finish by ~114.4s
 
 export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','neon_blackout','shockwave_bounce'] as const;
 export type ArenaSurgeKind = typeof SURGE_SEQUENCE[number];
@@ -1028,7 +1028,7 @@ export class MatchEngine {
 
   /** Temporary, side-wide multiplier, independent of uncapped kit progression
    * and arena surge effects. A low-territory episode can activate only once;
-   * recovery above 30% rearms, but a running 60s buff is never reset/stacked. */
+   * each fighter gets one 6s buff per match. */
   desperationActive(side:number):boolean {
     return this.time < this.desperationUntil[side] && !!this.primaryOf(side);
   }
@@ -1087,7 +1087,8 @@ export class MatchEngine {
     // Gradual additive speed ramp: smooth +3.5 px/s per second from t = 25s.
     if (this.time > SPEED_RAMP_START) {
       const rampDt = Math.min(DT, this.time - SPEED_RAMP_START);
-      for (const b of this.bodies) if (b.alive) b.baseSpeed += SPEED_RAMP_PER_SECOND * rampDt;
+      const ramp = SPEED_RAMP_PER_SECOND + (this.time > 30 ? 2.5 : 0) + (this.time > 45 ? 3 : 0);
+      for (const b of this.bodies) if (b.alive) b.baseSpeed += ramp * rampDt;
     }
     const dt = DT;
     const t = this.territory;
@@ -1095,8 +1096,7 @@ export class MatchEngine {
     t.flipsThisStep = 0;
     if (this.finalCountStarted !== null) {
       const age = this.time - this.finalCountStarted;
-      // 3-2-1 count-in runs over the 4.4s before the 85s hard ceiling so the
-      // final tally itself lands exactly on 85.0s.
+      // The 3-2-1 count starts at 110s; scoring is frozen at that instant.
       const next = Math.max(0, 3 - Math.floor(age / 1.4 + 1e-7));
       if (next !== this.countdown) {
         this.countdown = next;
@@ -1104,7 +1104,7 @@ export class MatchEngine {
         else { this.finalReveal=true; this.emit({type:'final_count'}); }
       }
       this.updateFx(dt); this.updateBeams(dt); t.step(this.time,this.rng,0);
-      if(this.time>=DIRECTOR.SUDDEN_DEATH_SECONDS-1e-7) this.finishByCount();
+      if(age>=4.4-1e-7) this.finishByCount();
       return;
     }
     this.updateArenaSurge();
@@ -1183,19 +1183,13 @@ export class MatchEngine {
 
   private checkEnd(): void {
     if (this.finished) return;
-    const t = this.territory;
     const alive=Array.from({length:this.sideCount},(_,i)=>i).filter(i=>this.primaryOf(i)!==null);
     if (alive.length <= 1) {
       this.finishReason = 'conquest';
       this.finishMatch(alive[0] ?? 0, false);
       return;
     }
-    const half = Math.ceil(t.total / 2);
-    const lockWinners=alive.filter(s=>t.lockedCounts[s]>=half);
-    if(lockWinners.length===1){
-      this.finishReason='lock'; this.finishMatch(lockWinners[0],false); return;
-    }
-    if (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS - 4.4 - 1e-7 || this.frame >= this.maxFrames) {
+    if (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS - 1e-7 || this.frame >= this.maxFrames) {
       this.finalCountStarted=this.time;
       this.sawSuddenDeath=true;
       this.countdown=3;
@@ -1942,7 +1936,7 @@ export class MatchEngine {
     return n;
   }
 
-  /** Enforce <=40 live entities per fighter and <=80 total; excess merges into existing entities. */
+  /** Merge excess entities into compatible hosts, preserving their accumulated weights. */
   private capProjectiles(): void {
     for (let guard = 0; guard < 400; guard++) {
       let dropSide = -1, count = 0;
@@ -1952,7 +1946,7 @@ export class MatchEngine {
       }
       const total = this.liveProjectiles(0) + (this.sideCount > 1 ? this.liveProjectiles(1) : 0) + (this.sideCount > 2 ? this.liveProjectiles(2) : 0) + (this.sideCount > 3 ? this.liveProjectiles(3) : 0);
       if (dropSide < 0 && total <= MAX_LIVE_PROJECTILES) break;
-      if (!this.collapseOneProjectile(dropSide >= 0 ? dropSide : undefined)) break;
+      if (!this.collapseOneProjectile(dropSide >= 0 ? dropSide : undefined) && (dropSide < 0 || !this.collapseOneProjectile())) break;
     }
   }
 
@@ -1963,7 +1957,7 @@ export class MatchEngine {
     for (let i = 0; i < rays.length; i++) {
       const r = rays[i];
       if (onlySide !== undefined && r.side !== onlySide) continue;
-      if (r.age > best) { best = r.age; victimIdx = i; }
+      if (r.age > best && rays.some((h)=>h!==r&&h.side===r.side&&h.kind===r.kind)) { best = r.age; victimIdx = i; }
     }
     if (victimIdx >= 0) {
       const victim = rays[victimIdx];
@@ -1977,7 +1971,7 @@ export class MatchEngine {
     for (const s of this.summons) {
       if (s.kind !== 'bat' || s.life <= 0) continue;
       if (onlySide !== undefined && s.side !== onlySide) continue;
-      if (!bat || s.mega < bat.mega) bat = s;
+      if ((!bat || s.mega < bat.mega) && this.summons.some(h=>h!==s&&h.side===s.side&&h.kind===s.kind&&h.life>0)) bat = s;
     }
     if (bat) {
       let host: (typeof this.summons)[number] | null = null;
@@ -1994,7 +1988,7 @@ export class MatchEngine {
     for (const b of this.bodies) {
       if (!b.alive || !b.isMini) continue;
       if (onlySide !== undefined && b.side !== onlySide) continue;
-      if (!mini || b.megaStacks > mini.megaStacks) mini = b;
+      if ((!mini || b.megaStacks > mini.megaStacks) && this.bodies.some(h=>h!==b&&h.alive&&h.isMini&&h.side===b.side)) mini = b;
     }
     if (mini) {
       const host = this.bodies.find((b) => b !== mini && b.alive && b.isMini && b.side === mini.side);

@@ -23,7 +23,7 @@ export interface ClaimOpts {
 }
 
 export const FLIP_TIME = 0.11;
-/** Inward Lock-In hold after t=55s, in seconds. Constant: no late-match shortcut. */
+/** Inward Lock-In hold after t=75s, in seconds. Constant: no late-match shortcut. */
 export const LOCK_HOLD_SECONDS = 4.0;
 
 /**
@@ -387,7 +387,7 @@ export class TerritoryGrid {
    * become a solid wall in one tick. Engine vetoes unsafe occupied/cutoff cells. */
   updateLocks(time: number, canLock:(idx:number)=>boolean=()=>true): number {
     if(!this.lockActive || time+1e-7<this.nextLockWave)return 0;
-    this.nextLockWave=time+.25;
+    this.nextLockWave=time+LOCK_HOLD_SECONDS;
     const eligible:number[]=[];
     // Lock-In hold is a constant 4.0s at every point of the match.
     const hold = LOCK_HOLD_SECONDS;
