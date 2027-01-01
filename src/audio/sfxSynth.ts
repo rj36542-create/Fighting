@@ -203,7 +203,7 @@ export function addSample(
 export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = {
   wall_bounce: [['sfx_wall_bounce', 0.95]],
   border_hit: [['sfx_border_hit_low', 0.9], ['sfx_border_hit_high', 0.78]],
-  clash_hit: [['sfx_clash', 0.95]],
+  clash_hit: [['sfx_border_hit_low', 0.7], ['sfx_border_hit_high', 0.6], ['sfx_clash', 0.95]],
   tile_pop: [['sfx_tile_pop', 0.9]],
   surge_stamp: [['sfx_surge_stamp', 1.0]],
   surge_stinger: [['sfx_surge_stamp', 0.8]],
