@@ -1,3 +1,4 @@
+import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
 import { evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
@@ -41,7 +42,7 @@ export function weaponPose(b:FighterBody,time:number):WeaponPose {
   }
   return {z:Math.max(0,z),phase,rotation,sx:1-.10*charge+.18*press,sy:1+.12*charge-.14*press,kick,intensity:active?1-clamp(ms/305):0,scaleSnap:1+.24*clamp(b.tierPulse/.32)};
 }
-export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time:number,introT?:number):void {
+export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time:number,introT?:number,vfx?:SpriteSheetVFXPlayer):void {
   const id=b.isMini?'clone':b.emblem,cut=weaponCutout(id),sprite=cut?.canvas??getCachedSprite(spriteUrl('weapons',id));
   if(!sprite)return;
   const p=weaponPose(b,time),size=b.radius*5.32*(b.isMini?b.sizeMult:1);
@@ -64,18 +65,8 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
       c.strokeStyle=P.DEEP_INK;c.lineWidth=11;c.stroke();c.strokeStyle=P.BURNT_ORANGE;c.lineWidth=7;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=2;c.stroke();
     }c.restore();
   }
-  // V3.1 (3df3c8f) sweep geometry: trailing arc + bright final 45%
-  // of its span. Use the modern hilt anchor and solid stepped strokes
-  // rather than building a live gradient per swinging weapon.
-  if(!b.isMini&&(id==='sword'||id==='vampire'||id==='dagger')&&p.phase!=='idle'&&p.phase!=='windup'){
-    const span=Math.min(1.5,Math.abs(b.kit.weapon.spin*b.spinMult)*.085);
-    const a=p.rotation-Math.PI/2,dir=b.kit.weapon.spin*b.spinMult>=0?-1:1;
-    const reach=Math.max(size*.42,py-size*.09),fade=p.phase==='recoil'?p.intensity*2:1;
-    c.save();c.lineCap='round';
-    c.globalAlpha=.42*fade;c.strokeStyle=b.accent;c.lineWidth=9;
-    c.beginPath();c.arc(pivotX,pivotY-p.z,reach,a,a+dir*span,dir<0);c.stroke();
-    c.globalAlpha=.8*fade;c.strokeStyle=P.WARM_PAPER;c.lineWidth=2.4;
-    c.beginPath();c.arc(pivotX,pivotY-p.z,reach*.98,a+dir*span*.55,a+dir*span,dir<0);c.stroke();c.restore();
+  if(vfx&&!b.isMini&&(id==='sword'||id==='vampire'||id==='dagger')&&p.phase!=='idle'&&p.phase!=='windup'){
+    vfx.draw(c,'slash',pivotX,pivotY-p.z,size*1.65,p.rotation-Math.PI/2,Math.max(0,Math.min(.999,(b.actionT-.065)/.35)),b.color);
   }
   if(cut)piece(cut.shadow,4,6+p.z*.8,.38);
   if(!b.isMini&&id==='dagger'&&p.intensity>0){

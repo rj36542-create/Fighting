@@ -1,3 +1,4 @@
+import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P, alpha as paintAlpha } from '../theme/palette';
 import { PALETTE } from '../theme/palette';
 import type { EngineEvent, FighterBody } from '../physics/engine';
@@ -89,10 +90,7 @@ export interface DrainOrb {
 const GRAVITY_SPARK = 520;
 const GRAVITY_FRAG = 1750;
 
-function easeOutCubic(t: number): number {
-  const u = 1 - Math.max(0, Math.min(1, t));
-  return 1 - u * u * u;
-}
+
 
 function easeOutQuad(t: number): number {
   const u = 1 - Math.max(0, Math.min(1, t));
@@ -520,7 +518,7 @@ export class JuiceSystem {
     }
   }
 
-  drawWorld(ctx: CanvasRenderingContext2D): void {
+  drawWorld(ctx: CanvasRenderingContext2D,vfx?:SpriteSheetVFXPlayer): void {
     // V2 confetti (tumbling tabletop paper).
     for (const c of this.confettiPieces) {
       const fade = Math.min(1, c.life / 0.35);
@@ -549,25 +547,11 @@ export class JuiceSystem {
       ctx.restore();
     }
 
-    // Expanding shock rings.
-    ctx.save();
-    for (const r of this.rings) {
-      const u = easeOutCubic(1 - r.life / r.maxLife);
-      const rad = r.r0 + (r.r1 - r.r0) * u;
-      const alpha = Math.max(0, r.life / r.maxLife);
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, Math.max(1, rad), 0, Math.PI * 2);
-      if (r.fill) {
-        ctx.fillStyle = r.color;
-        ctx.fill();
-      } else {
-        ctx.strokeStyle = r.color;
-        ctx.lineWidth = Math.max(1.5, r.width * alpha);
-        ctx.stroke();
-      }
+    // Use downloaded particle artwork for all expanding impact rings.
+    if(vfx)for(const r of this.rings){
+      const u=1-r.life/r.maxLife;
+      vfx.draw(ctx,'shockwave',r.x,r.y,r.r1*2,0,u,r.color);
     }
-    ctx.restore();
 
     // Shatter fragments (2.5D stacked shards with a grounded shadow).
     for (const f of this.fragments) {

@@ -1,0 +1,110 @@
+[
+  {
+    "id": "slash",
+    "src": "vfx_slash.png",
+    "frameW": 192,
+    "frameH": 192,
+    "frames": 16,
+    "fps": 36,
+    "columns": 4,
+    "width": 768,
+    "height": 768,
+    "bytes": 115566,
+    "license": "CC0-1.0",
+    "source": "https://github.com/Calinou/kenney-particle-pack/archive/ab7086639ee73be31abd87feb21bf1402d4e8144.zip",
+    "sourceSprites": [
+      "kenney-particle-pack-master/addons/kenney_particle_pack/slash_03.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/slash_04.png"
+    ],
+    "sha256": "c9af380e7e4b92179a9cc59fe6329c4e3b66d7c0400f823a11cc0b88d1f20608",
+    "packing": "Original CC0 PNGs, transformed and packed into flipbook; not an upstream-authored animation."
+  },
+  {
+    "id": "clash",
+    "src": "vfx_clash.png",
+    "frameW": 192,
+    "frameH": 192,
+    "frames": 8,
+    "fps": 32,
+    "columns": 4,
+    "width": 768,
+    "height": 384,
+    "bytes": 196671,
+    "license": "CC0-1.0",
+    "source": "https://github.com/Calinou/kenney-particle-pack/archive/ab7086639ee73be31abd87feb21bf1402d4e8144.zip",
+    "sourceSprites": [
+      "kenney-particle-pack-master/addons/kenney_particle_pack/star_06.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/star_08.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/spark_02.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/dirt_01.png"
+    ],
+    "sha256": "61c6fc69c442141a3eca83fe8c3050416e1a48cec79d850a89c023266200ac5f",
+    "packing": "Original CC0 PNGs, transformed and packed into flipbook; not an upstream-authored animation."
+  },
+  {
+    "id": "shockwave",
+    "src": "vfx_shockwave.png",
+    "frameW": 192,
+    "frameH": 192,
+    "frames": 12,
+    "fps": 30,
+    "columns": 4,
+    "width": 768,
+    "height": 576,
+    "bytes": 248826,
+    "license": "CC0-1.0",
+    "source": "https://github.com/Calinou/kenney-particle-pack/archive/ab7086639ee73be31abd87feb21bf1402d4e8144.zip",
+    "sourceSprites": [
+      "kenney-particle-pack-master/addons/kenney_particle_pack/circle_03.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/smoke_09.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/dirt_02.png"
+    ],
+    "sha256": "c7315d36fb577c5eeebadd4189a57f3d0c3af444b1334cf33ef22660f9b7d6cc",
+    "packing": "Original CC0 PNGs, transformed and packed into flipbook; not an upstream-authored animation."
+  },
+  {
+    "id": "explosion",
+    "src": "vfx_explosion.png",
+    "frameW": 192,
+    "frameH": 192,
+    "frames": 16,
+    "fps": 32,
+    "columns": 4,
+    "width": 768,
+    "height": 768,
+    "bytes": 406565,
+    "license": "CC0-1.0",
+    "source": "https://github.com/Calinou/kenney-particle-pack/archive/ab7086639ee73be31abd87feb21bf1402d4e8144.zip",
+    "sourceSprites": [
+      "kenney-particle-pack-master/addons/kenney_particle_pack/fire_01.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/fire_02.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/smoke_07.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/dirt_03.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/star_06.png"
+    ],
+    "sha256": "0b16bbd6fa2b0889a5e60a7c68eec35d4887c093fe01e883d0bb348574c76deb",
+    "packing": "Original CC0 PNGs, transformed and packed into flipbook; not an upstream-authored animation."
+  },
+  {
+    "id": "smoke",
+    "src": "vfx_smoke.png",
+    "frameW": 192,
+    "frameH": 192,
+    "frames": 12,
+    "fps": 24,
+    "columns": 4,
+    "width": 768,
+    "height": 576,
+    "bytes": 191377,
+    "license": "CC0-1.0",
+    "source": "https://github.com/Calinou/kenney-particle-pack/archive/ab7086639ee73be31abd87feb21bf1402d4e8144.zip",
+    "sourceSprites": [
+      "kenney-particle-pack-master/addons/kenney_particle_pack/smoke_07.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/smoke_08.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/smoke_10.png",
+      "kenney-particle-pack-master/addons/kenney_particle_pack/dirt_02.png"
+    ],
+    "sha256": "10aeeb65375219324b7cd8bea7f03109dd408cc22a6de2fcc7a34eb9edebceab",
+    "packing": "Original CC0 PNGs, transformed and packed into flipbook; not an upstream-authored animation."
+  }
+]

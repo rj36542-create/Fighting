@@ -664,7 +664,7 @@ export class Director {
 
     const loser = this.engine.loserBody;
     const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
-    if (loser) this.renderer.juice.shatter(loser, 22);
+    if (loser) {this.renderer.juice.shatter(loser,22);this.renderer.vfx.spawn('explosion',loser.x,loser.y,350,0,this.timelineT,.5);}
     this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 72);
     this.renderer.juice.addFlash(0.42);
     this.renderer.juice.addShake(1.2);

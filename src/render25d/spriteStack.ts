@@ -1,3 +1,4 @@
+import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P, alpha as paintAlpha } from '../theme/palette';
 import { drawAnimatedWeapon } from './weaponAnimator';
 import { PALETTE } from '../theme/palette';
@@ -73,8 +74,8 @@ export function drawFighterBadge(
   void accent;
 }
 
-export function drawFighter(ctx:CanvasRenderingContext2D,body:FighterBody,time:number,introT?:number):void {
-  if(body.alive)drawAnimatedWeapon(ctx,body,time,introT);
+export function drawFighter(ctx:CanvasRenderingContext2D,body:FighterBody,time:number,introT?:number,vfx?:SpriteSheetVFXPlayer):void {
+  if(body.alive)drawAnimatedWeapon(ctx,body,time,introT,vfx);
 }
 
 /* Projectiles, beams, pillars, crate                                  */

@@ -176,7 +176,7 @@ export class Chains {
         if(r.bounces--<=0){r.remaining=0;break;}
         if(block){const dot=r.vx*nx+r.vy*ny;r.vx-=2*dot*nx;r.vy-=2*dot*ny;}
         else {if(tx<=ty+1e-7)r.vx=-r.vx;if(ty<=tx+1e-7)r.vy=-r.vy;}
-        r.vertices.push({x:r.x,y:r.y});
+        r.vertices.push({x:r.x,y:r.y});r.flash=.25;
       }
       if(r.remaining<=1e-7){this.free.push(r);this.rays[k]=this.rays[this.rays.length-1];this.rays.pop();}
     }

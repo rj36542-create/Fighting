@@ -1,3 +1,4 @@
+import {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
 import {CELLS,cellAt} from '../physics/boardGeometry';
 import {BoardCache} from './tileAtlas';
@@ -39,9 +40,8 @@ export class WorldRenderer {
   private readonly seed: number;
   koAge=0;
   boardMs=0;
+  readonly vfx=new SpriteSheetVFXPlayer();
   particleCount=0;
-  private particleBudget=35;
-  private useParticle():boolean {if(this.particleBudget<=0)return false;this.particleBudget--;this.particleCount++;return true;}
   private visible:MatchEngine["bodies"]=[];
   private cache?:BoardCache;
   get grid(){return this.cache??=new BoardCache();}
@@ -71,9 +71,10 @@ export class WorldRenderer {
 
   render(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     const started=performance.now();
+    this.vfx.beginFrame(time);
     const W = VIEW.W;
     const H = VIEW.H;
-    this.particleCount=this.juice.sparks.length+this.juice.fragments.length+this.juice.confettiPieces.length;this.particleBudget=Math.max(0,35-this.particleCount);
+    this.particleCount=this.juice.sparks.length+this.juice.fragments.length+this.juice.confettiPieces.length;
 
     // The overscanned opaque mat covers the entire viewport, including shake.
     ctx.save();
@@ -96,9 +97,10 @@ export class WorldRenderer {
       ctx.save();ctx.strokeStyle=P.ROOF_RUST;ctx.lineWidth=12;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=3;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.restore();
       this.grid.frontline(ctx);
     }
+    this.vfx.drawPool(ctx);
     this.drawTrails(ctx, engine, engine.time);
     this.drawArenaSurge(ctx,engine,time);
-    drawChains(ctx,engine);
+    drawChains(ctx,engine,this.vfx);
 
     // 3. Chaos hazards + Sudden Death closing walls.
     if (engine.hazardInsetPx > 0) {
@@ -155,11 +157,11 @@ export class WorldRenderer {
     this.drawWeaponFx(ctx, engine);
 
     // 9. World-space juice (rings, shards, sparks, floating numbers).
-    this.juice.drawWorld(ctx);
+    this.juice.drawWorld(ctx,this.vfx);
     for (const b of bodies) {
       // The weapon pivot belongs to the simulation point. The arena clip
       // trims edge-reaching blades and trails without shifting their anchor.
-      drawFighter(ctx,b,time,engine.time===0?time:undefined);
+      drawFighter(ctx,b,time,engine.time===0?time:undefined,this.vfx);
       if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48*(1+.45*Math.max(0,1-b.actionT/.18)),role:'display',weight:400,fill:P.WARM_PAPER,stroke:P.NIGHT_TEAL_DEEP,strokeWidth:7,shadow:{dx:0,dy:3,color:P.LIGHT_AQUA}});
     }
 
@@ -252,24 +254,10 @@ export class WorldRenderer {
       if(f.t<f.delay)continue;
       const u=(f.t-f.delay)/(f.life-f.delay||1);
       ctx.globalAlpha=1-u;
-      if(f.kind==='crack'){
-        ctx.strokeStyle=P.GOLD;ctx.lineWidth=4;ctx.beginPath();
-        for(let i=0;i<5;i++){
-          const a=f.angle+i*1.257;
-          ctx.moveTo(f.x,f.y);
-          for(let k=1;k<=4;k++){
-            const r=k*24*(.4+u),b=a+(k%2?.13:-.13);
-            ctx.lineTo(f.x+r*Math.cos(b),f.y+r*Math.sin(b));
-          }
-        }
-        ctx.stroke();
-      }else if(f.kind==='ring'||f.kind==='hijack'||f.kind==='split'){
-        ctx.beginPath();ctx.arc(f.x,f.y,(8+u*48)*f.size,0,Math.PI*2);
-        ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=11;ctx.stroke();
-        ctx.strokeStyle=f.color;ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=3;ctx.stroke();
-      }else if(f.kind==='spark'&&this.useParticle()){
-        ctx.save();ctx.translate(f.x,f.y);ctx.rotate(7*u);
-        ctx.fillStyle=f.accent;ctx.beginPath();ctx.moveTo(-5,5);ctx.lineTo(7,1);ctx.lineTo(0,-8);ctx.fill();ctx.restore();
+      if(f.kind==='crack'||f.kind==='ring'||f.kind==='clutchBurst'){
+        this.vfx.draw(ctx,'shockwave',f.x,f.y,Math.max(100,150*f.size),0,u,f.color);
+      }else if(f.kind==='spark'||f.kind==='hijack'||f.kind==='split'||f.kind==='clashStar'){
+        this.vfx.draw(ctx,'clash',f.x,f.y,Math.max(68,95*f.size),f.angle||0,u,f.color);
       }else if(f.kind==='imprint'){
         // Fading board imprint: scorch/crease mark on captured tiles (1.5s).
         ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
@@ -286,51 +274,12 @@ export class WorldRenderer {
           for(let k=0;k<6;k++){const a=k*Math.PI/3+.3;ctx.beginPath();ctx.moveTo(Math.cos(a)*r*.5,Math.sin(a)*r*.42);ctx.lineTo(Math.cos(a)*r*1.45,Math.sin(a)*r*1.2);ctx.stroke();}
         }
         ctx.restore();
-      }else if(f.kind==='clashStar'){
-        // Sharp 4-point comic-ink star burst with cream edge at the impact point.
-        ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
-        const R=44*f.size*(u<.4?.3+.95*u/.4:1.25*(1-u)/.6),rin=R*.26;
-        ctx.globalAlpha=Math.min(1,(1-u)*1.4);
-        ctx.beginPath();
-        for(let k=0;k<8;k++){const a=k*Math.PI/4,rr=k%2?rin:R;const px=Math.cos(a)*rr,py=Math.sin(a)*rr;if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
-        ctx.closePath();ctx.fillStyle=f.color;ctx.fill();ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=4.5;ctx.lineJoin='miter';ctx.stroke();
-        ctx.beginPath();ctx.arc(0,0,R*.34,0,Math.PI*2);ctx.fillStyle=f.accent;ctx.fill();
-        ctx.restore();
-      }else if(f.kind==='clutchBurst'){
-        // Radial ink-burst ring + fiery halo when the 6s 2x clutch ignites.
-        ctx.save();ctx.translate(f.x,f.y);
-        ctx.globalAlpha=1-u;ctx.strokeStyle=f.accent;ctx.lineWidth=9*(1-u)+1;
-        ctx.beginPath();ctx.arc(0,0,(12+u*74)*f.size,0,Math.PI*2);ctx.stroke();
-        ctx.strokeStyle=f.color;ctx.lineWidth=5*(1-u)+1;ctx.beginPath();ctx.arc(0,0,(6+u*52)*f.size,0,Math.PI*2);ctx.stroke();
-        ctx.strokeStyle=P.DEEP_INK;ctx.lineCap='round';ctx.lineWidth=4;
-        for(let k=0;k<12;k++){const a=k*Math.PI/6+.2,r0=(10+u*40)*f.size,r1=(26+u*66)*f.size;ctx.beginPath();ctx.moveTo(Math.cos(a)*r0,Math.sin(a)*r0);ctx.lineTo(Math.cos(a)*r1,Math.sin(a)*r1);ctx.stroke();}
-        ctx.restore();
-      // Domino captures already animate in the board cache, at their real
-      // tile coordinates. Do not render a second, detached square FX.
-      }else if(f.kind==='savedRipple'){
-        // White-gold SAVED pulse ripple across the rescued tiles.
-        ctx.save();ctx.translate(f.x,f.y);
-        ctx.globalAlpha=1-u;
-        ctx.strokeStyle=f.color;ctx.lineWidth=8*(1-u)+1.5;ctx.beginPath();ctx.arc(0,0,(14+u*86)*f.size,0,Math.PI*2);ctx.stroke();
-        ctx.strokeStyle=f.accent;ctx.lineWidth=5*(1-u)+1;ctx.beginPath();ctx.arc(0,0,(6+u*60)*f.size,0,Math.PI*2);ctx.stroke();
-        ctx.restore();
-      }else if(f.kind==='evoRing'){
-        // 0.35s upward cardstock aura ring on the evolving weapon.
-        ctx.save();ctx.translate(f.x,f.y-u*40);
-        const rx=(f.size*24)*(0.55+u*.75),ry=rx*.42;
-        ctx.globalAlpha=Math.min(1,(1-u)*1.5);
-        ctx.strokeStyle=f.accent;ctx.lineWidth=6*(1-u)+1.5;ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);ctx.stroke();
-        ctx.strokeStyle=f.color;ctx.lineWidth=4*(1-u)+1;ctx.beginPath();ctx.ellipse(0,20+u*30,rx*.78,ry*.78,0,0,Math.PI*2);ctx.stroke();
-        ctx.restore();
+      }else if(f.kind==='savedRipple'||f.kind==='evoRing'){
+        this.vfx.draw(ctx,'shockwave',f.x,f.y,190*f.size,0,u,f.color);
       }else if(f.kind==='hijackSnap'){
-        // Electric polarity-swap ring when Magnet steals a projectile.
-        ctx.save();ctx.translate(f.x,f.y);ctx.rotate(u*2.4);
-        ctx.globalAlpha=1-u;
-        ctx.strokeStyle=f.color;ctx.lineWidth=5;ctx.beginPath();ctx.arc(0,0,(14+u*30)*f.size,0,Math.PI*2);ctx.stroke();
-        ctx.strokeStyle=f.accent;ctx.lineWidth=3;ctx.lineJoin='miter';
-        for(let k=0;k<8;k++){const a=k*Math.PI/4;ctx.beginPath();ctx.moveTo(Math.cos(a)*16,Math.sin(a)*16);ctx.lineTo(Math.cos(a+.22)*26,Math.sin(a+.22)*26);ctx.lineTo(Math.cos(a-.14)*38,Math.sin(a-.14)*38);ctx.stroke();}
-        ctx.restore();
+        this.vfx.draw(ctx,'clash',f.x,f.y,130*f.size,u*2.4,u,f.color);
       }
+
     }
     ctx.restore();
   }

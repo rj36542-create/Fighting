@@ -1,8 +1,9 @@
+import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P, alpha as paintAlpha } from '../theme/palette';
 import type {MatchEngine} from '../physics/engine';
 import {CELLS,cellAt,CELL_W,CELL_H} from '../physics/boardGeometry';
 import {ARENA} from '../config/layout';
-import {bfs,crescentPoint,orbit} from '../sim/geometricMath';
+import {bfs,orbit} from '../sim/geometricMath';
 import {getCachedSprite,spriteUrl} from './spriteCache';
 import {rgbaHex} from './territoryTiles';
 import {roundRectPath} from './text';
@@ -28,7 +29,7 @@ function stroke(c:C,color:string,width:number){
 }
 const waveCount=new Uint8Array(4);
 const visibleRays:MatchEngine["chains"]["rays"]=[];
-export function drawChains(c:C,e:MatchEngine){
+export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
   c.save();c.beginPath();c.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);c.clip();
   c.lineCap='round';c.lineJoin='round';
   waveCount.fill(0);
@@ -41,12 +42,7 @@ export function drawChains(c:C,e:MatchEngine){
     c.save();c.globalCompositeOperation='source-over';c.globalAlpha=Math.min(1,(1-u)*4);
     if(w.kind==='sword'){
       const dist=Math.min(w.reach,age/.00045);
-      for(let k=1;k<=24;k++){
-        const a=crescentPoint(w,dist,(k-1)/24),b=crescentPoint(w,dist,k/24);
-        const width=1+Math.sin(Math.PI*(k-.5)/24)*13;
-        c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
-        c.strokeStyle=paintAlpha(P.BADGE_RED,0.2667);c.lineWidth=width*2.5;c.stroke();stroke(c,P.BADGE_RED,width);
-      }
+      vfx.draw(c,'slash',w.x+Math.cos(w.angle)*dist,w.y+Math.sin(w.angle)*dist,Math.max(110,w.width*2.8),w.angle,u,e.sideColors[w.side]);
     }else if(w.kind==='shield'&&w.cells){
       const count=Math.min(w.cells.length,Math.floor(age/.024)+1);
       c.beginPath();for(let j=Math.max(0,count-8);j<count;j++){
@@ -61,20 +57,13 @@ export function drawChains(c:C,e:MatchEngine){
     }else{
       const delay=w.kind==='poison'?.35:w.kind==='pulsar'?.12:0;
       const radius=age<delay?13+4*Math.sin(age*40):Math.min(w.reach+e.territory.tileW,Math.max(2,(age-delay)/(w.kind==='poison'||w.kind==='wildcard'?.028:.03)*e.territory.tileW));
-      if(w.kind==='hammer'||w.kind==='pulsar'){
-        // Layered die-cut shockwave. Keep a substantial ribbon thickness
-        // while fading; no hairline wire circles or real-time blur.
-        const width=w.kind==='pulsar'?23:17;
-        c.beginPath();c.arc(w.x+3,w.y+5,radius,0,Math.PI*2);
-        c.strokeStyle=P.NIGHT_TEAL_DEEP;c.lineWidth=width+4;c.stroke();
-        c.beginPath();c.arc(w.x,w.y,radius,0,Math.PI*2);
-        c.strokeStyle=P.ROOF_RUST;c.lineWidth=width+2;c.stroke();
-        c.strokeStyle=w.kind==='pulsar'?P.GOLD:P.HAMMER;c.lineWidth=width-2;c.stroke();
-        c.strokeStyle=P.MOON_CREAM;c.lineWidth=width*.38;c.stroke();
-      }else{
-        c.beginPath();c.arc(w.x,w.y,radius,0,Math.PI*2);
-        if(w.kind==='poison'&&age<delay){c.fillStyle=P.POISON;c.fill();}stroke(c,w.kind==='poison'?P.POISON:w.kind==='wildcard'?P.WILDCARD:P.GOLD,5);
-      }
+      const p=Math.max(0,Math.min(.999,(age-delay)/Math.max(.001,w.duration-delay)));
+      const extent=Math.max(100,2*(w.reach+e.territory.tileW));
+      if(age>=delay){
+        vfx.draw(c,'shockwave',w.x,w.y,extent,0,p,e.sideColors[w.side]);
+        vfx.draw(c,'smoke',w.x,w.y,Math.min(340,Math.max(120,radius*1.8)),0,p,'',.75);
+      }else vfx.draw(c,'clash',w.x,w.y,85,0,Math.min(.99,age/Math.max(.01,delay)),e.sideColors[w.side]);
+
     }
     c.restore();
   }
@@ -98,7 +87,7 @@ export function drawChains(c:C,e:MatchEngine){
     for(let i=0;i<rays.length;i+=step){
       const r=rays[i];c.save();
       c.fillStyle=P.WARM_PAPER;
-      for(let j=Math.max(1,r.vertices.length-2);j<r.vertices.length;j++){const v=r.vertices[j];c.beginPath();c.moveTo(v.x,v.y-6);c.lineTo(v.x+6,v.y);c.lineTo(v.x,v.y+6);c.lineTo(v.x-6,v.y);c.closePath();c.fill();}c.translate(r.x,r.y);
+      if(r.flash>0&&r.vertices.length>1){const v=r.vertices[r.vertices.length-1];vfx.draw(c,'clash',v.x,v.y,82,0,Math.max(0,1-r.flash/.25),e.sideColors[side]);}c.translate(r.x,r.y);
       const sprite=r.kind==='laser'||r.kind==='reversed'?null:getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
       if(sprite){
         const size=r.kind==='shard'?36:47;
