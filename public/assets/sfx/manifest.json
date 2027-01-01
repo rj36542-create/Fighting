@@ -1,0 +1,72 @@
+[
+  {
+    "id": "sfx_wall_bounce",
+    "src": "sfx_wall_bounce.ogg",
+    "role": "Outer wall clack",
+    "license": "CC0-1.0",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/wood_heavy_0.wav",
+    "conversion": "WAV to Ogg Vorbis"
+  },
+  {
+    "id": "sfx_border_hit_low",
+    "src": "sfx_border_hit_low.ogg",
+    "role": "Enemy border low thump",
+    "license": "CC0-1.0",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/punch_heavy_1.wav",
+    "conversion": "WAV to Ogg Vorbis"
+  },
+  {
+    "id": "sfx_border_hit_high",
+    "src": "sfx_border_hit_high.ogg",
+    "role": "Enemy border sharp chop",
+    "license": "CC0-1.0",
+    "creator": "Kenney",
+    "pack": "RPG sounds (50 sounds)",
+    "source": "https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/RPG%20sounds%20(50%20sounds)/chop.ogg",
+    "conversion": "Original Ogg"
+  },
+  {
+    "id": "sfx_clash",
+    "src": "sfx_clash.ogg",
+    "role": "Metallic weapon clash",
+    "license": "CC0-1.0",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/metal_heavy_1.wav",
+    "conversion": "WAV to Ogg Vorbis"
+  },
+  {
+    "id": "sfx_tile_pop",
+    "src": "sfx_tile_pop.ogg",
+    "role": "Chain capture click",
+    "license": "CC0-1.0",
+    "creator": "Kenney",
+    "pack": "UI sounds (50 sounds)",
+    "source": "https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/UI%20sounds%20(50%20sounds)/click2.ogg",
+    "conversion": "Original Ogg"
+  },
+  {
+    "id": "sfx_surge_stamp",
+    "src": "sfx_surge_stamp.ogg",
+    "role": "Surge stamp thud",
+    "license": "CC0-1.0",
+    "creator": "Kenney",
+    "pack": "RPG sounds (50 sounds)",
+    "source": "https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/RPG%20sounds%20(50%20sounds)/bookClose.ogg",
+    "conversion": "Original Ogg"
+  },
+  {
+    "id": "sfx_knockout",
+    "src": "sfx_knockout.ogg",
+    "role": "Knockout heavy impact",
+    "license": "CC0-1.0",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/punch_heavy_0.wav",
+    "conversion": "WAV to Ogg Vorbis"
+  }
+]
