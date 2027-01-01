@@ -1,4 +1,5 @@
-import { PALETTE } from '../config/palette';
+import { P, alpha as paintAlpha } from '../theme/palette';
+import { PALETTE } from '../theme/palette';
 import type { EngineEvent, FighterBody } from '../physics/engine';
 import { Rng } from '../physics/rng';
 import { drawText, type TextStyle } from './text';
@@ -105,7 +106,7 @@ function easeOutQuad(t: number): number {
 export class JuiceSystem {
   shake = 0;
   flash = 0;
-  flashColor = '#ffffff';
+  flashColor = P.WARM_PAPER;
   rings: Ring[] = [];
   sparks: Spark[] = [];
   private sparkPool:Spark[]=[];
@@ -115,7 +116,7 @@ export class JuiceSystem {
   orbs: DrainOrb[] = [];
   /** HUD pulse driven by tier-up / power tile. 0..1, decays in ~0.7 s. No text, no banner. */
   tierPulse = 0;
-  tierPulseColor = '#ffcf3f';
+  tierPulseColor = P.GOLD;
   private rng: Rng;
 
   constructor(seed: number) {
@@ -138,7 +139,7 @@ export class JuiceSystem {
     this.shake = Math.min(1.25, Math.max(this.shake, v));
   }
 
-  addFlash(alpha: number, color = '#ffffff'): void {
+  addFlash(alpha: number, color = P.WARM_PAPER): void {
     this.flash = Math.max(this.flash, alpha);
     this.flashColor = color;
   }
@@ -196,7 +197,7 @@ export class JuiceSystem {
 
   /** V2 KO celebration: burst of tumbling tabletop confetti + sparks. */
   confetti(x: number, y: number, count = 56): void {
-    const cols = ['#ffcf3f', '#ff5a4e', '#32d6ff', '#4ade80', '#c084fc', '#fff7e6'];
+    const cols = [P.GOLD, P.BURNT_ORANGE, P.DAGGER, P.CLONE, P.LIGHT_AQUA, P.WARM_PAPER];
     for (let i = 0; i < count; i++) {
       const a = this.rng.range(-Math.PI * 0.95, -Math.PI * 0.05);
       const sp = this.rng.range(320, 980);
@@ -248,7 +249,7 @@ export class JuiceSystem {
       });
     }
     // Puff ring + colour sparks.
-    this.addRing(body.x, body.y, body.radius * 0.4, body.radius * 3.4, 0.5, '#ffffff', 14);
+    this.addRing(body.x, body.y, body.radius * 0.4, body.radius * 3.4, 0.5, P.WARM_PAPER, 14);
     this.addRing(body.x, body.y, body.radius * 0.2, body.radius * 2.5, 0.65, body.accent, 10);
     this.sparkBurst(body.x, body.y, body.color, body.accent, 20, 220, 720);
   }
@@ -265,12 +266,12 @@ export class JuiceSystem {
         const tiles = ev.damage ?? 0;
         const kind = ev.kind ?? 'melee';
         const heavy = !!ev.heavy || tiles >= 12;
-        const color = kind === 'lava' ? PALETTE.lavaGlow : kind === 'beam' ? PALETTE.cyan : kind === 'venom' ? '#a3e635' : PALETTE.gold;
+        const color = kind === 'lava' ? PALETTE.lavaGlow : kind === 'beam' ? PALETTE.cyan : kind === 'venom' ? P.POISON : PALETTE.gold;
         if (kind !== 'lava' && kind !== 'venom' && kind !== 'aura') {
-          this.sparkBurst(x, y, color, '#ffffff', heavy ? 12 : 6, heavy ? 220 : 130, heavy ? 620 : 380);
-          this.addRing(x, y, heavy ? 16 : 10, heavy ? 92 : 54, 0.24, '#fff7e6', heavy ? 8 : 5);
+          this.sparkBurst(x, y, color, P.WARM_PAPER, heavy ? 12 : 6, heavy ? 220 : 130, heavy ? 620 : 380);
+          this.addRing(x, y, heavy ? 16 : 10, heavy ? 92 : 54, 0.24, P.WARM_PAPER, heavy ? 8 : 5);
         } else if (kind === 'lava') {
-          this.sparkBurst(x, y, PALETTE.lavaGlow, '#ffe066', 4, 70, 220);
+          this.sparkBurst(x, y, PALETTE.lavaGlow, P.MOON_CREAM, 4, 70, 220);
         }
         const shake = kind === 'slam' ? 0.56 : heavy ? 0.38 : Math.min(0.24, 0.08 + tiles * 0.008);
         if (kind !== 'lava' && kind !== 'venom' && kind !== 'aura') this.addShake(shake);
@@ -282,29 +283,29 @@ export class JuiceSystem {
         this.addShake(0.66);
         this.addFlash(0.16);
         this.addRing(x, y, 20, 190, 0.46, PALETTE.gold, 14);
-        this.addRing(x, y, 10, 120, 0.34, '#ffffff', 8);
-        this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 18, 220, 700);
+        this.addRing(x, y, 10, 120, 0.34, P.WARM_PAPER, 8);
+        this.sparkBurst(x, y, PALETTE.gold, P.WARM_PAPER, 18, 220, 700);
         break;
       }
       case 'parry': {
-        this.addRing(x, y, 12, 118, 0.34, '#c7d2fe', 14);
-        this.addRing(x, y, 6, 68, 0.26, '#ffffff', 8);
+        this.addRing(x, y, 12, 118, 0.34, P.WARM_PAPER, 14);
+        this.addRing(x, y, 6, 68, 0.26, P.WARM_PAPER, 8);
         this.addRing(x, y, 4, 36, 0.2, PALETTE.gold, 6);
-        this.sparkBurst(x, y, '#c7d2fe', '#ffffff', 18, 180, 560);
-        this.sparkBurst(x, y, PALETTE.gold, '#fff7e6', 8, 90, 300);
-        this.addFlash(0.14, '#e0e7ff');
+        this.sparkBurst(x, y, P.WARM_PAPER, P.WARM_PAPER, 18, 180, 560);
+        this.sparkBurst(x, y, PALETTE.gold, P.WARM_PAPER, 8, 90, 300);
+        this.addFlash(0.14, P.WARM_PAPER);
         this.addShake(0.36);
         break;
       }
       case 'reflect': {
         this.addRing(x, y, 10, 80, 0.3, PALETTE.cyan, 8);
-        this.sparkBurst(x, y, PALETTE.cyan, '#ffffff', 6, 130, 340);
+        this.sparkBurst(x, y, PALETTE.cyan, P.WARM_PAPER, 6, 130, 340);
         break;
       }
       case 'wall_bounce': {
         const power = ev.damage ?? 0;
         if (power > 140) {
-          this.addRing(x, y, 8, 54 + Math.min(70, power * 0.12), 0.26, '#fff1c2', 6);
+          this.addRing(x, y, 8, 54 + Math.min(70, power * 0.12), 0.26, P.MOON_CREAM, 6);
           if (power > 320) this.addShake(Math.min(0.3, power * 0.0006));
         }
         break;
@@ -312,46 +313,46 @@ export class JuiceSystem {
       case 'clash': {
         this.addShake(0.3);
         this.addRing(x, y, 14, 120, 0.3, PALETTE.gold, 10);
-        this.sparkBurst(x, y, PALETTE.gold, '#ffffff', 12, 180, 480);
+        this.sparkBurst(x, y, PALETTE.gold, P.WARM_PAPER, 12, 180, 480);
         break;
       }
       case 'ricochet': {
         this.addShake(0.3);
         this.addRing(x, y, 10, 110, 0.32, PALETTE.cyan, 9);
-        this.sparkBurst(x, y, PALETTE.cyan, '#ffffff', 10, 200, 520);
+        this.sparkBurst(x, y, PALETTE.cyan, P.WARM_PAPER, 10, 200, 520);
         break;
       }
       case 'clone_spawn': {
-        this.addRing(x, y, 6, 38, 0.20, '#a7f7ff', 3);
+        this.addRing(x, y, 6, 38, 0.20, P.WARM_PAPER, 3);
         break;
       }
       case 'mini_ko': {
         // Mini eliminations can occur hundreds of times. They must never
         // allocate long-lived purple KO debris; only bounded tiny pops.
-        this.sparkBurst(x,y,ev.kind==='bat'?'#ff8da6':'#8ef5ff','#fff',3,65,170);
-        this.addRing(x,y,3,24,.14,'#f5ffff',2);
+        this.sparkBurst(x,y,ev.kind==='bat'?P.MOON_CREAM:P.LIGHT_AQUA,P.WARM_PAPER,3,65,170);
+        this.addRing(x,y,3,24,.14,P.WARM_PAPER,2);
         break;
       }
       case 'power_double': {
         // Tier-up: HUD pulse + radial ring on every fighter. No giant banner and no float text.
         this.tierPulse = 1;
-        this.tierPulseColor = '#ffcf3f';
-        this.addFlash(0.2, '#ffcf3f');
+        this.tierPulseColor = P.GOLD;
+        this.addFlash(0.2, P.GOLD);
         this.addShake(0.58);
         break;
       }
       case 'power_tile_spawn': {
-        this.addRing(x, y, 8, 74, 0.36, '#ffcf3f', 8);
-        this.sparkBurst(x, y, '#ffcf3f', '#ffffff', 10, 110, 320);
+        this.addRing(x, y, 8, 74, 0.36, P.GOLD, 8);
+        this.sparkBurst(x, y, P.GOLD, P.WARM_PAPER, 10, 110, 320);
         break;
       }
       case 'power_tile_collect': {
         const isNova = ev.kind === 'nova_cross';
         const isOver = ev.kind === 'overclock';
-        const col = isOver ? '#38bdf8' : isNova ? '#e879f9' : '#ffcf3f';
+        const col = isOver ? P.DAGGER : isNova ? P.WARM_PAPER : P.GOLD;
         this.addRing(x, y, 18, 210, 0.48, col, 14);
-        this.addRing(x, y, 10, 130, 0.35, '#ffffff', 8);
-        this.sparkBurst(x, y, col, '#ffffff', 24, 210, 720);
+        this.addRing(x, y, 10, 130, 0.35, P.WARM_PAPER, 8);
+        this.sparkBurst(x, y, col, P.WARM_PAPER, 24, 210, 720);
         this.addShake(0.5);
         this.addFlash(0.14, col);
         this.tierPulse = Math.max(this.tierPulse, 0.85);
@@ -360,7 +361,7 @@ export class JuiceSystem {
       }
       case 'crate_collect': {
         this.addRing(x, y, 16, 170, 0.5, PALETTE.gold, 12);
-        this.sparkBurst(x, y, PALETTE.gold, '#fff7e6', 20, 200, 640);
+        this.sparkBurst(x, y, PALETTE.gold, P.WARM_PAPER, 20, 200, 640);
         this.addShake(0.4);
         break;
       }
@@ -368,12 +369,12 @@ export class JuiceSystem {
         break;
       }
       case 'sudden_death': {
-        this.addFlash(0.28, '#ff5a4e');
+        this.addFlash(0.28, P.BURNT_ORANGE);
         this.addShake(0.8);
         break;
       }
       case 'damage_scale': {
-        this.addFlash(0.2, '#ffcf3f');
+        this.addFlash(0.2, P.GOLD);
         this.addShake(0.55);
         break;
       }
@@ -382,17 +383,17 @@ export class JuiceSystem {
         break;
       }
       case 'weapon_swap': {
-        this.addRing(x, y, 12, 92, 0.36, '#a5f3fc', 8);
+        this.addRing(x, y, 12, 92, 0.36, P.WARM_PAPER, 8);
         break;
       }
       case 'scale': {
-        this.addRing(x, y - 10, 12, 70, 0.32, '#fff1b8', 6);
+        this.addRing(x, y - 10, 12, 70, 0.32, P.MOON_CREAM, 6);
         this.tierPulse = Math.max(this.tierPulse, 0.7);
-        this.tierPulseColor = '#fff1b8';
+        this.tierPulseColor = P.MOON_CREAM;
         break;
       }
       case 'repel': {
-        this.addRing(x, y, 30, 220, 0.36, '#a78bfa', 10);
+        this.addRing(x, y, 30, 220, 0.36, P.LIGHT_AQUA, 10);
         this.addShake(0.26);
         break;
       }
@@ -409,7 +410,7 @@ export class JuiceSystem {
               ty: ev.toY + this.rng.range(-14, 14),
               life: 0.42 + i * 0.05,
               maxLife: 0.42 + i * 0.05,
-              color: i === 0 ? '#ff6b6b' : '#ffb3c1',
+              color: i === 0 ? P.BURNT_ORANGE : P.MOON_CREAM,
             });
           }
         }
@@ -417,14 +418,14 @@ export class JuiceSystem {
       }
       case 'shockwave': {
         const isCounter = ev.kind === 'counter';
-        this.addRing(x, y, isCounter ? 24 : 16, isCounter ? 280 : 185, 0.42, isCounter ? '#a5b4fc' : PALETTE.gold, isCounter ? 14 : 11);
-        this.addRing(x, y, 8, isCounter ? 160 : 110, 0.32, '#ffffff', 6);
-        this.sparkBurst(x, y, isCounter ? '#a5b4fc' : PALETTE.gold, '#ffffff', isCounter ? 16 : 12, 180, 520);
+        this.addRing(x, y, isCounter ? 24 : 16, isCounter ? 280 : 185, 0.42, isCounter ? P.LIGHT_AQUA : PALETTE.gold, isCounter ? 14 : 11);
+        this.addRing(x, y, 8, isCounter ? 160 : 110, 0.32, P.WARM_PAPER, 6);
+        this.sparkBurst(x, y, isCounter ? P.LIGHT_AQUA : PALETTE.gold, P.WARM_PAPER, isCounter ? 16 : 12, 180, 520);
         this.addShake(isCounter ? 0.58 : 0.45);
         break;
       }
       case 'dot': {
-        if (ev.kind === 'venom' && this.rng.chance(0.35)) this.sparkBurst(x, y, '#a3e635', '#ecfccb', 2, 40, 130);
+        if (ev.kind === 'venom' && this.rng.chance(0.35)) this.sparkBurst(x, y, P.POISON, P.WARM_PAPER, 2, 40, 130);
         break;
       }
       case 'ko': {
@@ -578,7 +579,7 @@ export class JuiceSystem {
       if (f.y < f.floorY + 20) {
         const height = Math.max(0, f.floorY - f.y);
         const shAlpha = Math.max(0, 0.3 - height * 0.00035);
-        ctx.fillStyle = `rgba(15, 20, 30, ${shAlpha})`;
+        ctx.fillStyle = paintAlpha(P.DEEP_INK,shAlpha);
         ctx.beginPath();
         ctx.ellipse(f.x, f.floorY + 8, s * 0.9, s * 0.34, 0, 0, Math.PI * 2);
         ctx.fill();

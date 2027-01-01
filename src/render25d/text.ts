@@ -1,3 +1,4 @@
+import { P } from '../theme/palette';
 import { FONT } from '../config/typography';
 
 export type FontRole = keyof typeof FONT;
@@ -37,10 +38,10 @@ function resolve(style: TextStyle): ResolvedTextStyle {
     size: style.size,
     role: style.role ?? 'display',
     weight: style.weight ?? DEFAULT_WEIGHT[style.role ?? 'display'],
-    fill: style.fill ?? '#ffffff',
-    stroke: style.stroke ?? '#141824',
+    fill: style.fill ?? P.WARM_PAPER,
+    stroke: style.stroke ?? P.DEEP_INK,
     strokeWidth: style.strokeWidth ?? 0,
-    shadow: style.shadow === undefined ? { dx: 0, dy: 5, color: '#141824' } : style.shadow,
+    shadow: style.shadow === undefined ? { dx: 0, dy: 5, color: P.DEEP_INK } : style.shadow,
     align: style.align ?? 'center',
     baseline: style.baseline ?? 'middle',
     letterSpacing: style.letterSpacing ?? '0px',
@@ -170,7 +171,7 @@ export function drawCard(
   ctx.globalAlpha = opts.alpha ?? 1;
   if (sy !== 0 || sx !== 0) {
     roundRectPath(ctx, x + sx, y + sy, w, h, r);
-    ctx.fillStyle = opts.shadowColor ?? '#0a0d16';
+    ctx.fillStyle = opts.shadowColor ?? P.DEEP_INK;
     ctx.fill();
   }
   roundRectPath(ctx, x, y, w, h, r);
@@ -178,7 +179,7 @@ export function drawCard(
   ctx.fill();
   if (sw > 0) {
     ctx.lineWidth = sw;
-    ctx.strokeStyle = opts.stroke ?? '#141824';
+    ctx.strokeStyle = opts.stroke ?? P.DEEP_INK;
     ctx.lineJoin = 'round';
     ctx.stroke();
   }

@@ -1,3 +1,4 @@
+import { P, alpha as paintAlpha } from '../theme/palette';
 import {CELLS,cellAt} from '../physics/boardGeometry';
 import {BoardCache} from './tileAtlas';
 import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
@@ -89,7 +90,7 @@ export class WorldRenderer {
     // 2. Square Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine);
     if(engine.arenaSurge?.kind==='neon_blackout'){
-      ctx.save();ctx.fillStyle='rgba(3,5,13,.29)';ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
+      ctx.save();ctx.fillStyle=paintAlpha(P.DEEP_INK,.29);ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
       this.grid.frontline(ctx);
     }
     this.drawTrails(ctx, engine, engine.time);
@@ -130,7 +131,7 @@ export class WorldRenderer {
       ctx.beginPath();
       ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = P.WARM_PAPER;
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(b.x, b.y, r * 0.82, 0, Math.PI * 2);
@@ -156,7 +157,7 @@ export class WorldRenderer {
       // The weapon pivot belongs to the simulation point. The arena clip
       // trims edge-reaching blades and trails without shifting their anchor.
       drawFighter(ctx,b,time);
-      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48,role:'display',weight:800,fill:'#ffffff',stroke:'#211332',strokeWidth:7,shadow:{dx:0,dy:3,color:'#ad88ff'}});
+      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48,role:'display',weight:800,fill:P.WARM_PAPER,stroke:P.NIGHT_TEAL_DEEP,strokeWidth:7,shadow:{dx:0,dy:3,color:P.LIGHT_AQUA}});
     }
 
 
@@ -175,14 +176,14 @@ export class WorldRenderer {
     const o=e.frontlineOrb;
     if(o){
       ctx.save();const r=22+3*Math.sin(time*12);
-      ctx.fillStyle='#fbb429';ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.fill();
-      ctx.strokeStyle='#fff7df';ctx.lineWidth=3;ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.stroke();
-      ctx.strokeStyle='#ffd65a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(o.x,o.y,r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*clamp((o.expires-e.time)/5,0,1));ctx.stroke();
+      ctx.fillStyle=P.GOLD;ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=3;ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.stroke();
+      ctx.strokeStyle=P.GOLD;ctx.lineWidth=4;ctx.beginPath();ctx.arc(o.x,o.y,r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*clamp((o.expires-e.time)/5,0,1));ctx.stroke();
       ctx.restore();
     }
     if(e.overdriveSide!==null)for(const b of e.bodies){
       if(!b.alive||b.side!==e.overdriveSide||b.role!=='primary')continue;
-      ctx.save();ctx.strokeStyle='#ffe4a6';ctx.shadowColor='#ffc83b';ctx.lineWidth=4;ctx.setLineDash([11,9]);ctx.lineDashOffset=-time*48;
+      ctx.save();ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=4;ctx.setLineDash([11,9]);ctx.lineDashOffset=-time*48;
       ctx.beginPath();ctx.arc(b.x,b.y,b.radius*1.5+5*Math.sin(time*8),0,Math.PI*2);ctx.stroke();ctx.restore();
     }
   }
@@ -205,7 +206,7 @@ export class WorldRenderer {
           const alpha=Math.max(0,1-(time-p1.t)/(.22+Math.min(.18,Math.log1p(b.baseSpeed/500)*.08)))*(i/b.trail.length);
           if(alpha<=0.02)continue;
           ctx.globalAlpha=Math.min(1,alpha*(boost>1.05?.95:.6)*bright);ctx.lineWidth=2+alpha*(6+Math.min(8,Math.log1p(b.baseSpeed/400)*2))*Math.min(1.9,boost*bright);
-          ctx.shadowColor=b.color;
+          
           ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
         }
       }
@@ -230,11 +231,11 @@ export class WorldRenderer {
         const dir = s.angle + Math.sin(time*19+s.uid)*.12;
         const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
         ctx.save();
-        ctx.strokeStyle=s.hijacked?'#989cff':'#dc1649';ctx.lineWidth=3;
+        ctx.strokeStyle=s.hijacked?P.LIGHT_AQUA:P.BADGE_RED;ctx.lineWidth=3;
         ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-Math.cos(s.angle)*18,s.y-Math.sin(s.angle)*18);ctx.stroke();
         ctx.globalCompositeOperation='source-over';ctx.translate(s.x,s.y);ctx.rotate(dir+Math.PI/2);
         ctx.scale(sc * flap, sc);
-        if(s.mega>1||s.hijacked){ctx.shadowColor=s.color;}
+        if(s.mega>1||s.hijacked){}
         ctx.drawImage(spr,-25,-25,50,50);
         ctx.restore();
       }
@@ -249,7 +250,7 @@ export class WorldRenderer {
       const u=(f.t-f.delay)/(f.life-f.delay||1);
       ctx.globalAlpha=1-u;
       if(f.kind==='crack'){
-        ctx.strokeStyle='#ffd15a';ctx.lineWidth=4;ctx.beginPath();
+        ctx.strokeStyle=P.GOLD;ctx.lineWidth=4;ctx.beginPath();
         for(let i=0;i<5;i++){
           const a=f.angle+i*1.257;
           ctx.moveTo(f.x,f.y);
@@ -269,7 +270,7 @@ export class WorldRenderer {
         // Fading board imprint: scorch/crease mark on captured tiles (1.5s).
         ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
         ctx.globalAlpha=(1-u)*.42;ctx.fillStyle=f.color;ctx.strokeStyle=f.accent;ctx.lineCap='round';
-        if(f.accent==='#ff4255'){
+        if(f.accent===P.BADGE_RED){
           // Sword slash crease.
           ctx.lineWidth=7*(1-u*.6);ctx.beginPath();ctx.moveTo(-26*f.size,10*f.size);ctx.lineTo(26*f.size,-10*f.size);ctx.stroke();
           ctx.lineWidth=3*(1-u*.6);ctx.beginPath();ctx.moveTo(-16*f.size,14*f.size);ctx.lineTo(18*f.size,-2*f.size);ctx.stroke();
@@ -288,7 +289,7 @@ export class WorldRenderer {
         ctx.globalAlpha=Math.min(1,(1-u)*1.4);
         ctx.beginPath();
         for(let k=0;k<8;k++){const a=k*Math.PI/4,rr=k%2?rin:R;const px=Math.cos(a)*rr,py=Math.sin(a)*rr;if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
-        ctx.closePath();ctx.fillStyle=f.color;ctx.fill();ctx.strokeStyle='#211820';ctx.lineWidth=4.5;ctx.lineJoin='miter';ctx.stroke();
+        ctx.closePath();ctx.fillStyle=f.color;ctx.fill();ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=4.5;ctx.lineJoin='miter';ctx.stroke();
         ctx.beginPath();ctx.arc(0,0,R*.34,0,Math.PI*2);ctx.fillStyle=f.accent;ctx.fill();
         ctx.restore();
       }else if(f.kind==='clutchBurst'){
@@ -297,7 +298,7 @@ export class WorldRenderer {
         ctx.globalAlpha=1-u;ctx.strokeStyle=f.accent;ctx.lineWidth=9*(1-u)+1;
         ctx.beginPath();ctx.arc(0,0,(12+u*74)*f.size,0,Math.PI*2);ctx.stroke();
         ctx.strokeStyle=f.color;ctx.lineWidth=5*(1-u)+1;ctx.beginPath();ctx.arc(0,0,(6+u*52)*f.size,0,Math.PI*2);ctx.stroke();
-        ctx.strokeStyle='#211820';ctx.lineCap='round';ctx.lineWidth=4;
+        ctx.strokeStyle=P.DEEP_INK;ctx.lineCap='round';ctx.lineWidth=4;
         for(let k=0;k<12;k++){const a=k*Math.PI/6+.2,r0=(10+u*40)*f.size,r1=(26+u*66)*f.size;ctx.beginPath();ctx.moveTo(Math.cos(a)*r0,Math.sin(a)*r0);ctx.lineTo(Math.cos(a)*r1,Math.sin(a)*r1);ctx.stroke();}
         ctx.restore();
       // Domino captures already animate in the board cache, at their real
@@ -346,7 +347,7 @@ export class WorldRenderer {
     ctx.save();
     if (b.overclockTimer > 0) {
       const pulse = 0.55 + 0.45 * Math.sin(time * 16);
-      ctx.strokeStyle = rgbaHex('#38bdf8', 0.42 + pulse * 0.35);
+      ctx.strokeStyle = rgbaHex(P.DAGGER, 0.42 + pulse * 0.35);
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.radius + 13 + pulse * 4, 0, Math.PI * 2);
@@ -363,7 +364,7 @@ export class WorldRenderer {
       const y2 = b.y + Math.sin(dir) * len;
 
       ctx.globalAlpha = Math.min(0.85, 0.28 + strength * 0.55);
-      ctx.strokeStyle = b.aiLocked ? '#38bdf8' : b.accent;
+      ctx.strokeStyle = b.aiLocked ? P.DAGGER : b.accent;
       ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.setLineDash([12, 9]);
@@ -375,7 +376,7 @@ export class WorldRenderer {
 
       // Aim chevron tip.
       ctx.setLineDash([]);
-      ctx.fillStyle = b.aiLocked ? '#38bdf8' : '#ffcf3f';
+      ctx.fillStyle = b.aiLocked ? P.DAGGER : P.GOLD;
       ctx.beginPath();
       const head = 11;
       ctx.moveTo(x2 + Math.cos(dir) * head, y2 + Math.sin(dir) * head);

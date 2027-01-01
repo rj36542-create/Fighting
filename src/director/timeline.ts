@@ -1,3 +1,4 @@
+import { P } from '../theme/palette';
 import {chainPitch} from '../audio/crispSynthEngine';
 import { SfxEngine, type SfxType } from '../audio/sfxEngine';
 import { DT, DIRECTOR } from '../config/layout';
@@ -625,7 +626,7 @@ export class Director {
   }
 
   private bannerForEvent(ev: EngineEvent): void {
-    if(ev.type==='surge_start')this.addBanner('surge_start',SURGE_LABELS[ev.value as ArenaSurgeKind],undefined,'#85e9ff',1.2);
+    if(ev.type==='surge_start')this.addBanner('surge_start',SURGE_LABELS[ev.value as ArenaSurgeKind],undefined,P.LIGHT_AQUA,1.2);
     if(ev.type==='sudden_death')this.setMicro(.55);
   }
 

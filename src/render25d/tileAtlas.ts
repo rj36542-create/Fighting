@@ -1,3 +1,4 @@
+import { P, alpha as paintAlpha } from '../theme/palette';
 import {SIGNATURE_COLORS} from '../fighters/colors';
 import {ARENA_GRID as G} from '../config/layout';
 import {CELLS} from '../physics/boardGeometry';
@@ -12,7 +13,7 @@ const Face= {
   ARMORED:TileFace.ARMORED, UNSTABLE_CUT:TileFace.UNSTABLE_CUT,
   LOCKED_WALL:TileFace.LOCKED_WALL,
 };
-const cream='#F6F1E7', ink='#211820';
+const cream=P.WARM_PAPER, ink=P.DEEP_INK;
 const S=G.cellW,H=G.cellH,W=G.cols;
 const LIP=4.5,RIM=1.5;
 const atlas=new Map<string,HTMLCanvasElement>();
@@ -59,7 +60,7 @@ function sheet(color:string,dark:string){
     c.save();c.translate(k*S,0);
     c.fillStyle=ink;c.fillRect(0,0,S,H);
     box(.65,.65,S-1.3,H-1.3,3.5,dark);
-    box(.65,.65,S-1.3,H-LIP,3.5,'#fff8da95');
+    box(.65,.65,S-1.3,H-LIP,3.5,paintAlpha(P.WARM_PAPER,0.5843));
     box(RIM,RIM,S-2.4,H-LIP-RIM,2.8,k===Face.LOCKED_WALL?dark:color);
     c.save();c.clip();const g=paperGrainPattern(c);
     if(g){c.globalAlpha=.05;c.fillStyle=g;c.fillRect(0,0,S,H);}c.restore();
@@ -69,27 +70,27 @@ function sheet(color:string,dark:string){
       c.drawImage(makeTinted(template,k===Face.LOCKED_WALL?dark:color),0,0);
     }
     if(k===Face.ARMORED&&!template){
-      c.strokeStyle='#a7e3e8';c.lineWidth=1.7;c.strokeRect(6,6,S-12,H-14);
-      c.fillStyle='#dfffff';
+      c.strokeStyle=P.LIGHT_AQUA;c.lineWidth=1.7;c.strokeRect(6,6,S-12,H-14);
+      c.fillStyle=P.WARM_PAPER;
       for(const x of [8,S-11])for(const y of [8,H-14])c.fillRect(x,y,3,3);
     }else if(k===Face.LOCKED_WALL&&!template){
       // Recessed dark cardstock plate with a lit bevel and four inset bolts.
-      box(4,4,S-8,H-10,3,'#15101688');
+      box(4,4,S-8,H-10,3,paintAlpha(P.DEEP_INK,0.5333));
       box(6,6,S-12,H-14,2.5,dark);
-      c.strokeStyle='#f6f1e744';c.lineWidth=1.5;c.beginPath();
+      c.strokeStyle=paintAlpha(P.WARM_PAPER,0.2667);c.lineWidth=1.5;c.beginPath();
       c.moveTo(7,H-10);c.lineTo(7,7);c.lineTo(S-7,7);c.stroke();
-      c.strokeStyle='#120d11aa';c.beginPath();
+      c.strokeStyle=paintAlpha(P.DEEP_INK,0.6667);c.beginPath();
       c.moveTo(S-7,8);c.lineTo(S-7,H-10);c.lineTo(7,H-10);c.stroke();
       for(const x of [10,S-10])for(const y of [10,H-13]){
-        c.fillStyle='#161016';c.beginPath();c.arc(x,y,2.7,0,2*Math.PI);c.fill();
-        c.fillStyle='#f6f1e76b';c.beginPath();c.arc(x-.6,y-.6,1.3,0,2*Math.PI);c.fill();
+        c.fillStyle=P.DEEP_INK;c.beginPath();c.arc(x,y,2.7,0,2*Math.PI);c.fill();
+        c.fillStyle=paintAlpha(P.WARM_PAPER,0.4196);c.beginPath();c.arc(x-.6,y-.6,1.3,0,2*Math.PI);c.fill();
       }
     }else if(k===Face.UNSTABLE_CUT&&!template){
       c.setLineDash([5,4]);c.strokeStyle=cream;c.lineWidth=2;
       c.beginPath();c.roundRect(3,3,S-6,H-8,3);c.stroke();
     }
     if(k===Face.FLIP_FLASH){
-      c.fillStyle='#F6F1E748';c.fillRect(2,2,S-4,H-6);
+      c.fillStyle=paintAlpha(P.WARM_PAPER,0.2824);c.fillRect(2,2,S-4,H-6);
     }
     c.restore();
   }
@@ -170,11 +171,11 @@ export class BoardCache {
       const f=Math.min(1,Math.max(t.flipTimers[i]/FLIP_TIME,(t.reconnectTimers[i]-.23)/.11));
       // Small filled slap-pop at the real cell, never a detached square.
       const scale=1+.08*f*f,w=S*scale,h=H*scale,x=p.x-w/2,y=p.y-h/2;
-      c.save();c.globalAlpha=f*.38;c.fillStyle='#180e12';c.fillRect(x+2,y+2,w,h);c.restore();
+      c.save();c.globalAlpha=f*.38;c.fillStyle=P.DEEP_INK;c.fillRect(x+2,y+2,w,h);c.restore();
       c.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,w,h);
       c.save();c.globalAlpha=.45*f;c.fillStyle=cream;c.fillRect(x+2,y+2,w-4,h-LIP);c.restore();
     }
-    c.save();c.translate(2,3);c.lineWidth=4;c.strokeStyle='#23131865';c.stroke(this.outlines);c.restore();
+    c.save();c.translate(2,3);c.lineWidth=4;c.strokeStyle=paintAlpha(P.DEEP_INK,0.3961);c.stroke(this.outlines);c.restore();
     this.frontline(c);c.restore();
   }
 }

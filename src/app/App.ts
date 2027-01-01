@@ -1,3 +1,4 @@
+import { P, alpha as paintAlpha } from '../theme/palette';
 import { gsap } from 'gsap';
 import { nativeVideo, recordVideo, recordNativeVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
 import { POWER_LABELS } from '../fighters/powerLabels';
@@ -348,7 +349,7 @@ export class App {
           h('span', { class: 'vs-mark' }, 'VS'),
           this.fighterBadge(defB, ranks.get(defB.id)),
         ),
-        h('div', { class: 'next-chaos' }, h('span', { class: 'dot', style: { background: '#ffcf3f' } }), `${chaos.name}`),
+        h('div', { class: 'next-chaos' }, h('span', { class: 'dot', style: { background: P.GOLD } }), `${chaos.name}`),
         h('p', { class: 'tiny muted' }, chaos.description),
         h(
           'button',
@@ -446,7 +447,7 @@ export class App {
   /** Real weapon emblem sprite (game-icons.net SVG) inside a colored arcade ring. */
   private emblemEl(def: Pick<FighterDef, 'color' | 'accent' | 'archetype'> | undefined, size = 28, fallbackArchetype = 'wildcard'): HTMLElement {
     const arch = def?.archetype ?? fallbackArchetype;
-    const color = def?.color ?? '#facc15';
+    const color = def?.color ?? P.GOLD;
     return h(
       'span',
       {
@@ -515,7 +516,7 @@ export class App {
           h('span', { class: `mu-badge ${cls}` }, h('b', null, k), h('span', null, v));
         return h(
           'div',
-          { class: `mu-side ${slot} ${active ? 'active-slot' : ''}`, style:{borderColor:def.color,background:`linear-gradient(180deg,${def.color}33,#090c14)`} },
+          { class: `mu-side ${slot} ${active ? 'active-slot' : ''}`, style:{borderColor:def.color,background:paintAlpha(def.color,.22)} },
           h(
             'div',
             { class: 'mu-hero' },
@@ -593,7 +594,7 @@ export class App {
             {
               class: `pick-card ${selected ? 'selected' : ''} ${otherSelected ? 'other-slot' : ''}`,
               type: 'button',
-              style: selected?{borderColor:def.color,background:`linear-gradient(180deg,${def.color}44,#101622)`}: {},
+              style: selected?{borderColor:def.color,background:paintAlpha(def.color,.22)}: {},
               onClick: () => {
                 this.unlockAudio();
                 this.sandbox[key] = def.id;
@@ -758,7 +759,7 @@ export class App {
             'div',
             { class: `lb-row ${e.rank <= 3 ? `top top-${e.rank}` : ''}` },
             h('span', { class: 'lb-rank' }, String(e.rank)),
-            this.emblemEl(getFighter(e.id) ?? { color: e.color ?? '#facc15', accent: e.accent ?? '#fff4b8', archetype: 'wildcard' } as FighterDef, 34),
+            this.emblemEl(getFighter(e.id) ?? { color: e.color ?? P.GOLD, accent: e.accent ?? P.MOON_CREAM, archetype: 'wildcard' } as FighterDef, 34),
             h(
               'span',
               { class: 'lb-main' },
@@ -833,7 +834,7 @@ export class App {
             h(
               'div',
               { class: 'saved-row' },
-              this.emblemEl({ color: entry.color ?? '#facc15', accent: entry.accent ?? '#fff4b8', archetype: 'wildcard' } as FighterDef, 26, entry.archetype ?? 'wildcard'),
+              this.emblemEl({ color: entry.color ?? P.GOLD, accent: entry.accent ?? P.MOON_CREAM, archetype: 'wildcard' } as FighterDef, 26, entry.archetype ?? 'wildcard'),
               h('span', { class: 'saved-main' }, h('span', { class: 'saved-name' }, entry.name ?? 'FAN FIGHTER'), h('span', { class: 'tiny muted' }, `${entry.archetype ?? 'melee'} · ${entry.hook ?? ''}`)),
               h('button', { class: 'icon-btn danger', type: 'button', 'aria-label': `Delete ${entry.name}`, onClick: () => this.deleteCustom(i) }, svgIcon(ICONS.trash, '0 0 24 24', 20)),
             ),
@@ -861,8 +862,8 @@ export class App {
       const archSelect = h('select', { class: 'text-input' }, ...CUSTOM_ARCHETYPES.map((o) => h('option', { value: o.value }, o.label)));
       const scaleSelect = h('select', { class: 'text-input' }, ...SCALING_OPTIONS.map((o) => h('option', { value: o.value }, o.label)));
       const perHitInput = h('input', { class: 'text-input', type: 'number', value: '2', min: '1', max: '6', step: '1' });
-      const colorInput = h('input', { class: 'color-input', type: 'color', value: '#38bdf8', 'aria-label': 'Body colour' });
-      const accentInput = h('input', { class: 'color-input', type: 'color', value: '#e0f7ff', 'aria-label': 'Accent colour' });
+      const colorInput = h('input', { class: 'color-input', type: 'color', value: P.DAGGER, 'aria-label': 'Body colour' });
+      const accentInput = h('input', { class: 'color-input', type: 'color', value: P.WARM_PAPER, 'aria-label': 'Accent colour' });
 
       const field = (label: string, input: Node, hint?: string): HTMLElement =>
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input, hint ? h('span', { class: 'tiny muted' }, hint) : null);

@@ -1,3 +1,4 @@
+import { P } from '../theme/palette';
 /** Shared fighter, weapon, chaos and buff types. */
 
 export const ARCHETYPE_IDS = [
@@ -198,11 +199,11 @@ export interface PowerBuffDef {
 }
 
 export const POWER_BUFFS: readonly PowerBuffDef[] = [
-  { id: 'giant', name: 'GIANT WEAPON', description: '2x weapon size', color: '#ffcf3f' },
-  { id: 'triple', name: 'TRIPLE THREAT', description: '3x weapons and shots', color: '#32d6ff' },
-  { id: 'vampire', name: 'VAMPIRE LIFESTEAL', description: 'heal 40% of damage dealt', color: '#ff5a4e' },
-  { id: 'berserk', name: 'BERSERK SPEED', description: '+45% speed and +25% damage', color: '#ff8a2a' },
-  { id: 'shield_recharge', name: 'SHIELD RECHARGE', description: '35 HP shield that recharges', color: '#818cf8' },
+  { id: 'giant', name: 'GIANT WEAPON', description: '2x weapon size', color: P.GOLD },
+  { id: 'triple', name: 'TRIPLE THREAT', description: '3x weapons and shots', color: P.DAGGER },
+  { id: 'vampire', name: 'VAMPIRE LIFESTEAL', description: 'heal 40% of damage dealt', color: P.BURNT_ORANGE },
+  { id: 'berserk', name: 'BERSERK SPEED', description: '+45% speed and +25% damage', color: P.BURNT_ORANGE },
+  { id: 'shield_recharge', name: 'SHIELD RECHARGE', description: '35 HP shield that recharges', color: P.LIGHT_AQUA },
 ] as const;
 
 export function getPowerBuff(id: PowerBuffId): PowerBuffDef {

@@ -1,3 +1,4 @@
+import { P } from '../theme/palette';
 // Boot-time offscreen sprite pre-cache for the 2.5D fighter tokens, weapon sprites and projectiles.
 // Every SVG in public/assets/{fighters,weapons,projectiles} is decoded once into an ImageBitmap /
 // offscreen canvas so the 60 FPS render loop and the 1080x1920 Shorts export never wait on IO.
@@ -49,7 +50,7 @@ function cacheSprite(url: string, size = 256): Promise<void> {
           // Bake a fine cut-paper rim into the cached silhouette once.
           for(const [x,y] of [[-2,0],[2,0],[0,-2],[0,2]])ctx.drawImage(img,x,y,size,size);
           ctx.globalCompositeOperation='source-in';
-          ctx.fillStyle='#fff6dc';ctx.fillRect(0,0,size,size);
+          ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(0,0,size,size);
           ctx.globalCompositeOperation='source-over';ctx.drawImage(img,0,0,size,size);
         }
         sprites.set(url, cv);

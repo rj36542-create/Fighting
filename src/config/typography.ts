@@ -1,9 +1,10 @@
+import { P } from '../theme/palette';
 /**
  * Font pairings and kinetic text styles.
  * Fonts are bundled with the APK and work offline.
  */
 export const FONT = {
-  display: "'Lilita One', 'Titan One', Impact, system-ui, sans-serif",
+  display: "'Anton', Impact, system-ui, sans-serif",
   ui: "'Space Grotesk', 'Trebuchet MS', system-ui, sans-serif",
   mono: "'JetBrains Mono', ui-monospace, 'Courier New', monospace",
 } as const;
@@ -12,14 +13,14 @@ export type FontRole = keyof typeof FONT;
 
 /** Kinetic headline defaults: thick ink stroke + hard drop shadow. */
 export const KINETIC = {
-  stroke: '#141824',
-  shadow: '#141824',
+  stroke: P.DEEP_INK,
+  shadow: P.DEEP_INK,
   strokeWidth: 8,
   shadowOffset: 5,
 } as const;
 
 export const FONT_LOAD_SPECS = [
-  '400 96px "Lilita One"',
+  '400 96px "Anton"',
   '700 48px "Space Grotesk"',
   '600 32px "Space Grotesk"',
   '700 32px "JetBrains Mono"',
@@ -41,5 +42,5 @@ export async function ensureFontsLoaded(timeoutMs = 6000): Promise<boolean> {
   } catch {
     // ignore
   }
-  return document.fonts.check('400 96px "Lilita One"');
+  return document.fonts.check('400 96px "Anton"');
 }

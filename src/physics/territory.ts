@@ -1,3 +1,4 @@
+import { P } from '../theme/palette';
 import { ARENA } from '../config/layout';
 import type { PowerTileState } from '../render25d/territoryTiles';
 import { CELLS, GRID_COLS, GRID_ROWS, cellAt, nearestCell, traceCells } from './boardGeometry';
@@ -191,7 +192,7 @@ export class TerritoryGrid {
       return 'armor';
     }
     if(this.claimGuard && !this.claimGuard(idx,side,opts))return 'pending';
-    this.flipGlow[idx]='#fff';this.previousOwner[idx]=prev; this.changedAt[idx]=this.time;
+    this.flipGlow[idx]=P.WARM_PAPER;this.previousOwner[idx]=prev; this.changedAt[idx]=this.time;
     this.clearCut(idx);
     this.owners[idx] = side;
     this.heldSince[idx] = this.time;

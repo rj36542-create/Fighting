@@ -1,3 +1,4 @@
+import { P } from '../theme/palette';
 import { ARENA, DT, DIRECTOR, ARENA_SURGE } from '../config/layout';
 import { getFighter } from '../fighters/registry';
 import {
@@ -921,8 +922,8 @@ export class MatchEngine {
     f.tier = part.tier ?? 0;
     f.tx = part.tx ?? part.x;
     f.ty = part.ty ?? part.y;
-    f.color = part.color ?? '#ffffff';
-    f.accent = part.accent ?? '#ffffff';
+    f.color = part.color ?? P.WARM_PAPER;
+    f.accent = part.accent ?? P.WARM_PAPER;
     this.fx.push(f);
     if (this.fx.length > 60) {
       const old = this.fx.shift()!;
@@ -941,7 +942,7 @@ export class MatchEngine {
     if(this.arenaSurge&&this.time>=this.arenaSurge.end-eps){
       if(this.frontlineOrb){
         const o=this.frontlineOrb;
-        this.addFx({kind:'ring',x:o.x,y:o.y,side:0,life:.3,size:1.4,color:'#ffe8a2',accent:'#fff'});
+        this.addFx({kind:'ring',x:o.x,y:o.y,side:0,life:.3,size:1.4,color:P.MOON_CREAM,accent:P.WARM_PAPER});
         this.emit({type:'surge_orb_pop',x:o.x,y:o.y});this.frontlineOrb=null;
       }
       this.emit({type:'surge_end',value:this.arenaSurge.kind});
@@ -983,7 +984,7 @@ export class MatchEngine {
     const orb=this.frontlineOrb;
     if(!orb||this.time>=orb.expires-1e-7||!this.primaryOf(side))return;
     this.frontlineOrb=null;this.overdriveSide=side;this.overdriveUntil=this.time+ARENA_SURGE.DURATION;
-    this.addFx({kind:'ring',x:orb.x,y:orb.y,side,life:.45,size:2,color:'#ffcc59',accent:'#fff'});
+    this.addFx({kind:'ring',x:orb.x,y:orb.y,side,life:.45,size:2,color:P.GOLD,accent:P.WARM_PAPER});
     this.emit({type:'surge_orb_collect',side,x:orb.x,y:orb.y,value:'OVERDRIVE'});
   }
 
@@ -1004,7 +1005,7 @@ export class MatchEngine {
     }
     if(this.arenaSurge?.kind==='shockwave_bounce'){
       const radius=unit*2.15;
-      this.addFx({kind:'ring',x:ix,y:iy,side:b.side,life:.34,size:2.2,color:'#fef3c7',accent:b.color});
+      this.addFx({kind:'ring',x:ix,y:iy,side:b.side,life:.34,size:2.2,color:P.WARM_PAPER,accent:b.color});
       this.shatterMinis(b.side,(x,y)=>Math.hypot(x-ix,y-iy)<=radius);
       for(const enemy of this.bodies){
         if(!enemy.alive||enemy.role!=='primary'||enemy.side===b.side||Math.hypot(enemy.x-ix,enemy.y-iy)>radius||this.recoilPaths.has(enemy.uid))continue;
@@ -1043,7 +1044,7 @@ export class MatchEngine {
       this.desperationUntil[side]=this.time+DESPERATION_SECONDS;
       if(this.clutchSide===null){this.clutchSide=side;this.clutchTime=this.time;this.clutchHp=this.territory.pct(side);}
       if(this.lastStandSide===null&&side<2){this.lastStandSide=side as 0|1;this.lastStandTime=this.time;}
-      this.addFx({kind:'clutchBurst',x:core.x,y:core.y,side,life:.45,size:1.7,color:core.color,accent:'#ffb020'});
+      this.addFx({kind:'clutchBurst',x:core.x,y:core.y,side,life:.45,size:1.7,color:core.color,accent:P.GOLD});
       this.emit({type:'last_stand',side,uid:core.uid,x:core.x,y:core.y});
       this.emit({type:'clutch',side,uid:core.uid,x:core.x,y:core.y,value:String(DESPERATION_SECONDS)});
     }
@@ -1135,7 +1136,7 @@ export class MatchEngine {
     // No relocation: a captured occupied pocket is handled at the claim site.
     for(const idx of t.armorCracks.splice(0)){
       const p=CELLS[idx].center;
-      this.addFx({kind:'spark',x:p.x,y:p.y,side:t.owners[idx],life:.23,size:1.1,color:'#67e8f9',accent:'#fff'});
+      this.addFx({kind:'spark',x:p.x,y:p.y,side:t.owners[idx],life:.23,size:1.1,color:P.LIGHT_AQUA,accent:P.WARM_PAPER});
     }
     const locked = t.updateLocks(this.time,idx=>this.canLock(idx));
     if(locked)this.emit({type:'cell_lock',damage:locked});
@@ -1224,8 +1225,8 @@ export class MatchEngine {
     for (const b of this.bodies) {
       if (b.side !== winnerSide) {
         if (b.alive && b.role !== 'clone') {
-          this.addFx({ kind: 'split', x: b.x, y: b.y, side: b.side, life: 0.5, size: 2.2, color: b.color, accent: '#ffffff' });
-          this.addFx({ kind: 'ring', x: b.x, y: b.y, side: b.side, life: 0.55, size: 2.6, color: '#ffffff', accent: b.accent });
+          this.addFx({ kind: 'split', x: b.x, y: b.y, side: b.side, life: 0.5, size: 2.2, color: b.color, accent: P.WARM_PAPER });
+          this.addFx({ kind: 'ring', x: b.x, y: b.y, side: b.side, life: 0.55, size: 2.6, color: P.WARM_PAPER, accent: b.accent });
           this.emit({ type: 'ko', side: b.side, uid: b.uid, x: b.x, y: b.y });
         }
         b.alive = false;
@@ -1280,8 +1281,8 @@ export class MatchEngine {
     b.x=sx/pick.length;b.y=sy/pick.length;
     b.heading=Math.atan2(ARENA.y+ARENA.h/2-b.y,ARENA.x+ARENA.w/2-b.x);
     const c=CELLS[pick[0]].center;
-    this.addFx({kind:'savedRipple',x:c.x,y:c.y,side,life:.5,size:2.2,color:'#fff7df',accent:'#ffd65a'});
-    this.addFx({kind:'ring',x:b.x,y:b.y,side,life:.35,size:1.6,color:b.color,accent:'#fff3c4'});
+    this.addFx({kind:'savedRipple',x:c.x,y:c.y,side,life:.5,size:2.2,color:P.WARM_PAPER,accent:P.GOLD});
+    this.addFx({kind:'ring',x:b.x,y:b.y,side,life:.35,size:1.6,color:b.color,accent:P.WARM_PAPER});
     return true;
   }
 
@@ -1289,8 +1290,8 @@ export class MatchEngine {
     if(!b.alive)return;
     if(b.role==='primary'&&this.paperAnchor(b))return;
     b.alive=false;
-    this.addFx({kind:'split',x:b.x,y:b.y,side:b.side,life:.38,size:b.isMini?.65:2.2,color:b.color,accent:'#fff'});
-    this.addFx({kind:'ring',x:b.x,y:b.y,side:b.side,life:.35,size:b.isMini?.55:2.1,color:'#fff',accent:b.accent});
+    this.addFx({kind:'split',x:b.x,y:b.y,side:b.side,life:.38,size:b.isMini?.65:2.2,color:b.color,accent:P.WARM_PAPER});
+    this.addFx({kind:'ring',x:b.x,y:b.y,side:b.side,life:.35,size:b.isMini?.55:2.1,color:P.WARM_PAPER,accent:b.accent});
     this.emit({type:b.isMini?'mini_ko':'ko',side:b.side,uid:b.uid,x:b.x,y:b.y});
   }
 
@@ -1354,7 +1355,7 @@ export class MatchEngine {
           this.recoilPaths.set(core.uid,path);
           if(request){
             core.flashFrames=15;core.snapBoost=.25;this.addHitstop(HITSTOP_RECOIL_MS);
-            this.addFx({kind:'spark',x:core.x,y:core.y,side:core.side,life:.25,size:1.6,color:'#fff',accent:core.color});
+            this.addFx({kind:'spark',x:core.x,y:core.y,side:core.side,life:.25,size:1.6,color:P.WARM_PAPER,accent:core.color});
             this.emit({type:'knockback',side:core.side,otherSide:request.side,uid:core.uid,x:core.x,y:core.y});
           }
         }else{
@@ -1427,7 +1428,7 @@ export class MatchEngine {
         for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2){saved++;t.reconnectTimers[n]=.34;}t.clearCut(n);}
         if(saved){
           // White-gold SAVED pulse ripple rushing across the rescued tiles.
-          this.addFx({kind:'savedRipple',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.5,size:2.4,value:saved,color:'#fff7df',accent:'#ffd65a'});
+          this.addFx({kind:'savedRipple',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.5,size:2.4,value:saved,color:P.WARM_PAPER,accent:P.GOLD});
           this.emit({type:'supply_reconnect',side,damage:saved,x:CELLS[idx].center.x,y:CELLS[idx].center.y});
         }
       }
@@ -1462,7 +1463,7 @@ export class MatchEngine {
         t.clearCut(i);
       }
       if(saved&&core){
-        this.addFx({kind:'savedRipple',x:core.x,y:core.y,side,life:.5,size:2.4,value:saved,color:'#fff7df',accent:'#ffd65a'});
+        this.addFx({kind:'savedRipple',x:core.x,y:core.y,side,life:.5,size:2.4,value:saved,color:P.WARM_PAPER,accent:P.GOLD});
         this.emit({type:'supply_reconnect',side,damage:saved,x:core.x,y:core.y});
       }
       for(let idx=0;idx<t.total;idx++){
@@ -1512,9 +1513,9 @@ export class MatchEngine {
       if(t.owners[f.idx]!==f.prev||t.locked[f.idx])continue;
       if(t.tryClaim(f.idx,f.side,{ignoreArmor:true})!=='flip')continue;
       const p=CELLS[f.idx].center;
-      this.addFx({kind:'split',x:p.x,y:p.y,side:f.side,life:.24,size:.46,color:this.sideColors[f.side],accent:'#fff'});
+      this.addFx({kind:'split',x:p.x,y:p.y,side:f.side,life:.24,size:.46,color:this.sideColors[f.side],accent:P.WARM_PAPER});
       // Staggered domino wave pop with rising pitch (value carries the step index).
-      this.addFx({kind:'dominoPop',x:p.x,y:p.y,side:f.side,life:.4,size:1,value:dominoStep++,color:this.sideColors[f.side],accent:'#fff7df'});
+      this.addFx({kind:'dominoPop',x:p.x,y:p.y,side:f.side,life:.4,size:1,value:dominoStep++,color:this.sideColors[f.side],accent:P.WARM_PAPER});
       const k=f.side+':'+f.prev;totals.set(k,(totals.get(k)??0)+1);
     }
     for(const [k,n] of totals){const [side,otherSide]=k.split(':').map(Number);this.emit({type:'supply_cut',side,otherSide,damage:n});}
@@ -1556,7 +1557,7 @@ export class MatchEngine {
       b.kit.boomGlaives=0;
       if(b.emblem==='shield')this.territory.armoredSides.add(b.side);
       if(b.emblem==='clone'&&cloneCounts[from])this.splitColony(b,cloneCounts[from],false);
-      this.addFx({kind:'ring',x:b.x,y:b.y,side:b.side,life:.5,size:2,color:'#fff',accent:b.color});
+      this.addFx({kind:'ring',x:b.x,y:b.y,side:b.side,life:.5,size:2,color:P.WARM_PAPER,accent:b.color});
       this.emit({type:'weapon_swap',uid:b.uid,side:b.side,x:b.x,y:b.y,value:b.emblem});
     }
     for(let i=0;i<this.territory.total;i++)if(!this.territory.locked[i])this.territory.armor[i]=this.territory.armoredSides.has(this.territory.owners[i])?2:0;
@@ -1723,8 +1724,8 @@ export class MatchEngine {
         const ix = (a.x + c.x) / 2, iy = (a.y + c.y) / 2;
         this.addHitstop(HITSTOP_CLASH_MS);
         // Sharp 4-point comic-ink star burst + white shock ring at the impact point.
-        this.addFx({ kind: 'clashStar', x: ix, y: iy, side: a.side, angle: Math.atan2(ny, nx), life: 0.32, size: 1.35, color: '#fff7df', accent: '#fbb429' });
-        this.addFx({ kind: 'ring', x: ix, y: iy, side: a.side, life: 0.26, size: 1.5, color: '#ffffff', accent: '#fbb429' });
+        this.addFx({ kind: 'clashStar', x: ix, y: iy, side: a.side, angle: Math.atan2(ny, nx), life: 0.32, size: 1.35, color: P.WARM_PAPER, accent: P.GOLD });
+        this.addFx({ kind: 'ring', x: ix, y: iy, side: a.side, life: 0.26, size: 1.5, color: P.WARM_PAPER, accent: P.GOLD });
         this.emit({ type: 'clash', side: a.side, otherSide: c.side, uid: a.uid, x: ix, y: iy, damage: (this.hits[a.side] ?? 0) + (this.hits[c.side] ?? 0) });
       }
     }
@@ -1784,7 +1785,7 @@ export class MatchEngine {
       this.emit({type:'evolution',side,uid:b.uid,x:b.x,y:b.y,value:String(stage),label:EVOLUTION_STAGES[stage]});
       b.tierPulse=.4;
       // 0.35s upward cardstock aura ring on the weapon itself.
-      this.addFx({kind:'evoRing',x:b.x,y:b.y,side,angle:b.weaponAngle,life:.35,size:1.5+stage*.22,value:stage,color:b.color,accent:'#fff3c4'});
+      this.addFx({kind:'evoRing',x:b.x,y:b.y,side,angle:b.weaponAngle,life:.35,size:1.5+stage*.22,value:stage,color:b.color,accent:P.WARM_PAPER});
       if(stage===3)this.addHitstop(HITSTOP_EVOLUTION_MS);
     }
     this.noteHit(side,b);
@@ -1798,9 +1799,9 @@ export class MatchEngine {
     if(arch==='clone'&&kit.hitCount%2===0)this.splitColony(b,factor);
     if(arch==='hammer'){
       this.addHitstop(HITSTOP_HAMMER_MS);
-      this.addFx({kind:'crack',x:ix,y:iy,side,angle:ang,life:.38,size:1.2,color:b.color,accent:'#ffb020'});
+      this.addFx({kind:'crack',x:ix,y:iy,side,angle:ang,life:.38,size:1.2,color:b.color,accent:P.GOLD});
       // Fading crater imprint on the captured tiles.
-      this.addFx({kind:'imprint',x:ix,y:iy,side,angle:ang,life:1.5,size:1.25,color:'#211820',accent:'#ffb020'});
+      this.addFx({kind:'imprint',x:ix,y:iy,side,angle:ang,life:1.5,size:1.25,color:P.DEEP_INK,accent:P.GOLD});
     }
     const projectile=arch==='laser'||arch==='boomerang';
     this.emit({type:projectile?'shoot':'hit',side,uid:b.uid,x:ix,y:iy,kind:arch==='hammer'?'slam':projectile?arch:'melee',heavy:arch==='hammer'});
@@ -1833,7 +1834,7 @@ export class MatchEngine {
     for(const b of this.bodies)if(b.alive&&b.isMini&&b.side!==side&&hit(b.x,b.y))this.popBody(b);
     for(const s of this.summons)if(s.life>0&&s.kind==='bat'&&s.side!==side&&hit(s.x,s.y)){
       s.life=0;
-      this.addFx({kind:'split',x:s.x,y:s.y,side:s.side,life:.25,size:.6,color:s.color,accent:'#fff'});
+      this.addFx({kind:'split',x:s.x,y:s.y,side:s.side,life:.25,size:.6,color:s.color,accent:P.WARM_PAPER});
       this.emit({type:'mini_ko',side:s.side,x:s.x,y:s.y,kind:'bat'});
     }
   }
@@ -2045,7 +2046,7 @@ export class MatchEngine {
     if (this.activeSummonsCount(side) >= SQUADRON_MERGE_LIMIT) {
       const mega = this.mergeIntoMega(side, 'bat',weight);
       if (mega) {
-        this.addFx({ kind: 'spark', x: mega.x, y: mega.y, side, life: 0.22, size: 0.8, color: '#ef4444', accent: '#ffffff' });
+        this.addFx({ kind: 'spark', x: mega.x, y: mega.y, side, life: 0.22, size: 0.8, color: P.BADGE_RED, accent: P.WARM_PAPER });
         this.emit({ type: 'shoot', side, uid: owner.uid, x: owner.x, y: owner.y, kind: 'bat' });
         continue;
       }
@@ -2079,7 +2080,7 @@ export class MatchEngine {
       color: owner.color,
       accent: owner.accent,
     });
-    this.addFx({ kind: 'spark', x: owner.x, y: owner.y, angle: Math.atan2(dy, dx), side, life: 0.22, size: 0.8, color: '#ef4444', accent: '#ffffff' });
+    this.addFx({ kind: 'spark', x: owner.x, y: owner.y, angle: Math.atan2(dy, dx), side, life: 0.22, size: 0.8, color: P.BADGE_RED, accent: P.WARM_PAPER });
     this.emit({ type: 'shoot', side, uid: owner.uid, x: owner.x, y: owner.y, kind: 'bat' });
     }
   }
@@ -2137,9 +2138,9 @@ export class MatchEngine {
     s.hijacked = true;s.returnCredits=0;
     s.color=magnet.color;s.accent=magnet.accent;
     magnet.kit.hijacks+=s.mega;
-    this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: '#38bdf8', accent: '#fca5a5' });
+    this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: P.DAGGER, accent: P.MOON_CREAM });
     // Electric polarity-swap ring snap + 35ms freeze.
-    this.addFx({ kind: 'hijackSnap', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: magnet.color, accent: '#38bdf8' });
+    this.addFx({ kind: 'hijackSnap', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: magnet.color, accent: P.DAGGER });
     this.addHitstop(HITSTOP_HIJACK_MS);
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
     const speed=Math.hypot(s.vx,s.vy)||520;
@@ -2158,7 +2159,7 @@ export class MatchEngine {
     const py = (1 - e) * (1 - e) * s.sy + 2 * (1 - e) * e * s.cpy + e * e * s.ty;
     if(this.crossesBeam(s.side,s.x,s.y,px,py)){
       s.life=0;
-      this.addFx({kind:'split',x:s.x,y:s.y,side:s.side,life:.25,size:.6,color:s.color,accent:'#fff'});
+      this.addFx({kind:'split',x:s.x,y:s.y,side:s.side,life:.25,size:.6,color:s.color,accent:P.WARM_PAPER});
       this.emit({type:'mini_ko',side:s.side,x:s.x,y:s.y,kind:'bat'});
       return;
     }

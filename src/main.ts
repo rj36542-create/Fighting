@@ -1,5 +1,7 @@
+import { P } from './theme/palette';
+import { installPaperPalette } from './theme/palette';
 import {bakeTiles} from "./render25d/tileAtlas";
-import '@fontsource/lilita-one/latin-400.css';
+import '@fontsource/anton/latin-400.css';
 import '@fontsource/space-grotesk/latin-500.css';
 import '@fontsource/space-grotesk/latin-600.css';
 import '@fontsource/space-grotesk/latin-700.css';
@@ -40,6 +42,7 @@ async function initNativeShell(app: App): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  installPaperPalette();
   // Decode every 2.5D token / weapon / projectile sprite into offscreen canvases before first paint.
   await precacheArtSprites();
   // Upgrade A: restyle all 14 weapon PNGs into matte papercraft cutouts (ink outline + cream border).
@@ -71,7 +74,7 @@ async function main(): Promise<void> {
     canvas.style.boxShadow = 'none';
     root.append(canvas);
     document.body.style.overflow = 'hidden';
-    document.body.style.background = '#0a0706';
+    document.body.style.background = P.DEEP_INK;
     await ensureFontsLoaded(12000);
     const tParam = Number.parseFloat(params.get('t') ?? '2.4');
     renderAssetSheet(canvas, (Number.isFinite(tParam) ? tParam : 2.4) * 1000);

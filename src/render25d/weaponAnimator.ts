@@ -1,3 +1,4 @@
+import { P } from '../theme/palette';
 // Upgrade A + B + Spec 04 — 3-beat weapon animation measured in real milliseconds,
 // drawn from pre-baked matte papercraft cutouts (handle-pivot anchored, cached shadow,
 // zero per-frame blur / filter / shadowColor).
@@ -83,9 +84,9 @@ export function drawAnimatedWeapon(ctx: CanvasRenderingContext2D, b: FighterBody
   // Clutch/Last Stand: fiery-paper speed halo around the desperate fighter (no solid puck).
   if (b.surge > .01) {
     ctx.save(); const r = b.radius * 3.9;
-    ctx.globalAlpha = b.surge * .32; ctx.fillStyle = '#ffb424'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = b.surge * .32; ctx.fillStyle = P.GOLD; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
     if (!b.isMini) {
-      ctx.strokeStyle = '#fff0ab'; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = P.MOON_CREAM; ctx.lineWidth = 2.5;
       ctx.beginPath();
       for (let i = 0; i <= 24; i++) {
         const a = i * Math.PI / 12 + time * 2.2, rad = r * (.68 + .12 * Math.sin(i * 5 + time * 23));
@@ -101,7 +102,7 @@ export function drawAnimatedWeapon(ctx: CanvasRenderingContext2D, b: FighterBody
     const size = b.radius * 5.32 * b.sizeMult;
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(p.rotation); ctx.scale(p.scaleSnap, p.scaleSnap);
     if (cut) { ctx.save(); ctx.globalAlpha *= .32; ctx.translate(4, 6); ctx.drawImage(cut.shadow, -size / 2, -size / 2, size, size); ctx.restore(); }
-    else { ctx.shadowColor = '#130e13b0'; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 6; }
+    else {  ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 6; }
     ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
     if (b.megaStacks > 0) { ctx.strokeStyle = b.color; ctx.beginPath(); ctx.arc(0, 0, b.radius * 2.05, 0, Math.PI * 2); ctx.stroke(); }
     ctx.restore(); return;
@@ -117,7 +118,7 @@ export function drawAnimatedWeapon(ctx: CanvasRenderingContext2D, b: FighterBody
     if (cut) {
       // Pre-cached unified directional ground shadow: zero per-frame shadow blurs.
       if (!ghost) { ctx.save(); ctx.globalAlpha *= .34; ctx.translate(5, 7 + p.z * .4); ctx.drawImage(cut.shadow, -size / 2, -size / 2, size, size); ctx.restore(); }
-    } else if (!ghost) { ctx.shadowColor = '#130e13b0'; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 6; }
+    } else if (!ghost) {  ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 6; }
     ctx.rotate(rot); ctx.scale(p.sx * p.scaleSnap, p.sy * p.scaleSnap);
     // True handle/hilt pivot: rotate around the grip, not the sticker centre.
     ctx.translate(px, py); ctx.rotate((p.rotation - rot) * .2); ctx.translate(-px, -py);
@@ -147,7 +148,7 @@ export function drawAnimatedWeapon(ctx: CanvasRenderingContext2D, b: FighterBody
   }
   draw(b.x + Math.cos(ang) * p.kick, b.y + Math.sin(ang) * p.kick, b.alive ? 1 : .4, p.rotation);
   if (arch === 'clone' && !b.isMini) {
-    ctx.save(); ctx.translate(b.x, b.y); ctx.strokeStyle = '#e6ffff'; ctx.lineWidth = 3;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.strokeStyle = P.WARM_PAPER; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(0, 0, size * .37, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-13, -size * .48); ctx.lineTo(-7, -size * .40); ctx.lineTo(0, -size * .51); ctx.lineTo(7, -size * .40); ctx.lineTo(13, -size * .48); ctx.stroke(); ctx.restore();
   }
@@ -156,7 +157,7 @@ export function drawAnimatedWeapon(ctx: CanvasRenderingContext2D, b: FighterBody
   ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang);
   ctx.globalAlpha = .7 * p.intensity; ctx.strokeStyle = b.color; ctx.lineWidth = 5; ctx.lineCap = 'round';
   if (arch === 'sword' || arch === 'vampire') {
-    ctx.beginPath(); ctx.arc(0, 0, size * .49, -1.31, 1.31); ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, size * .49, -1.31, 1.31); ctx.stroke(); ctx.strokeStyle = P.WARM_PAPER; ctx.lineWidth = 2; ctx.stroke();
   } else if (arch === 'dagger') {
     for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(12 + i * 13, -27); ctx.lineTo(54 + i * 13, 27); ctx.moveTo(12 + i * 13, 27); ctx.lineTo(54 + i * 13, -27); ctx.stroke(); }
   } else if (arch === 'magnet') {
@@ -164,7 +165,7 @@ export function drawAnimatedWeapon(ctx: CanvasRenderingContext2D, b: FighterBody
   } else if (arch === 'shield') {
     ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const x = Math.cos(a) * size * .30, y = Math.sin(a) * size * .30; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.closePath(); ctx.stroke();
   } else if (arch === 'bow') {
-    ctx.strokeStyle = '#ffe5a0'; ctx.beginPath(); ctx.moveTo(0, -size * .34); ctx.lineTo(-size * .18 * p.intensity, 0); ctx.lineTo(0, size * .34); ctx.stroke();
+    ctx.strokeStyle = P.MOON_CREAM; ctx.beginPath(); ctx.moveTo(0, -size * .34); ctx.lineTo(-size * .18 * p.intensity, 0); ctx.lineTo(0, size * .34); ctx.stroke();
   } else if (arch === 'laser') {
     ctx.beginPath(); ctx.arc(size * .37, 0, 6 + 12 * p.intensity, 0, Math.PI * 2); ctx.stroke();
   }

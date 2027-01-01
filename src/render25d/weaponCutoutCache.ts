@@ -1,3 +1,4 @@
+import {P,rgbChannels,FIGHTER_PAINT} from '../theme/palette';
 // Upgrade A — boot-time offscreen restyle of all 14 weapon / summon PNGs into matching
 // 2D matte papercraft tabletop cutouts. Runs once before first paint; the 60 FPS loop
 // only draws the pre-baked canvases (no per-frame filter, blur or shadowColor).
@@ -36,8 +37,10 @@ export interface WeaponCutout {
   height: number;
 }
 
-const INK = { r: 0x21, g: 0x18, b: 0x20 };
-const CREAM = { r: 0xf6, g: 0xf1, b: 0xe7 };
+const [ir,ig,ib]=rgbChannels(P.DEEP_INK);
+const INK={r:ir,g:ig,b:ib};
+const [cr,cg,cb]=rgbChannels(P.WARM_PAPER);
+const CREAM={r:cr,g:cg,b:cb};
 const INK_RADIUS = 3;   // ~2.5px dark-ink outer outline
 const BORDER_RADIUS = 2; // +2px #F6F1E7 cream die-cut sticker border
 const SIZE = 256;
@@ -67,16 +70,12 @@ function dilate(mask: Uint8Array, w: number, h: number): Uint8Array<ArrayBuffer>
 }
 
 /** Matte flatten: kill glossy RPG gradients with quantised, slightly desaturated contrast. */
-function matte(r: number, g: number, b: number): [number, number, number] {
-  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-  const sat = 0.86;
-  const cr = lum + (r - lum) * sat, cg = lum + (g - lum) * sat, cb = lum + (b - lum) * sat;
-  const level = (v: number) => {
-    const c = 128 + (v - 128) * 1.12;            // crisp contrast
-    const q = Math.round(c / 51) * 51;           // 6-step posterise
-    return Math.max(0, Math.min(255, Math.round(c * 0.55 + q * 0.45)));
-  };
-  return [level(cr), level(cg), level(cb)];
+function matte(r:number,g:number,b:number,id:WeaponCutoutId):[number,number,number] {
+  const lum=.299*r+.587*g+.114*b;
+  const spread=Math.max(r,g,b)-Math.min(r,g,b);
+  const faction=FIGHTER_PAINT[id==='vampire_bat'?'vampire':id==='bow_arrow'?'bow':id];
+  const tone=lum<45?P.DEEP_INK:lum>210?P.WARM_PAPER:spread<24?(lum>135?P.MOON_CREAM:P.NIGHT_TEAL_DEEP):lum>160?faction.topRim:lum>85?faction.base:faction.lipShadow;
+  return rgbChannels(tone);
 }
 
 function restyle(img: HTMLImageElement, id: WeaponCutoutId): WeaponCutout | null {
@@ -111,16 +110,16 @@ function restyle(img: HTMLImageElement, id: WeaponCutoutId): WeaponCutout | null
   for (let i = 0; i < w * h; i++) {
     const o = i * 4;
     if (mask[i]) {
-      const [r, g, b] = matte(px[o], px[o + 1], px[o + 2]);
+      const [r, g, b] = matte(px[o], px[o + 1], px[o + 2], id);
       dst[o] = r; dst[o + 1] = g; dst[o + 2] = b; dst[o + 3] = px[o + 3];
       // Unified directional ground shadow silhouette (pre-baked, never blurred at runtime).
-      sd[o] = 0x13; sd[o + 1] = 0x0e; sd[o + 2] = 0x13; sd[o + 3] = 0x8c;
+      sd[o]=ir;sd[o+1]=ig;sd[o+2]=ib;sd[o+3]=255;
     } else if (ink[i]) {
       dst[o] = INK.r; dst[o + 1] = INK.g; dst[o + 2] = INK.b; dst[o + 3] = 255;
-      sd[o] = 0x13; sd[o + 1] = 0x0e; sd[o + 2] = 0x13; sd[o + 3] = 0x8c;
+      sd[o]=ir;sd[o+1]=ig;sd[o+2]=ib;sd[o+3]=255;
     } else if (border[i]) {
       dst[o] = CREAM.r; dst[o + 1] = CREAM.g; dst[o + 2] = CREAM.b; dst[o + 3] = 255;
-      sd[o] = 0x13; sd[o + 1] = 0x0e; sd[o + 2] = 0x13; sd[o + 3] = 0x44;
+      sd[o]=ir;sd[o+1]=ig;sd[o+2]=ib;sd[o+3]=255;
     }
   }
   octx.putImageData(outData, 0, 0);

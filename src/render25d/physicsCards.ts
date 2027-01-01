@@ -1,5 +1,6 @@
+import { P, alpha as paintAlpha } from '../theme/palette';
 import { VIEW } from '../config/layout';
-import { PALETTE } from '../config/palette';
+import { PALETTE } from '../theme/palette';
 import { Rng } from '../physics/rng';
 import { drawText, roundRectPath } from './text';
 
@@ -257,10 +258,10 @@ export class PhysicsCards {
       const y0 = -c.h / 2;
       // Hard shadow + stacked thickness.
       roundRectPath(ctx, x0 + 5, y0 + 13, c.w, c.h, 18);
-      ctx.fillStyle = 'rgba(10, 13, 22, 0.42)';
+      ctx.fillStyle = paintAlpha(P.DEEP_INK,0.42);
       ctx.fill();
       roundRectPath(ctx, x0 + 2, y0 + 6, c.w, c.h, 18);
-      ctx.fillStyle = '#c9b99a';
+      ctx.fillStyle = P.MOON_CREAM;
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = PALETTE.ink;
@@ -278,7 +279,7 @@ export class PhysicsCards {
       ctx.clip();
       ctx.fillStyle = c.accent;
       ctx.fillRect(x0, y0, 14, c.h);
-      ctx.fillStyle = 'rgba(20, 24, 36, 0.06)';
+      ctx.fillStyle = paintAlpha(P.DEEP_INK,0.06);
       ctx.fillRect(x0, y0 + c.h - 16, c.w, 16);
       ctx.restore();
       const avX = x0 + 52;
@@ -298,7 +299,7 @@ export class PhysicsCards {
         size: 19,
         role: 'mono',
         weight: 700,
-        fill: 'rgba(20, 24, 36, 0.62)',
+        fill: paintAlpha(P.DEEP_INK,0.62),
         strokeWidth: 0,
         shadow: null,
         align: 'left',
