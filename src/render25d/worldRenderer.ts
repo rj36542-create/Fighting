@@ -5,7 +5,7 @@ import {BoardCache} from './tileAtlas';
 import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
 import { ARENA, ARENA_GRID, VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
-import { BASE_LAUNCH_SPEED, type MatchEngine } from '../physics/engine';
+import { BASE_LAUNCH_SPEED, isKnockoutFinish, type MatchEngine } from '../physics/engine';
 import { clamp } from '../physics/rng';
 import { ArenaArt } from './arenas';
 import { CAMERA_CENTER, Camera } from './camera';
@@ -296,7 +296,8 @@ export class WorldRenderer {
 
   private drawTerritoryGrid(ctx: CanvasRenderingContext2D, engine: MatchEngine): void {
     this.grid.draw(ctx,engine);
-    if(engine.finished&&this.koAge>=.6)victorySweep(ctx,engine,this.koAge-.6);
+    // True KO only (0 tiles left): Final Count keeps the real final board.
+    if(engine.finished&&isKnockoutFinish(engine)&&this.koAge>=.6)victorySweep(ctx,engine,this.koAge-.6);
   }
 
   private drawTelegraph(

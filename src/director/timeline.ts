@@ -5,7 +5,7 @@ import { DT, DIRECTOR } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
 import { getFighter } from '../fighters/registry';
 import { type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
-import { MatchEngine, SURGE_LABELS, type ArenaSurgeKind, type EngineEvent, type MatchSummary } from '../physics/engine';
+import { MatchEngine, SURGE_LABELS, isKnockoutFinish, type ArenaSurgeKind, type EngineEvent, type MatchSummary } from '../physics/engine';
 import { clamp, Rng } from '../physics/rng';
 import { PhysicsCards } from '../render25d/physicsCards';
 import { WorldRenderer } from '../render25d/worldRenderer';
@@ -134,6 +134,8 @@ export class Director {
   private suddenAt: number | null = null;
   private fightStartAt: number = DIRECTOR.INTRO_SECONDS;
   private koTimelineT = 0;
+  /** True KO (0 tiles left) gets the explosive finale; Final Count gets a plain card. */
+  private koFinale = false;
   private outroStartedAt = 0;
   private finalDuration = 0;
 
@@ -217,6 +219,7 @@ export class Director {
       exitT: this.exitT,
       fightElapsed: this.fightElapsed,
       koT: this.koT,
+      koFinale: this.koFinale,
       outroT: this.phase === 'finished' ? Math.max(this.outroT, DIRECTOR.OUTRO_SECONDS) : this.outroT,
       timelineT: this.timelineT,
       dt: DT,
@@ -683,20 +686,28 @@ export class Director {
       hasWinnerStrip: !rowsAfter.slice(0, 5).some((r) => r.id === winnerId),
     };
 
+    this.koFinale = isKnockoutFinish(this.engine);
     const loser = this.engine.loserBody;
     const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
-    if (loser) {this.renderer.juice.shatter(loser,22);this.renderer.vfx.spawn('explosion',loser.x,loser.y,350,0,this.timelineT,.5);}
-    // Upgraded Knockout Finale: obliteration impact (OpenVFX explosion + clash splash,
-    // crisp paper flash frame, heavy CC0 knockout explosion SFX).
-    if (loser) {
-      this.renderer.vfx.spawn('clash',loser.x,loser.y,300,0,this.timelineT,.38);
-      this.renderer.vfx.spawn('explosion',loser.x,loser.y,240,0,this.timelineT+.12,.6);
-      this.renderer.juice.addFlash(0.55);
-      this.renderer.juice.addShake(1.6);
+    if (this.koFinale) {
+      // True Knockout (0 tiles left): OpenVFX explosion + clash splash, paper flash,
+      // pool shards, heavy CC0 knockout SFX.
+      if (loser) {
+        this.renderer.juice.shatter(loser, 22);
+        this.renderer.vfx.spawn('explosion', loser.x, loser.y, 350, 0, this.timelineT, .5);
+        this.renderer.vfx.spawn('clash', loser.x, loser.y, 300, 0, this.timelineT, .38);
+        this.renderer.vfx.spawn('explosion', loser.x, loser.y, 240, 0, this.timelineT + .12, .6);
+        this.renderer.juice.addFlash(0.55);
+        this.renderer.juice.addShake(1.6);
+      }
+      this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 72);
+      this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 1.0 });
+      this.playSfx('crowd_roar', { gain: 0.5 });
+    } else {
+      // Final Count timeout / win with tiles left: no explosion, flash, or VICTORY banner.
+      this.playSfx('bell_start', { gain: 0.72 });
+      this.playSfx('crowd_roar', { gain: 0.4 });
     }
-    this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 72);
-    this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 1.0 });
-    this.playSfx('crowd_roar', { gain: 0.5 });
     this.renderer.camera.posLambda = 8;
     this.renderer.camera.zoomLambda = 10;
     this.renderer.camera.setTarget(540, 895, 1.08);
@@ -708,7 +719,7 @@ export class Director {
     // 0.0-0.6s obliteration impact: smooth slow-motion dip 0.20x -> 0.6x,
     // then ease back to real-time for the board sweep and winner showcase.
     const k=clamp(this.koT/0.6,0,1),ease=k*k*(3-2*k);
-    const ts=this.koT<0.6?0.20+0.40*ease:0.6+0.4*clamp((this.koT-0.6)/0.35,0,1);
+    const ts=this.koFinale?(this.koT<0.6?0.20+0.40*ease:0.6+0.4*clamp((this.koT-0.6)/0.35,0,1)):1;
     this.renderer.juice.update(dt*ts);
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();

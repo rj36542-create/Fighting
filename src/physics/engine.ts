@@ -45,6 +45,14 @@ export const MAX_LIVE_PROJECTILES = 59;
 /** Rebound angle from the wall normal stays inside 38deg..58deg. */
 export const REBOUND_MIN_DEG = 38;
 export const REBOUND_MAX_DEG = 58;
+
+/** True Knockout: the match ended without Final Count and the defeated primary
+ * has 0 tiles left on the board. Final Count and core-wipe wins return false. */
+export function isKnockoutFinish(e: MatchEngine): boolean {
+  if (!e.finished || e.finishReason === 'count' || e.winnerSide === null) return false;
+  const loser = e.loserBody?.side;
+  return loser !== undefined && e.territory.counts[loser] === 0;
+}
 /** Minimum |vx| and |vy| share of total speed after every bounce (anti-flat drift). */
 export const MIN_AXIS_FLOOR = .34;
 /** Sub-step length as a fraction of the smaller tile edge. */

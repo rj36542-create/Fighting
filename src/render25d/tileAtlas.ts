@@ -201,7 +201,7 @@ export class BoardCache {
       edgeCtx.clearRect(0,0,w,h);
       edgeCtx.save();edgeCtx.setTransform(sx,0,0,sy,-G.boardX*sx,-G.boardY*sy);
       edgeCtx.lineJoin='round';edgeCtx.lineCap='round';
-      // Three vivid solid passes (zero shadowBlur):
+      // Three vivid solid passes (no blur filters):
       // 1) 10px warm-white outer bloom, 2) 5.5px bright white inner bloom, 3) 2.5px razor core.
       edgeCtx.strokeStyle='rgba(244,231,176,0.30)';edgeCtx.lineWidth=10;edgeCtx.stroke(path);
       edgeCtx.strokeStyle='rgba(255,255,255,0.62)';edgeCtx.lineWidth=5.5;edgeCtx.stroke(path);

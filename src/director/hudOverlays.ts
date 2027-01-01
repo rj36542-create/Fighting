@@ -46,6 +46,8 @@ export interface HudState {
   exitT: number;
   fightElapsed: number;
   koT: number;
+  /** True KO (0 tiles left) gets flash + VICTORY finale; Final Count gets a plain card. */
+  koFinale: boolean;
   outroT: number;
   timelineT: number;
   dt: number;
@@ -697,9 +699,9 @@ export class HudRenderer {
   private drawKo(ctx: CanvasRenderingContext2D, s: HudState): void {
     const o = s.outro;
     if (!o) return;
-    // 0.0s -> 0.6s: clean 2-frame white-gold paper flash (zero shadowBlur) over
-    // the OpenVFX explosion/clash splash spawned by the director at KO.
-    if (s.koT < 0.2) {
+    // True KO only: 0.0s -> 0.6s clean 2-frame white-gold paper flash (no blur)
+    // over the OpenVFX explosion/clash splash spawned by the director at KO.
+    if (s.koFinale && s.koT < 0.2) {
       const flash = s.koT >= 0.04 && s.koT < 0.09 ? 0.85 : s.koT < 0.15 ? 0.45 : 0.18;
       ctx.save();
       ctx.globalAlpha = flash;
@@ -709,10 +711,29 @@ export class HudRenderer {
       starburst(ctx, OUTRO_GEOM.cx, 640, 520, 300, 16, P.GOLD, P.GOLD, 0, s.koT * 4);
       ctx.restore();
     }
+    if (s.koT < 0.5) return;
+    if (!s.koFinale) {
+      // Final Count timeout / win with tiles left: distinct plain result card.
+      // It does NOT reuse the KO shockwave, crown, sparks, or VICTORY banner.
+      const ft = s.koT - 0.5;
+      const pop = Math.max(0.001, backOut14(clamp(ft / 0.36, 0, 1)));
+      const color = o.winnerDef.color;
+      ctx.save();
+      ctx.translate(OUTRO_GEOM.cx, 806);
+      ctx.scale(pop, pop);
+      drawCard(ctx, -420, -150, 840, 300, 24, { fill: P.NIGHT_TEAL_DEEP, stroke: P.GOLD, strokeWidth: 5, shadowColor: P.DEEP_INK, shadowY: 10 });
+      drawTape(ctx, -360, -152, 96, 26, -0.24, P.GOLD); drawTape(ctx, 360, -152, 96, 26, 0.24, P.GOLD);
+      drawText(ctx, 'FINAL COUNT WINNER', 0, -82, { size: 30, role: 'mono', weight: 800, fill: P.GOLD, strokeWidth: 0, shadow: null, maxWidth: 760 });
+      drawText(ctx, o.winnerDef.name, 0, -10, { size: 72, role: 'display', fill: P.WARM_PAPER, strokeWidth: 0, shadow: null, maxWidth: 760, minSize: 44 });
+      drawFighterBadge(ctx, 0, 70, 32, color, o.winnerDef.accent, { emblem: o.winnerDef.archetype });
+      drawText(ctx, o.winnerDef.title.toUpperCase(), 0, 122, { size: 21, role: 'mono', weight: 800, fill: color, strokeWidth: 0, shadow: null, maxWidth: 720 });
+      ctx.restore();
+      return;
+    }
     if (s.koT < 1.6) return;
     const t = s.koT - 1.6;
     const color = o.winnerDef.color;
-    const reason = s.engine.finishReason === 'count' ? 'FINAL COUNT WINNER' : s.engine.winnerSide !== null && s.engine.territory.counts[s.engine.winnerSide] === s.engine.territory.total ? '100% TERRITORY CONQUERED' : 'LAST CORE STANDING';
+    const reason = s.engine.winnerSide !== null && s.engine.territory.counts[s.engine.winnerSide] === s.engine.territory.total ? '100% TERRITORY CONQUERED' : '0 TILES LEFT · KNOCKOUT';
     ctx.save();
     // 1.6s -> 3.8s: bold taped VICTORY banner holds proudly over the vibrant board.
     const pop = Math.max(0.001, backOut20(clamp(t / 0.42, 0, 1)));

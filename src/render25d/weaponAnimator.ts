@@ -71,7 +71,7 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
   }
   // 2D tabletop carrier puck / token directly underneath every fighter.
   // Fill = locked fighter color; 2.5px deep-ink outline; 1.5px warm-paper rim;
-  // flat offset grounded shadow (+3px,+5px, 0.35 alpha, zero shadowBlur).
+  // flat offset grounded shadow (+3px,+5px, 0.35 alpha, no blur filters).
   if(!b.isMini){
     const r=Math.max(24,b.radius*1.02);
     c.save();
