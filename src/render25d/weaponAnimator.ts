@@ -64,6 +64,19 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
       c.strokeStyle=P.DEEP_INK;c.lineWidth=11;c.stroke();c.strokeStyle=P.BURNT_ORANGE;c.lineWidth=7;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=2;c.stroke();
     }c.restore();
   }
+  // V3.1 (3df3c8f) sweep geometry: trailing arc + bright final 45%
+  // of its span. Use the modern hilt anchor and solid stepped strokes
+  // rather than building a live gradient per swinging weapon.
+  if(!b.isMini&&(id==='sword'||id==='vampire'||id==='dagger')&&p.phase!=='idle'&&p.phase!=='windup'){
+    const span=Math.min(1.5,Math.abs(b.kit.weapon.spin*b.spinMult)*.085);
+    const a=p.rotation-Math.PI/2,dir=b.kit.weapon.spin*b.spinMult>=0?-1:1;
+    const reach=Math.max(size*.42,py-size*.09),fade=p.phase==='recoil'?p.intensity*2:1;
+    c.save();c.lineCap='round';
+    c.globalAlpha=.42*fade;c.strokeStyle=b.accent;c.lineWidth=9;
+    c.beginPath();c.arc(pivotX,pivotY-p.z,reach,a,a+dir*span,dir<0);c.stroke();
+    c.globalAlpha=.8*fade;c.strokeStyle=P.WARM_PAPER;c.lineWidth=2.4;
+    c.beginPath();c.arc(pivotX,pivotY-p.z,reach*.98,a+dir*span*.55,a+dir*span,dir<0);c.stroke();c.restore();
+  }
   if(cut)piece(cut.shadow,4,6+p.z*.8,.38);
   if(!b.isMini&&id==='dagger'&&p.intensity>0){
     c.save();c.globalAlpha=.2*p.intensity;

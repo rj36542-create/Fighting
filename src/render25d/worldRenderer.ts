@@ -39,7 +39,7 @@ export class WorldRenderer {
   private readonly seed: number;
   koAge=0;
   particleCount=0;
-  private particleBudget=40;
+  private particleBudget=35;
   private useParticle():boolean {if(this.particleBudget<=0)return false;this.particleBudget--;this.particleCount++;return true;}
   private visible:MatchEngine["bodies"]=[];
   private cache?:BoardCache;
@@ -71,7 +71,7 @@ export class WorldRenderer {
   render(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
     const W = VIEW.W;
     const H = VIEW.H;
-    this.particleCount=this.juice.sparks.length+this.juice.fragments.length+this.juice.confettiPieces.length;this.particleBudget=Math.max(0,40-this.particleCount);
+    this.particleCount=this.juice.sparks.length+this.juice.fragments.length+this.juice.confettiPieces.length;this.particleBudget=Math.max(0,35-this.particleCount);
 
     // The overscanned opaque mat covers the entire viewport, including shake.
     ctx.save();
@@ -199,7 +199,7 @@ export class WorldRenderer {
         ctx.strokeStyle=b.color;
         for(let i=1;i<b.trail.length;i++){
           const p0=b.trail[i-1],p1=b.trail[i];
-          const boost=(b.arenaBoost??1)*(b.surgeActive?2:1);
+          const boost=(b.arenaBoost??1)*(b.surgeActive?2:1)*engine.impactMultiplier(b);
           // Linear speed growth brightens and widens the geometric triangle trail.
           const grow=clamp(b.baseSpeed/BASE_LAUNCH_SPEED,1,2.4);
           const bright=1+(grow-1)*.55;
@@ -262,7 +262,8 @@ export class WorldRenderer {
         ctx.stroke();
       }else if(f.kind==='ring'||f.kind==='hijack'||f.kind==='split'){
         ctx.beginPath();ctx.arc(f.x,f.y,(8+u*48)*f.size,0,Math.PI*2);
-        ctx.strokeStyle=f.color;ctx.lineWidth=4;ctx.stroke();
+        ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=11;ctx.stroke();
+        ctx.strokeStyle=f.color;ctx.lineWidth=7;ctx.stroke();ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=3;ctx.stroke();
       }else if(f.kind==='spark'&&this.useParticle()){
         ctx.save();ctx.translate(f.x,f.y);ctx.rotate(7*u);
         ctx.fillStyle=f.accent;ctx.beginPath();ctx.moveTo(-5,5);ctx.lineTo(7,1);ctx.lineTo(0,-8);ctx.fill();ctx.restore();

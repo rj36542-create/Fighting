@@ -55,7 +55,9 @@ export const BASE_LAUNCH_SPEED = 260;
 export const SPEED_RAMP_START = 25.0;
 export const SPEED_RAMP_PER_SECOND = 3.5;
 /** Flat px/s added strictly on each physical enemy-border or arena-wall bounce. */
-export const CLASH_SPEED_BUMP = 3;
+export const IMPACT_SPEED_MULTIPLIER = 2;
+export const IMPACT_BURST_SECONDS = .45;
+const IMPACT_RECOVERY_SECONDS = .12;
 /** Real-time hitstop durations, always measured in milliseconds. */
 export const HITSTOP_HAMMER_MS = 35;
 export const HITSTOP_CLASH_MS = 40;
@@ -197,6 +199,7 @@ export interface FighterBody {
   maxHp: number;
   shield: number;
   baseSpeed: number;
+  impactBurstUntil: number;
   speedMult: number;
   damageMult: number;
   sizeMult: number;
@@ -759,6 +762,7 @@ export class MatchEngine {
       maxHp: def.hp,
       shield: 0,
       baseSpeed: launchSpeed,
+      impactBurstUntil: -1,
       speedMult: 1,
       damageMult: 1,
       sizeMult: 1,
@@ -1030,8 +1034,16 @@ export class MatchEngine {
   }
   desperationRemaining(side:number):number {return this.desperationActive(side)?this.desperationUntil[side]-this.time:0;}
   powerFactor(side:number):number {return this.desperationActive(side)?2:1;}
-  /** Additive base speed x clutch (2x) x arena surge boost; no time multiplier. */
-  movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost;}
+  /** Physical impact kicks the current speed into double gear. Repeated
+   * hits refresh the burst, not its multiplier; uncapped power is unchanged. */
+  impactMultiplier(b:FighterBody):number {
+    const left=b.impactBurstUntil-this.time;
+    return 1+(IMPACT_SPEED_MULTIPLIER-1)*Math.max(0,Math.min(1,left/IMPACT_RECOVERY_SECONDS));
+  }
+  private triggerImpact(b:FighterBody):void {
+    b.impactBurstUntil=this.time+IMPACT_BURST_SECONDS;
+  }
+  movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost*this.impactMultiplier(b);}
   /** Real-time hitstop, measured in milliseconds (never frame counts). */
   addHitstop(ms:number):void {this.hitstopLeft=Math.max(this.hitstopLeft,ms/1000);}
   get inHitstop():boolean {return this.hitstopLeft>0;}
@@ -1661,8 +1673,8 @@ export class MatchEngine {
       }
       // Enforce both a minimum X and Y velocity floor after every bounce.
       b.heading=this.enforceAxisFloors(b.heading);
-      // Additive, unbounded growth at every physical border/wall bounce (+3 px/s).
-      if(genuine)b.baseSpeed+=CLASH_SPEED_BUMP;
+      // A real physical rebound kicks into double-speed momentum.
+      if(genuine)this.triggerImpact(b);
       speed=this.movementSpeed(b);
       b.snapBoost=.18;b.squashFrames=4;b.squashNx=nx;b.squashNy=ny;
       b.trail.push({x:b.x,y:b.y,t:this.time});if(b.trail.length>26)b.trail.shift();
@@ -1720,6 +1732,8 @@ export class MatchEngine {
           b.heading = this.enforceAxisFloors(h);
           b.angle = b.heading; b.weaponAngle = b.heading; b.aimTimer = Math.max(b.aimTimer, 0.22);
           b.snapBoost = 0.22; b.flashFrames = 12;
+          this.triggerImpact(b);
+          const speed=this.movementSpeed(b);b.vx=Math.cos(b.heading)*speed;b.vy=Math.sin(b.heading)*speed;
         };
         recoil(a, nx, ny); recoil(c, -nx, -ny);
         const ix = (a.x + c.x) / 2, iy = (a.y + c.y) / 2;
@@ -1779,6 +1793,7 @@ export class MatchEngine {
     const side = b.side;
     const arch = this.effectiveArchetype(b);
     const factor=this.powerFactor(side);
+    this.triggerImpact(b);
     const oldStage=evolutionStage(b.evolutionHits);
     kit.hitCount++;b.evolutionHits++;
     const stage=evolutionStage(b.evolutionHits);

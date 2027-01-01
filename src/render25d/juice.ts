@@ -150,7 +150,7 @@ export class JuiceSystem {
   }
 
   sparkBurst(x: number, y: number, color: string, accent: string, count: number, speedMin: number, speedMax: number, baseAngle?: number): void {
-    const limit=40-this.fragments.length-this.confettiPieces.length;if(limit<=0)return;
+    const limit=35-this.fragments.length-this.confettiPieces.length;if(limit<=0)return;
     while(this.sparks.length>limit)this.sparkPool.push(this.sparks.shift()!);
     for (let i = 0; i < count; i++) {
       const a = baseAngle !== undefined ? baseAngle + this.rng.range(-0.9, 0.9) : this.rng.range(0, Math.PI * 2);
@@ -202,7 +202,7 @@ export class JuiceSystem {
       const a = this.rng.range(-Math.PI * 0.95, -Math.PI * 0.05);
       const sp = this.rng.range(320, 980);
       const maxLife = this.rng.range(1.2, 2.1);
-      if(this.confettiPieces.length+this.fragments.length+this.sparks.length>=40)break;
+      if(this.confettiPieces.length+this.fragments.length+this.sparks.length>=35)break;
       this.confettiPieces.push({
         x: x + this.rng.range(-30, 30),
         y: y + this.rng.range(-20, 20),
@@ -227,8 +227,8 @@ export class JuiceSystem {
       const a = (i / count) * Math.PI * 2 + this.rng.range(-0.25, 0.25);
       const sp = this.rng.range(260, 760);
       const maxLife = this.rng.range(1.25, 1.75);
-      while(this.sparks.length+this.fragments.length+this.confettiPieces.length>=40&&this.sparks.length)this.sparkPool.push(this.sparks.shift()!);
-      if(this.fragments.length+this.confettiPieces.length>=40)this.confettiPieces.pop();
+      while(this.sparks.length+this.fragments.length+this.confettiPieces.length>=35&&this.sparks.length)this.sparkPool.push(this.sparks.shift()!);
+      if(this.fragments.length+this.confettiPieces.length>=35)this.confettiPieces.pop();
       if(this.fragments.length>=24)this.fragments.shift();
       this.fragments.push({
         x: body.x + Math.cos(a) * body.radius * 0.35,

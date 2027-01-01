@@ -206,7 +206,7 @@ body {
   font-family: var(--display);
   font-weight: 400;
   font-size: clamp(66px, 18vw, 100px);
-  line-height: 0.86;
+  line-height: 1.02;
   margin: 10px 0 12px;
   color: var(--gold);
   letter-spacing: 2px;

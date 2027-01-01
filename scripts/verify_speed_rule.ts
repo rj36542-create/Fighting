@@ -1,8 +1,9 @@
-/** Additive speed rule checks: launch band, +3 px/s physical bounces only,
- * no AoE/clash speed spikes, smooth +3.5 px/s/s ramp from t=25s, exact timers. */
+/** Impact speed rule checks: launch band, non-stacking 2x physical impact,
+ * no per-tile speed gains, smooth +3.5 px/s/s ramp from t=25s, exact timers. */
 import assert from 'node:assert/strict';
 import {
-  CLASH_SPEED_BUMP,
+  IMPACT_SPEED_MULTIPLIER,
+  IMPACT_BURST_SECONDS,
   DESPERATION_SECONDS,
   DESPERATION_THRESHOLD,
   MatchEngine,
@@ -35,9 +36,9 @@ for (const arch of archs) {
 }
 console.log('PASS all 12 starters launch in 250-270 px/s band');
 
-// 2. Arena-wall bounce adds exactly +3 px/s.
+// 2. Arena-wall bounce triggers a non-stacking 2x burst.
 {
-  assert.equal(CLASH_SPEED_BUMP, 3);
+  assert.equal(IMPACT_SPEED_MULTIPLIER, 2);
   const e = make(), b = e.getPrimary(0)!, x = intern(e);
   e.time = 5;
   b.x = ARENA.x + 2;
@@ -49,12 +50,14 @@ console.log('PASS all 12 starters launch in 250-270 px/s band');
   const before = b.baseSpeed;
   x.updateBody(b, 1 / 60);
   const ev = e.drainEvents();
-  assert(near(b.baseSpeed - before, 3), `wall bounce delta ${b.baseSpeed - before}`);
+  assert.equal(b.baseSpeed,before);
+  assert.equal(e.impactMultiplier(b),2);
+  e.time+=IMPACT_BURST_SECONDS+.01;assert.equal(e.impactMultiplier(b),1);
   assert(ev.some((v) => v.type === 'wall_bounce'), 'wall_bounce event missing');
-  console.log('PASS physical arena-wall bounce adds exactly +3 px/s');
+  console.log('PASS physical arena-wall bounce triggers a non-stacking 2x burst');
 }
 
-// 3. Enemy-border bounce adds exactly +3 px/s.
+// 3. Enemy-border bounce triggers a non-stacking 2x burst.
 {
   const e = make(), b = e.getPrimary(0)!, x = intern(e);
   e.time = 5;
@@ -67,9 +70,10 @@ console.log('PASS all 12 starters launch in 250-270 px/s band');
   const before = b.baseSpeed;
   x.updateBody(b, 1 / 60);
   const ev = e.drainEvents();
-  assert(near(b.baseSpeed - before, 3), `border bounce delta ${b.baseSpeed - before}`);
+  assert.equal(b.baseSpeed,before);
+  assert.equal(e.impactMultiplier(b),2);
   assert(ev.some((v) => v.type === 'border_bounce'), 'border_bounce event missing');
-  console.log('PASS physical enemy-border bounce adds exactly +3 px/s');
+  console.log('PASS physical enemy-border bounce triggers a non-stacking 2x burst');
 }
 
 // 4. A wide AoE sweep flips many tiles in one frame with zero speed gain.
@@ -83,11 +87,14 @@ for (const arch of ['sword', 'hammer', 'laser'] as Archetype[]) {
   x.dispatchAttack(b, p.x, p.y, Math.PI / 2, idx % e.territory.cols, Math.floor(idx / e.territory.cols));
   x.flushPendingClaims();
   assert.equal(b.baseSpeed, before, `${arch} AoE sweep changed baseSpeed`);
+  assert.equal(e.impactMultiplier(b),2);
+  x.dispatchAttack(b,p.x,p.y,Math.PI/2,idx%e.territory.cols,Math.floor(idx/e.territory.cols));
+  assert.equal(e.impactMultiplier(b),2,'impact must refresh rather than stack');
   assert(e.territory.counts[0] !== flipsBefore || e.chains.queue.length + e.chains.waves.length + e.chains.rays.length >= 0);
 }
 console.log('PASS AoE tile flips never add speed per tile');
 
-// 5. Fighter-vs-fighter clash recoils without adding speed.
+// 5. Fighter-vs-fighter clash recoils with a temporary burst and no base-speed change.
 {
   const e = make(), a = e.getPrimary(0)!, c = e.getPrimary(1)!, x = intern(e);
   e.time = 5;
@@ -98,7 +105,8 @@ console.log('PASS AoE tile flips never add speed per tile');
   x.resolveClashes();
   assert.equal(a.baseSpeed, sa, 'clash added speed to side 0');
   assert.equal(c.baseSpeed, sc, 'clash added speed to side 1');
-  console.log('PASS fighter-vs-fighter clash adds no speed');
+  assert.equal(e.impactMultiplier(a),2);assert.equal(e.impactMultiplier(c),2);
+  console.log('PASS fighter-vs-fighter clash gives both cores a 2x impact burst');
 }
 
 // 6. Ramp is off before 25s and adds a smooth +3.5 px/s per second after 25s.

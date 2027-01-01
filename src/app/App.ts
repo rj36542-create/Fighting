@@ -417,10 +417,13 @@ export class App {
     if (hit) return hit;
     try {
       const cv = document.createElement('canvas');
-      cv.width = size;
-      cv.height = size;
+      const density=Math.min(3,Math.max(2,window.devicePixelRatio||1));
+      cv.width = Math.ceil(size*density);
+      cv.height = Math.ceil(size*density);
       const ctx = cv.getContext('2d');
       if (!ctx) return '';
+      ctx.scale(cv.width/size,cv.height/size);
+      ctx.imageSmoothingQuality='high';
       drawFighterBadge(ctx, size / 2, size / 2 + size * 0.05, size * 0.34, def.color, def.accent, {
         emblem: def.archetype,
         glow: def.color,
@@ -447,12 +450,11 @@ export class App {
   /** Real weapon emblem sprite (game-icons.net SVG) inside a colored arcade ring. */
   private emblemEl(def: Pick<FighterDef, 'color' | 'accent' | 'archetype'> | undefined, size = 28, fallbackArchetype = 'wildcard'): HTMLElement {
     const arch = def?.archetype ?? fallbackArchetype;
-    const color = def?.color ?? P.GOLD;
     return h(
       'span',
       {
         class: 'emblem',
-        style: { width: `${size}px`, height: `${size}px`, filter: `drop-shadow(0 1px 3px ${color}66)` },
+        style: { width: `${size}px`, height: `${size}px` },
       },
       h('img', { src: weaponIconUrl(arch), alt: `${arch} weapon`, width: size, height: size, draggable: 'false' }),
     );
