@@ -130,7 +130,7 @@ export class Chains {
     this.rays[index]=this.rays[this.rays.length-1];
     this.rays.pop();
   }
-  advance(t:TerritoryGrid,now:number,dt:number,colors:string[],alive:(side:number)=>boolean,beam:(r:Ray,a:Point,b:Point)=>void){
+  advance(t:TerritoryGrid,now:number,dt:number,colors:string[],alive:(side:number)=>boolean,beam:(r:Ray,a:Point,b:Point)=>void,onBounce?:(r:Ray)=>void){
     for(let k=this.waves.length-1;k>=0;k--)if(now/1000-this.waves[k].start>this.waves[k].duration)this.waves.splice(k,1);
     for(let k=this.rays.length-1;k>=0;k--){
       const r=this.rays[k];r.age+=dt;r.flash=Math.max(0,r.flash-dt);
@@ -176,7 +176,7 @@ export class Chains {
         if(r.bounces--<=0){r.remaining=0;break;}
         if(block){const dot=r.vx*nx+r.vy*ny;r.vx-=2*dot*nx;r.vy-=2*dot*ny;}
         else {if(tx<=ty+1e-7)r.vx=-r.vx;if(ty<=tx+1e-7)r.vy=-r.vy;}
-        r.vertices.push({x:r.x,y:r.y});r.flash=.25;
+        r.vertices.push({x:r.x,y:r.y});r.flash=.25;onBounce?.(r);
       }
       if(r.remaining<=1e-7){this.free.push(r);this.rays[k]=this.rays[this.rays.length-1];this.rays.pop();}
     }

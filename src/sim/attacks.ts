@@ -117,7 +117,7 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
       const q=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));
       return Math.hypot(x-a.x-q*dx,y-a.y-q*dy)<20;
     });
-  });
+  },r=>{if(r.kind==='laser')e.microImpactHitstop();});
   e.chains.queue.drain(e.time*1000,f=>{
     const {cellId:id,newOwner:side,kind}=f;
     if(!e.getPrimary(side)?.alive||t.locked[id])return;

@@ -93,7 +93,7 @@ export class WorldRenderer {
     // 2. Square Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine);
     this.boardMs=performance.now()-started;
-    if(engine.arenaSurge?.kind==='neon_blackout'){
+    if(engine.arenaSurge?.kind==='meteor_burst'){
       ctx.save();ctx.strokeStyle=P.ROOF_RUST;ctx.lineWidth=12;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=3;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.restore();
     }
     this.vfx.drawPool(ctx);
@@ -253,7 +253,10 @@ export class WorldRenderer {
       if(f.t<f.delay)continue;
       const u=(f.t-f.delay)/(f.life-f.delay||1);
       ctx.globalAlpha=1-u;
-      if(f.kind==='crack'||f.kind==='ring'||f.kind==='clutchBurst'){
+      if(f.kind==='meteorBurst'){
+        this.vfx.draw(ctx,'explosion',f.x,f.y,170*f.size,0,u);
+        this.vfx.draw(ctx,'smoke',f.x,f.y,160*f.size,0,u,'',.72);
+      }else if(f.kind==='crack'||f.kind==='ring'||f.kind==='clutchBurst'){
         this.vfx.draw(ctx,'shockwave',f.x,f.y,Math.max(100,150*f.size),0,u,f.color);
       }else if(f.kind==='spark'||f.kind==='hijack'||f.kind==='split'||f.kind==='clashStar'){
         this.vfx.draw(ctx,'clash',f.x,f.y,Math.max(68,95*f.size),f.angle||0,u,f.color);

@@ -71,10 +71,10 @@ export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
 export const MAX_FRAMES = 10800; // legacy caller safety timeout; normal matches finish by ~114.4s
 
-export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','neon_blackout','shockwave_bounce'] as const;
+export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','meteor_burst','shockwave_bounce'] as const;
 export type ArenaSurgeKind = typeof SURGE_SEQUENCE[number];
 export const SURGE_LABELS:Record<ArenaSurgeKind,string> = {
-  hyper_speed:'⚡ HYPER TRAIL',double_impact:'DOUBLE IMPACT',frontline_orb:'FRONTLINE ORB',neon_blackout:'NEON BLACKOUT',shockwave_bounce:'SHOCKWAVE BOUNCE',
+  hyper_speed:'HYPER SPEED',double_impact:'DOUBLE IMPACT',frontline_orb:'FRONTLINE ORB',meteor_burst:'METEOR BURST',shockwave_bounce:'SHOCKWAVE BOUNCE',
 };
 export const EVOLUTION_STAGES = ['BASE','AWAKENED','OVERCHARGED','ASCENDED','MYTHIC'] as const;
 export function evolutionStage(hits:number):number {return hits>=48?4:hits>=26?3:hits>=12?2:hits>=4?1:0;}
@@ -289,6 +289,7 @@ export type FxKind =
   | 'spark'
   | 'morph'
   | 'clashStar'
+  | 'meteorBurst'
   | 'clutchBurst'
   | 'dominoPop'
   | 'savedRipple'
@@ -576,6 +577,7 @@ export class MatchEngine {
   frame = 0;
   /** Remaining real-time hitstop in seconds; decremented by the fixed 1/60s timestep. */
   hitstopLeft = 0;
+  private lastMicroImpact=-Infinity;
   finished = false;
   timedOut = false;
   winnerSide: number | null = null;
@@ -1008,6 +1010,13 @@ export class MatchEngine {
       // fly to their own localized impacts, no wall-to-wall paint.
       t.claimCircle(ix,iy,unit*1.25,b.side);
     }
+    if(this.arenaSurge?.kind==='meteor_burst'&&b.role==='primary'&&this.time>=b.borderCooldown){
+      // A localized extra capture blast on each real border strike, never
+      // a purely cosmetic surge or an extra scaling credit per captured tile.
+      t.claimCircle(ix,iy,unit*1.45,b.side);
+      this.addFx({kind:'meteorBurst',x:ix,y:iy,side:b.side,life:.46,size:1.5,color:b.color,accent:P.GOLD});
+      this.emit({type:'surge_shockwave',side:b.side,uid:b.uid,x:ix,y:iy});
+    }
     if(this.arenaSurge?.kind==='shockwave_bounce'){
       const radius=unit*2.15;
       this.addFx({kind:'ring',x:ix,y:iy,side:b.side,life:.34,size:2.2,color:P.WARM_PAPER,accent:b.color});
@@ -1046,6 +1055,12 @@ export class MatchEngine {
   movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost*this.impactMultiplier(b);}
   /** Real-time hitstop, measured in milliseconds (never frame counts). */
   addHitstop(ms:number):void {this.hitstopLeft=Math.max(this.hitstopLeft,ms/1000);}
+  /** Dense laser ricochets and multi-plate cracks share one contact
+   * hitstop in a short window so an uncapped barrage cannot freeze the clock. */
+  microImpactHitstop():void {
+    if(this.time-this.lastMicroImpact<.18)return;
+    this.lastMicroImpact=this.time;this.addHitstop(HITSTOP_CLASH_MS);
+  }
   get inHitstop():boolean {return this.hitstopLeft>0;}
   private updateDesperation(side:number):void {
     const core=this.primaryOf(side);
@@ -1147,6 +1162,7 @@ export class MatchEngine {
     this.territory.step(this.time, this.rng, 0);
 
     // No relocation: a captured occupied pocket is handled at the claim site.
+    if(t.armorCracks.length)this.microImpactHitstop();
     for(const idx of t.armorCracks.splice(0)){
       const p=CELLS[idx].center;
       this.addFx({kind:'spark',x:p.x,y:p.y,side:t.owners[idx],life:.23,size:1.1,color:P.LIGHT_AQUA,accent:P.WARM_PAPER});
@@ -1701,7 +1717,7 @@ export class MatchEngine {
     return Math.atan2(vy, vx);
   }
 
-  /** Direct fighter-vs-fighter frontline clash: 40ms hitstop, recoil, ink star + shock ring. */
+  /** Direct fighter-vs-fighter frontline clash: 35ms hitstop, recoil, ink star + shock ring. */
   private resolveClashes(): void {
     const cores = this.bodies.filter((b) => b.alive && b.role === 'primary');
     const t = this.territory;

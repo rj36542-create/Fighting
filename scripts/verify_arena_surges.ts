@@ -103,3 +103,23 @@ console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and no
  }
  assert.equal(found.size,5);console.log('PASS shuffle-bag deck cycles all five surge kinds without repeats');
 }
+
+{
+ const e=make(),x=cast(e),b=e.getPrimary(0)!;
+ activate(e,'meteor_burst');const id=e.territory.cols*(e.territory.rows/2+2)+4;
+ const before=e.territory.counts[0];x.arenaImpact(b,CELLS[id].center.x,CELLS[id].center.y);x.flushPendingClaims();
+ assert(e.territory.counts[0]>before);assert(e.fx.some(f=>f.kind==='meteorBurst'));
+ e.arenaSurge=null;const after=e.territory.counts[0];
+ x.arenaImpact(b,CELLS[id+e.territory.cols*3].center.x,CELLS[id+e.territory.cols*3].center.y);
+ assert.equal(e.territory.counts[0],after);
+ console.log('PASS Meteor Burst adds real localized captures and explosion only during its 5s window');
+}
+{
+ const e=make('laser','shield'); const {advanceChains}=await import('../src/sim/attacks');
+ const {ARENA}=await import('../src/config/layout');
+ e.time=1;e.chains.launch('laser',0,{x:ARENA.x+ARENA.w-5,y:ARENA.y+30},0,980,2);
+ advanceChains(e,1/60,()=>{});assert.equal(e.hitstopLeft,.035);
+ e.hitstopLeft=0;e.microImpactHitstop();assert.equal(e.hitstopLeft,0);
+ e.time+=.2;e.microImpactHitstop();assert.equal(e.hitstopLeft,.035);
+ console.log('PASS 35ms laser vertex/armor contact hitstop with anti-stall cooldown');
+}
