@@ -277,8 +277,10 @@ export class HudRenderer {
   private cachedHud(c:CanvasRenderingContext2D,s:HudState){
     const e=s.engine;
     if(e.finalCountStarted!==null){this.drawFightHud(c,s);return;}
-    if(!this.strip){
-      this.strip=document.createElement('canvas');this.strip.width=VIEW.W;this.strip.height=203;
+    if(!this.strip)this.strip=document.createElement('canvas');
+    const width=c.canvas.width,height=Math.max(1,Math.round(203*c.canvas.height/VIEW.H));
+    if(this.strip.width!==width||this.strip.height!==height){
+      this.strip.width=width;this.strip.height=height;this.match=undefined;
     }
     const second=Math.floor(e.time);
     const surgeStrip=!!(e.surgeWarning||e.arenaSurge);
@@ -292,10 +294,11 @@ export class HudRenderer {
     }
     if(changed){
       const layer=this.strip.getContext('2d')!;
+      layer.setTransform(width/VIEW.W,0,0,height/203,0,0);
       layer.clearRect(0,0,VIEW.W,203);
       this.drawFightHud(layer,s);this.match=e;this.lastSecond=second;this.lastSurgeStrip=surgeStrip;
     }
-    c.drawImage(this.strip,0,0);
+    c.drawImage(this.strip,0,0,VIEW.W,203);
   }
 
   draw(ctx: CanvasRenderingContext2D, s: HudState): void {

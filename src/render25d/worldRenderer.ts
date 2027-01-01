@@ -95,7 +95,6 @@ export class WorldRenderer {
     this.boardMs=performance.now()-started;
     if(engine.arenaSurge?.kind==='neon_blackout'){
       ctx.save();ctx.strokeStyle=P.ROOF_RUST;ctx.lineWidth=12;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=3;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.restore();
-      this.grid.frontline(ctx);
     }
     this.vfx.drawPool(ctx);
     this.drawTrails(ctx, engine, engine.time);

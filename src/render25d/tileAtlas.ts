@@ -115,10 +115,10 @@ export class BoardCache {
   readonly boardCache=document.createElement('canvas');
   readonly dirtyCells=new Set<number>();
   private keys=new Int16Array(CELLS.length).fill(-1);
-  private readonly borderCache=document.createElement('canvas');
-  private readonly borderLayer:C;
+  private frontlinePath=new Path2D();
   frontlineRebuilds=0;
   private flashes=new Uint16Array(24);
+  private dirtyRows=new Uint32Array(G.rows);
   private lockAt=new Float32Array(CELLS.length).fill(-1);
   private cutPaths=[new Path2D(),new Path2D()];
   private cutKeys=new Uint8Array(CELLS.length);
@@ -132,11 +132,6 @@ export class BoardCache {
     // canvas transform; the cache is never translated by boardX or boardY.
     this.boardCache.width=G.boardW;this.boardCache.height=G.boardH;
     this.layer=this.boardCache.getContext('2d',{alpha:false})!;
-    this.borderCache.width=G.boardW;this.borderCache.height=G.boardH;
-    this.borderLayer=this.borderCache.getContext('2d')!;
-  }
-  frontline(c:C){
-    c.drawImage(this.borderCache,G.boardX,G.boardY,G.boardW,G.boardH);
   }
   draw(c:C,e:MatchEngine){
     const t=e.territory;
@@ -145,8 +140,8 @@ export class BoardCache {
     const w=Math.max(1,Math.round(G.boardW*c.canvas.width/VIEW.W));
     const h=Math.max(1,Math.round(G.boardH*c.canvas.height/VIEW.H));
     if(this.boardCache.width!==w||this.boardCache.height!==h){
-      this.boardCache.width=this.borderCache.width=w;
-      this.boardCache.height=this.borderCache.height=h;
+      this.boardCache.width=w;
+      this.boardCache.height=h;
       this.keys.fill(-1);
     }
     const sx=w/G.boardW,sy=h/G.boardH;
@@ -163,7 +158,15 @@ export class BoardCache {
       const key=t.owners[i]*5+face;
       if(key!==this.keys[i]){
         if(this.keys[i]>=0&&face===Face.LOCKED_WALL&&this.keys[i]%5!==Face.LOCKED_WALL)this.lockAt[i]=e.time;
-        if(Math.floor(this.keys[i]/5)!==t.owners[i])changed=true;
+        if(Math.floor(this.keys[i]/5)!==t.owners[i]){
+          changed=true;
+          // Border ink straddles two tiles. Invalidate both halves of any
+          // changed edge, including diagonal cap/join pixels at the corners.
+          const col=i%W,row=Math.floor(i/W);
+          for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+            const x=col+dx,y=row+dy;if(x>=0&&x<W&&y>=0&&y<G.rows)this.dirtyCells.add(y*W+x);
+          }
+        }
         this.dirtyCells.add(i);this.keys[i]=key;
       }
       // Locked faces are permanent: never cover them with a transient
@@ -172,13 +175,25 @@ export class BoardCache {
         this.flashes[this.activePops++]=i;
     }
     this.redraws=this.dirtyCells.size;
+    const dirtyPath=this.redraws?new Path2D():null;
+    this.dirtyRows.fill(0);
     for(const i of this.dirtyCells){
       const col=i%W,row=Math.floor(i/W);
       const x=Math.round(col*S*sx),y=Math.round(row*H*sy);
       const x2=Math.round((col+1)*S*sx),y2=Math.round((row+1)*H*sy);
       this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,x2-x,y2-y);
+      this.dirtyRows[row]|=1<<col;
     }
     this.dirtyCells.clear();
+    if(dirtyPath)for(let row=0;row<G.rows;row++){
+      const mask=this.dirtyRows[row];if(!mask)continue;
+      const y=Math.round(row*H*sy),y2=Math.round((row+1)*H*sy);
+      for(let col=0;col<W;){
+        if(!(mask&(1<<col))){col++;continue;}
+        const start=col;while(col<W&&(mask&(1<<col)))col++;
+        const x=Math.round(start*S*sx),x2=Math.round(col*S*sx);dirtyPath.rect(x,y,x2-x,y2-y);
+      }
+    }
     if(changed){
       const path=new Path2D();
       // Use the simulation's actual shared edge coordinates, once per edge.
@@ -187,14 +202,19 @@ export class BoardCache {
           path.moveTo(edge.a.x,edge.a.y);path.lineTo(edge.b.x,edge.b.y);
         }
       }
-      const edgeCtx=this.borderLayer;
-      edgeCtx.clearRect(0,0,w,h);
-      edgeCtx.save();edgeCtx.setTransform(sx,0,0,sy,-G.boardX*sx,-G.boardY*sy);
+      this.frontlinePath=path;this.frontlineRebuilds++;
+    }
+    if(dirtyPath){
+      // Composite edge ink into exactly the refreshed pixels of the opaque
+      // board. No second full-size transparent canvas upload/blit per frame.
+      const edgeCtx=this.layer;
+      edgeCtx.save();edgeCtx.clip(dirtyPath);
+      edgeCtx.setTransform(sx,0,0,sy,-G.boardX*sx,-G.boardY*sy);
       edgeCtx.lineJoin='round';edgeCtx.lineCap='round';
-      edgeCtx.strokeStyle='rgba(22,12,7,.65)';edgeCtx.lineWidth=9;edgeCtx.stroke(path);
-      edgeCtx.strokeStyle='rgba(255,248,223,.55)';edgeCtx.lineWidth=6;edgeCtx.stroke(path);
-      edgeCtx.strokeStyle='#fff8e7';edgeCtx.lineWidth=3;edgeCtx.stroke(path);
-      edgeCtx.restore();this.frontlineRebuilds++;
+      edgeCtx.strokeStyle='rgba(22,12,7,.65)';edgeCtx.lineWidth=9;edgeCtx.stroke(this.frontlinePath);
+      edgeCtx.strokeStyle='rgba(255,248,223,.55)';edgeCtx.lineWidth=6;edgeCtx.stroke(this.frontlinePath);
+      edgeCtx.strokeStyle='#fff8e7';edgeCtx.lineWidth=3;edgeCtx.stroke(this.frontlinePath);
+      edgeCtx.restore();
     }
     c.save();c.beginPath();c.rect(G.boardX,G.boardY,G.boardW,G.boardH);c.clip();
     c.drawImage(this.boardCache,G.boardX,G.boardY,G.boardW,G.boardH);this.blits++;
@@ -216,11 +236,12 @@ export class BoardCache {
       const locking=t.locked[i]!==0;
       const f=Math.min(1,locking?1-(e.time-this.lockAt[i])/.14:Math.max(t.flipTimers[i]/FLIP_TIME,t.reconnectTimers[i]/.22));
       const scale=1+(locking?.15:.13)*f*f,w=S*scale,h=H*scale,x=p.x-w/2,y=p.y-h/2;
+      c.save();c.beginPath();c.rect(p.x-S/2+4,p.y-H/2+4,S-8,H-8);c.clip();
       c.save();c.globalAlpha=f*.5;c.fillStyle=P.DEEP_INK;c.fillRect(x+2,y+2,w,h);c.restore();
       c.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,w,h);
       if(!locking){c.save();c.globalAlpha=.72*f;c.drawImage(this.tiles[t.owners[i]],Face.FLIP_FLASH*S,0,S,H,x,y,w,h);c.restore();}
-
+      c.restore();
     }
-    this.frontline(c);c.restore();
+    c.restore();
   }
 }
