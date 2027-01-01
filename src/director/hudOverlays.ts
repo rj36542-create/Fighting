@@ -1,7 +1,7 @@
 import {CUT} from '../theme/cutoutStyle';
 import { P, alpha as paintAlpha } from '../theme/palette';
-import { stampPose, tagPose, springEase, climbEase, backOut14, backOut16, backOut20, power3In } from '../ui/hudMotion';
-import { SURGE_LABELS, evolutionStage } from '../physics/engine';
+import { stampPose, springEase, climbEase, backOut14, backOut16, backOut20, power3In } from '../ui/hudMotion';
+import { evolutionStage } from '../physics/engine';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { ARENA_SURGE, DIRECTOR, SAFE, VIEW } from '../config/layout';
 import { PALETTE } from '../theme/palette';
@@ -24,6 +24,16 @@ function awning(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
     c.fillRect(x+Math.floor(i*w/count),y,Math.ceil(w/count),h);
   }
   c.restore();
+}
+
+/** Copy for the overhead surge stamp and the compact countdown pill. */
+function surgeCopy(kind: string, remain: number): { title: string; sub: string; short: string } {
+  const secs = Math.max(0, remain).toFixed(1) + 's';
+  if (kind === 'hyper_speed') return { title: 'SPEED 2×!', sub: `BOTH FIGHTERS · 2× SPEED · ${secs}`, short: 'SPEED 2×' };
+  if (kind === 'double_impact') return { title: 'POWER 2×!', sub: `DOUBLE IMPACT · 2× POWER · ${secs}`, short: 'POWER 2×' };
+  if (kind === 'frontline_orb') return { title: 'FRONTLINE ORB!', sub: `GRAB THE ORB · 2× POWER · ${secs}`, short: 'ORB 2×' };
+  if (kind === 'meteor_burst') return { title: 'METEOR BURST!', sub: `EXTRA BLAST ON EVERY HIT · ${secs}`, short: 'METEOR BURST' };
+  return { title: 'SHOCKWAVE BOUNCE!', sub: `KNOCKBACK RING ON HITS · ${secs}`, short: 'SHOCKWAVE' };
 }
 
 export type DirectorPhase = 'intro' | 'fight' | 'ko' | 'outro' | 'finished';
@@ -311,6 +321,7 @@ export class HudRenderer {
   private score?:HTMLElement;
   private scoreEngine?:MatchEngine;
   private scoreValues:string[]=[];
+  private seamLeft=-1;
   private liveScore(ctx:CanvasRenderingContext2D,s:HudState){
     const e=s.engine, host=ctx.canvas.parentElement;
     const standings=s.phase==='outro'||s.phase==='finished';
@@ -325,7 +336,7 @@ export class HudRenderer {
       const root=document.createElement('div');
       root.id='paper-score';
       root.classList.toggle('many',e.sideCount>2);
-      root.innerHTML='<div class="mode"></div><div class="lineup"></div><time></time><div class="meter"></div><div class="readings"></div><footer></footer><strong>VS</strong>';
+      root.innerHTML='<div class="mode"></div><div class="lineup"></div><time></time><div class="meter"></div><div class="readings"></div><footer></footer><span class="seam-ball" aria-hidden="true"><i></i></span>';
       const [mode,row,,bar,values,footer]=Array.from(root.children);
       mode.textContent='● CHAOS: '+s.chaos.shortName+' RANKED '+(e.sideCount===2?'DUEL':e.sideCount+'-WAY');
       for(let i=0;i<e.sideCount;i++){
@@ -348,22 +359,36 @@ export class HudRenderer {
         footer.append(power);
       }
       host.append(root);
-      this.score=root;this.scoreEngine=e;this.scoreValues=[];
+      this.score=root;this.scoreEngine=e;this.scoreValues=[];this.seamLeft=-1;
     }
     const root=this.score;
     if(root.hidden)root.hidden=false;
     const middle=Math.ceil(e.sideCount/2);
     for(let i=0;i<e.sideCount;i++){
-      const n=Math.round(e.territory.pct(i)*10), power=e.powerFactor(i);
+      const n=Math.round(e.territory.pct(i)*10);
       if(this.scoreValues[i]!==String(n)){
         root.children[4].children[i].textContent=(n/10).toFixed(1)+'%';
         (root.children[3].children[i] as HTMLElement).style.flex=String(n);
         this.scoreValues[i]=String(n);
       }
-      if(this.scoreValues[6+i]!==String(power)){
-        root.children[5].children[i< middle?i:i+1].textContent=power+'× POWER';
-        this.scoreValues[6+i]=String(power);
+      // Default: the fighter's crisp power hook. Only a real live boost on
+      // this fighter flips the pill to a bold multiplier badge.
+      const boost=e.arenaSurge?.kind==='hyper_speed'?'2× SPEED!'
+        :(e.overdriveSide===i&&e.time<e.overdriveUntil-1e-7)||e.desperationActive(i)?'2× POWER!'
+        :e.defs[i].hook;
+      if(this.scoreValues[6+i]!==boost){
+        const pill=root.children[5].children[i< middle?i:i+1] as HTMLElement;
+        pill.textContent=boost;
+        pill.classList.toggle('boost',boost.endsWith('!'));
+        this.scoreValues[6+i]=boost;
       }
+    }
+    // Tug-of-war divider ball rides the live territory seam (side 0 share).
+    const seam=Math.max(3,Math.min(97,2+clamp(e.territory.pct(0),0,1)*96));
+    if(Math.abs(this.seamLeft-seam)>.02){
+      const ball=root.lastElementChild as HTMLElement;
+      if(ball)ball.style.left=seam.toFixed(2)+'%';
+      this.seamLeft=seam;
     }
     const second=Math.floor(e.time);
     if(this.scoreValues[4]!==String(second)){
@@ -748,70 +773,80 @@ export class HudRenderer {
       ctx.restore();
       return;
     }
-    // First surge (t=30s only): big physical overhead rubber-stamp slam.
-    // ~75% screen width (810px), 110px tall, -6deg tilt, drops from high above.
-    if (active && e.surgeOrdinal === 1) {
-      const p = stampPose(e.time - active.start);
+    if (!active) return;
+    const age = e.time - active.start;
+    // First surge (t=30s only): big physical overhead ink-stamp slam.
+    // Tilted -5deg cardstock, double ink border, striped awning accent.
+    // scale 2.5 -> 0.96 -> 1.0, y -120 -> 0 in 150ms, 1.1s hold, then the
+    // compact top pill takes over for the rest of the surge.
+    if (e.surgeOrdinal === 1 && age < 1.55) {
+      const p = stampPose(age);
       if (p.alpha <= 0.001) return;
-      const w = 810, h = 162;
+      const w = 810, h = 176;
+      const copy = surgeCopy(active.kind, remain);
       ctx.save();
-      ctx.translate(540, 372 + p.y);
+      ctx.translate(540 + Math.sin(age * 170) * p.shake, 372 + p.y + Math.cos(age * 140) * p.shake * .6);
       ctx.rotate(p.rotation);
       ctx.scale(p.scale, p.scale);
       ctx.globalAlpha = clamp(p.alpha, 0, 1);
       // Hard ink offset shadow + cardstock body.
       drawCard(ctx, -w / 2, -h / 2, w, h, 16, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 9, shadowColor: P.DEEP_INK, shadowY: 10 });
       // Thick double ink frame.
-      ctx.save();
-      roundRectPath(ctx, -w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 10);
+      roundRectPath(ctx, -w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 11);
       ctx.lineWidth = CUT.line; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      roundRectPath(ctx, -w / 2 + 24, -h / 2 + 24, w - 48, h - 48, 7);
+      ctx.lineWidth = 3; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      // Striped awning accent along the top edge of the card.
+      ctx.save();
+      roundRectPath(ctx, -w / 2 + 28, -h / 2 + 27, w - 56, 15, 4); ctx.clip();
+      awning(ctx, -w / 2 + 28, -h / 2 + 27, w - 56, 15);
       ctx.restore();
-      if(e.time-active.start<.39){
-        const d=Math.max(0,e.time-active.start-.15)*220;
-        for(const dir of [-1,1])for(const j of [0,1]){
-          ctx.save();ctx.translate(dir*(w/2+d+15),42+j*28-d*j);ctx.rotate(dir*d*.06);
-          ctx.beginPath();ctx.moveTo(-12,9);ctx.lineTo(0,-14);ctx.lineTo(10,7);ctx.closePath();
-          ctx.fillStyle=P.MOON_CREAM;ctx.fill();ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=CUT.line;ctx.stroke();ctx.restore();
-        }
-      }
       // Corner ink rivets.
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-        ctx.beginPath(); ctx.arc(sx * (w / 2 - 30), sy * (h / 2 - 30), 4.5, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(sx * (w / 2 - 36), sy * (h / 2 - 36), 4.5, 0, Math.PI * 2);
         ctx.fillStyle = P.ROOF_RUST; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
       }
-      drawText(ctx, SURGE_LABELS[active.kind].toUpperCase() + '!', 0, -9, { size: 46, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 130, minSize: 32 });
-      drawText(ctx, `30s POWER ACTIVATED · ${Math.max(0, remain).toFixed(1)}s`, 0, 27, { size: 21, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null, maxWidth: w - 140, minSize: 14 });
-      ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 60, 39, (w - 120) * clamp(remain / 5, 0, 1), 4);
+      drawText(ctx, copy.title, 0, 2, { size: 58, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 150, minSize: 34 });
+      drawText(ctx, copy.sub, 0, 48, { size: 22, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null, maxWidth: w - 150, minSize: 14 });
+      ctx.fillStyle = P.DEEP_INK; ctx.fillRect(-w / 2 + 62, 64, w - 124, 8);
+      ctx.fillStyle = P.BURNT_ORANGE; ctx.fillRect(-w / 2 + 64, 66, (w - 128) * clamp(remain / 5, 0, 1), 4);
+      // Corner dust bursts on impact: opaque cream paper puffs, ink outlined.
+      const imp = p.impact;
+      if (imp > 0 && imp < 1) {
+        const spread = 26 + imp * 54, rad = 11 * (1 - imp) + 3;
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+          for (let j = 0; j < 3; j++) {
+            const dx = sx * (w / 2 + spread * (.55 + j * .35)), dy = sy * (h / 2 + spread * (.35 + j * .25));
+            const r = rad * (1 - j * .22);
+            ctx.beginPath();
+            ctx.moveTo(dx - r, dy); ctx.lineTo(dx - r * .3, dy - r); ctx.lineTo(dx + r * .7, dy - r * .5);
+            ctx.lineTo(dx + r, dy + r * .4); ctx.lineTo(dx, dy + r); ctx.closePath();
+            ctx.fillStyle = j % 2 ? P.WARM_PAPER : P.MOON_CREAM; ctx.fill();
+            ctx.lineWidth = 3; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+          }
+        }
+      }
       ctx.restore();
       return;
     }
-    // All subsequent surges: sleek hanging paper tag on two pins dropping from
-    // the bottom edge of the top HUD bar with pendulum sway, then retracting.
-    if (active) {
-      const p = tagPose(e.time - active.start);
-      if (p.alpha <= 0.001) return;
-      ctx.save();
-      ctx.translate(OUTRO_GEOM.cx, 203 + p.offsetY);
-      ctx.rotate(p.rotation);
-      ctx.globalAlpha = clamp(p.alpha, 0, 1);
-      // Two short pins/strings attached to the HUD bar bottom edge.
-      ctx.strokeStyle = P.DEEP_INK; ctx.lineWidth = 6; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(-210, -22); ctx.lineTo(-210, 6); ctx.moveTo(210, -22); ctx.lineTo(210, 6); ctx.stroke();
-      ctx.strokeStyle = P.WARM_PAPER; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(-210, -22); ctx.lineTo(-210, 6); ctx.moveTo(210, -22); ctx.lineTo(210, 6); ctx.stroke();
-      for (const x of [-210, 210]) {
-        ctx.beginPath(); ctx.arc(x, -20, 7, 0, Math.PI * 2); ctx.fillStyle = P.GOLD; ctx.fill();
-        ctx.lineWidth = 3; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
-      }
-      const w = 800, h = 73;
-      drawCard(ctx, -w / 2, 4, w, h, 10, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3.5, shadowColor: P.DEEP_INK, shadowY: 5 });
-      for (const side of [-1, 1]) drawTape(ctx, side * (w / 2 - 22), 8, 44, 14, side * .24, P.GOLD);
-      ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 18, 12, 44, 4); ctx.fillRect(w / 2 - 62, 12, 44, 4);
-      const label = `30s POWER ACTIVATED · ${SURGE_LABELS[active.kind].toUpperCase()} · ${Math.max(0, remain).toFixed(1)}s`;
-      drawText(ctx, label, 0, 34, { size: 25, role: 'mono', weight: 800, fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 90, minSize: 16 });
-      ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 16, 56, (w - 32) * clamp(remain / 5, 0, 1), 3);
-      ctx.restore();
-    }
+    // Compact top countdown pill for the rest of the surge.
+    const short = surgeCopy(active.kind, remain).short;
+    const pop = backOut16(clamp((age - (e.surgeOrdinal === 1 ? 1.28 : 0)) / .18, 0, 1));
+    if (pop <= 0) return;
+    ctx.save();
+    ctx.translate(540, 252 - (1 - pop) * 30);
+    ctx.scale(pop, pop);
+    ctx.globalAlpha = clamp(pop, 0, 1);
+    const w = 430, h = 56;
+    drawCard(ctx, -w / 2, -h / 2, w, h, 12, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 5, shadowColor: P.DEEP_INK, shadowY: 5 });
+    ctx.save();
+    roundRectPath(ctx, -w / 2 + 8, -h / 2 + 8, w - 16, h - 16, 7); ctx.clip();
+    awning(ctx, -w / 2 + 8, h / 2 - 20, w - 16, 7);
+    ctx.restore();
+    drawText(ctx, `${short} · ${Math.max(0, remain).toFixed(1)}s`, 0, -7, { size: 27, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 44, minSize: 16 });
+    ctx.fillStyle = P.DEEP_INK; ctx.fillRect(-w / 2 + 26, 17, w - 52, 5);
+    ctx.fillStyle = P.BURNT_ORANGE; ctx.fillRect(-w / 2 + 28, 18, (w - 56) * clamp(remain / 5, 0, 1), 3);
+    ctx.restore();
   }
 
   private drawKo(ctx: CanvasRenderingContext2D, s: HudState): void {

@@ -82,10 +82,12 @@ export class WorldRenderer {
     // origin, and the frame cannot shake upward into the HUD/stamp strip.
     // Intro and knockout retain their cinematic camera movement.
     // A stable projection keeps the frame, tiles and safe zones pixel-aligned.
+    // 4px tabletop micro-shake synchronized with the 30s stamp impact frame.
     const age=engine.time-30.15;
-    if(engine.surgeOrdinal===1&&age>=0&&age<.14){
+    if(engine.surgeOrdinal===1&&age>=0&&age<.22){
+      const decay=1-age/.22;
       ctx.fillStyle="#A85D35";ctx.fillRect(0,0,W,H);
-      ctx.translate(0,Math.round(4*(1-age/.14)*Math.cos(age*110)));
+      ctx.translate(Math.round(4*decay*Math.cos(age*150)),Math.round(4*decay*Math.sin(age*125)));
     }
     // ONE full-screen blit: wood frame + board + frontline composite.
     this.drawTerritoryGrid(ctx, engine);

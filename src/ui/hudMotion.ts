@@ -13,18 +13,25 @@ export const backOut20 = gsap.parseEase('back.out(2.0)');
 export const power3In = gsap.parseEase('power3.in');
 export const elasticOut = gsap.parseEase('elastic.out(1, 0.5)');
 
-/** Big physical overhead rubber stamp (first surge only, t=30s): drops from
- * high above (y -80 -> 0, scale 2.3 -> 1.0, back.out(1.4)) in 160ms at a
- * fixed -6deg tilt, holds crisp for 1.0s, then lifts cleanly off. */
-export interface StampPose { alpha: number; scale: number; rotation: number; y: number }
+/** Big physical overhead ink stamp (first surge only, t=30s): slams straight
+ * down from above (y -120 -> 0, scale 2.5 -> 0.96 -> 1.0) in a fast 150ms hit
+ * at a fixed -5deg tilt, triggers a 4px board micro-shake, holds crisp for
+ * 1.1s so viewers can read it, then lifts cleanly into the compact pill. */
+export interface StampPose { alpha: number; scale: number; rotation: number; y: number; impact: number; shake: number }
 const STAMP_TILT = -5 * Math.PI / 180;
-const pose: StampPose = { alpha: 0, scale: 2.3, rotation: STAMP_TILT, y: -80 };
+const pose: StampPose = { alpha: 0, scale: 2.5, rotation: STAMP_TILT, y: -120, impact: 0, shake: 0 };
 const stamp = gsap.timeline({ paused: true })
-  .to(pose, { alpha: 1, duration: .08, ease: 'power1.out' }, 0)
-  .to(pose, { scale: 1, y: 0, duration: .15, ease: "back.out(1.5)" }, 0)
-  .to(pose, { y: -46, alpha: 0, scale: 1.05, duration: .22, ease: 'power2.in' }, 1.25);
+  .to(pose, { alpha: 1, duration: .05, ease: 'power1.out' }, 0)
+  .to(pose, { scale: .96, y: 0, duration: .15, ease: 'power3.in' }, 0)
+  .to(pose, { scale: 1, duration: .1, ease: 'back.out(2.4)' }, .15)
+  .to(pose, { y: -60, alpha: 0, scale: 1.04, duration: .22, ease: 'power2.in' }, 1.28);
 export function stampPose(age: number): StampPose {
-  stamp.seek(clamp(age, 0, 1.6), false);
+  const t = clamp(age, 0, 1.55);
+  stamp.seek(t, false);
+  // Impact hits exactly on the slam frame (150ms) and rings the tabletop for
+  // ~0.22s with a 4px decaying shake. `impact` drives corner dust bursts.
+  pose.impact = clamp((t - .15) / .42, 0, 1);
+  pose.shake = t >= .15 && t < .37 ? 4 * (1 - (t - .15) / .22) : 0;
   return pose;
 }
 

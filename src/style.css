@@ -1823,21 +1823,21 @@ html,body { background:#3a2113; }
 #paper-score time {position:absolute;top:3.8cqw;left:42.5%;width:15%;height:4.4cqw;font-size:3.3cqw;border-radius:1cqw}
 #paper-score .meter {display:flex;position:relative;margin:0 2cqw;height:4.6cqw;border:.52cqw solid var(--cut-ink);border-radius:3cqw;overflow:hidden;background:var(--cut-ink)}
 #paper-score .meter i+i {box-shadow:calc(-1 * var(--cut-line)) 0 var(--cut-ink)}
-#paper-score.many .meter:after {content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--paint-gold);border:var(--cut-line) solid var(--cut-ink);border-radius:50%;width:1.9cqw;height:1.9cqw}
 #paper-score .readings {position:absolute;inset:8.5cqw 2cqw auto;height:4.6cqw}
 #paper-score .readings b {font-size:3.45cqw}
 #paper-score .readings b:last-child {justify-content:flex-end}
 #paper-score footer {height:4.7cqw;justify-content:space-between}
 #paper-score footer>* {height:3.65cqw;padding:0 2cqw}
 #paper-score footer em {color:var(--paint-gold);margin:0}
-#paper-score>strong {
-  position:absolute;top:8.15cqw;left:47.3%;display:grid;place-items:center;
-  width:5.4cqw;height:5.4cqw;font-size:2.45cqw;color:var(--cut-ink);background:var(--paint-gold);
-  clip-path:polygon(50% 0,61% 16%,79% 5%,81% 24%,100% 25%,89% 45%,100% 60%,82% 67%,84% 89%,62% 83%,50% 100%,37% 83%,16% 90%,18% 68%,0 60%,11% 45%,0 25%,19% 24%,21% 5%,39% 16%);
+#paper-score footer .boost {background:var(--paint-gold);color:var(--cut-ink);border-color:var(--cut-ink)}
+#paper-score .seam-ball {
+  position:absolute;top:10.8cqw;left:50%;width:1.86cqw;height:1.86cqw;margin:-.93cqw 0 0 -.93cqw;
+  border:.28cqw solid var(--cut-ink);border-radius:50%;background:var(--paint-warm-paper);
+  box-shadow:0 .34cqw 0 var(--cut-ink);z-index:2;pointer-events:none;
 }
+#paper-score .seam-ball i {position:absolute;left:22%;top:20%;width:30%;height:30%;border-radius:50%;background:#fff}
 #paper-score.many .lineup b {font-size:2.45cqw;gap:.35cqw}
 #paper-score.many .lineup span {font-size:1.85cqw}
 #paper-score.many .readings b {justify-content:center}
 #paper-score.many footer>* {padding:0 .65cqw;font-size:1.97cqw}
-#paper-score.many>strong {display:none}
 #paper-score.many footer em {margin:0}
