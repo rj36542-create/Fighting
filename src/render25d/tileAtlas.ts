@@ -1,6 +1,6 @@
 import { P, mix, lightness, alpha as paintAlpha } from '../theme/palette';
 import {SIGNATURE_COLORS} from '../fighters/colors';
-import {ARENA_GRID as G} from '../config/layout';
+import {ARENA_GRID as G,VIEW} from '../config/layout';
 import {CELLS} from '../physics/boardGeometry';
 import type {MatchEngine} from '../physics/engine';
 import {drawBeveledTile} from './territoryTiles';
@@ -121,6 +121,8 @@ export class BoardCache {
   private flashes=new Uint16Array(24);
   private lockAt=new Float32Array(CELLS.length).fill(-1);
   private cutPaths=[new Path2D(),new Path2D()];
+  private cutKeys=new Uint8Array(CELLS.length);
+  private cutCount=0;
   private layer:C;
   private match?:MatchEngine;
   private tiles:HTMLCanvasElement[]=[];
@@ -138,13 +140,26 @@ export class BoardCache {
   }
   draw(c:C,e:MatchEngine){
     const t=e.territory;
+    // Render at the destination pixel density: no full-size texture reduction
+    // on every mobile frame. Resize invalidates the cache exactly once.
+    const w=Math.max(1,Math.round(G.boardW*c.canvas.width/VIEW.W));
+    const h=Math.max(1,Math.round(G.boardH*c.canvas.height/VIEW.H));
+    if(this.boardCache.width!==w||this.boardCache.height!==h){
+      this.boardCache.width=this.borderCache.width=w;
+      this.boardCache.height=this.borderCache.height=h;
+      this.keys.fill(-1);
+    }
+    const sx=w/G.boardW,sy=h/G.boardH;
     if(this.match!==e){
       this.match=e;this.keys.fill(-1);this.lockAt.fill(-1);
       this.tiles=e.sideColors.map((color,i)=>sheet(color,e.sideTiles[i]));
     }
-    let changed=false;this.activePops=0;
+    let changed=false,cutChanged=false;this.activePops=0;this.cutCount=0;
     for(let i=0;i<t.total;i++){
       const face=t.locked[i]?Face.LOCKED_WALL:t.cutSince[i]>=0?Face.UNSTABLE_CUT:t.armor[i]>1?Face.ARMORED:Face.NORMAL;
+      const cut=face===Face.UNSTABLE_CUT?(e.time-t.cutSince[i]>=2.2?2:1):0;
+      if(cut)this.cutCount++;
+      if(cut!==this.cutKeys[i]){this.cutKeys[i]=cut;cutChanged=true;}
       const key=t.owners[i]*5+face;
       if(key!==this.keys[i]){
         if(this.keys[i]>=0&&face===Face.LOCKED_WALL&&this.keys[i]%5!==Face.LOCKED_WALL)this.lockAt[i]=e.time;
@@ -158,8 +173,10 @@ export class BoardCache {
     }
     this.redraws=this.dirtyCells.size;
     for(const i of this.dirtyCells){
-      this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,
-        i%W*S,Math.floor(i/W)*H,S,H);
+      const col=i%W,row=Math.floor(i/W);
+      const x=Math.round(col*S*sx),y=Math.round(row*H*sy);
+      const x2=Math.round((col+1)*S*sx),y2=Math.round((row+1)*H*sy);
+      this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,x2-x,y2-y);
     }
     this.dirtyCells.clear();
     if(changed){
@@ -171,8 +188,8 @@ export class BoardCache {
         }
       }
       const edgeCtx=this.borderLayer;
-      edgeCtx.clearRect(0,0,G.boardW,G.boardH);
-      edgeCtx.save();edgeCtx.translate(-G.boardX,-G.boardY);
+      edgeCtx.clearRect(0,0,w,h);
+      edgeCtx.save();edgeCtx.setTransform(sx,0,0,sy,-G.boardX*sx,-G.boardY*sy);
       edgeCtx.lineJoin='round';edgeCtx.lineCap='round';
       edgeCtx.strokeStyle='rgba(22,12,7,.65)';edgeCtx.lineWidth=9;edgeCtx.stroke(path);
       edgeCtx.strokeStyle='rgba(255,248,223,.55)';edgeCtx.lineWidth=6;edgeCtx.stroke(path);
@@ -182,12 +199,14 @@ export class BoardCache {
     c.save();c.beginPath();c.rect(G.boardX,G.boardY,G.boardW,G.boardH);c.clip();
     c.drawImage(this.boardCache,G.boardX,G.boardY,G.boardW,G.boardH);this.blits++;
     // Only two batched cut paths; pulsing does not invalidate the board cache.
-    if(t.cutSince.some(v=>v>=0)){
+    if(cutChanged){
       this.cutPaths[0]=new Path2D();this.cutPaths[1]=new Path2D();
-      for(let i=0;i<t.total;i++)if(t.cutSince[i]>=0&&!t.locked[i]){
+      for(let i=0;i<t.total;i++)if(this.cutKeys[i]){
         const p=CELLS[i].center;
-        this.cutPaths[e.time-t.cutSince[i]>=2.2?1:0].rect(p.x-S/2+3,p.y-H/2+3,S-6,H-6);
+        this.cutPaths[this.cutKeys[i]-1].rect(p.x-S/2+3,p.y-H/2+3,S-6,H-6);
       }
+    }
+    if(this.cutCount){
       c.save();c.setLineDash([5,4]);c.lineWidth=2.5;
       for(let k=0;k<2;k++){c.strokeStyle=P.BADGE_RED;c.globalAlpha=.4+.6*(.5+.5*Math.sin(e.time*Math.PI*2*(k?8:4)));c.stroke(this.cutPaths[k]);}
       c.restore();

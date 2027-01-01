@@ -45,11 +45,11 @@ try{
     // Reference paint uses the same grid, but no world FX. Check the entire
     // source cache at all 468 cell centers, including both outermost rows.
     const checkCache=()=>{
-      const {data}=cacheCtx.getImageData(0,0,G.boardW,G.boardH);
+      const {data}=cacheCtx.getImageData(0,0,grid.boardCache.width,grid.boardCache.height);
       for(let i=0;i<t.total;i++){
-        const c=CELLS[i].center,x=Math.floor(c.x-G.boardX),y=Math.floor(c.y-G.boardY);
-        const at=(y*G.boardW+x)*4,expected=expectedPixel(t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]],!!t.locked[i]);
-        check(expected.every((v,j)=>Math.abs(v-data[at+j])<=2),
+        const c=CELLS[i].center,x=Math.floor((c.x-G.boardX)*grid.boardCache.width/G.boardW),y=Math.floor((c.y-G.boardY)*grid.boardCache.height/G.boardH);
+        const at=(y*grid.boardCache.width+x)*4,expected=expectedPixel(t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]],!!t.locked[i]);
+        check(expected.every((v,j)=>Math.abs(v-data[at+j])<=6),
           'wrong cache cell '+i+' at '+x+','+y+' expected '+expected+' got '+data.slice(at,at+3));
       }
     };

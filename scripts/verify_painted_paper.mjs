@@ -34,12 +34,12 @@ try{
      if(first!==1||blits!==1||grid.redraws!==0||grid.frontlineRebuilds!==frontlines)throw Error('board cache regression');
      if(canvas.width>585||ctx.getContextAttributes().alpha)throw Error('DPR/alpha regression');
      if(G.cellSize!==G.cellW||G.cellW!==G.cellH)throw Error('non-square cells');
-     const c=grid.boardCache.getContext('2d'),data=c.getImageData(0,0,G.boardW,G.boardH).data;
+     const c=grid.boardCache.getContext('2d'),data=c.getImageData(0,0,grid.boardCache.width,grid.boardCache.height).data;
      for(let i=0;i<t.total;i++){
-       const p=CELLS[i].center,at=(Math.floor(p.y-G.boardY)*G.boardW+Math.floor(p.x-G.boardX))*4;
+       const p=CELLS[i].center,at=(Math.floor((p.y-G.boardY)*grid.boardCache.height/G.boardH)*grid.boardCache.width+Math.floor((p.x-G.boardX)*grid.boardCache.width/G.boardW))*4;
        const base=t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]];
        const wanted=expectedPixel(base,!!t.locked[i]);
-       if(!wanted.every((v,k)=>Math.abs(v-data[at+k])<=2))throw Error('cache cell mismatch '+i);
+       if(!wanted.every((v,k)=>Math.abs(v-data[at+k])<=6))throw Error('cache cell mismatch '+i);
      }
      rows.push({label,time:e.time,phase:d.phase,dirty,staticRedraws:grid.redraws,blits,surge:e.arenaSurge?.kind??null,locked:t.lockedCounts.reduce((x,y)=>x+y,0)});
      shots.push({label,data:canvas.toDataURL('image/png').split(',')[1]});
