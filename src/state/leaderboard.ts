@@ -36,7 +36,7 @@ export function normalizeLeaderboard(raw:Partial<LeaderboardData>|null|undefined
   const known=new Set(fighterIdsAvailable());
   for(const [id,r] of Object.entries(raw.records??{})){
     if(!known.has(id)||!r)continue;
-    const wins=clean(r.wins);out.records[id]={wins,losses:clean(r.losses),streak:Math.min(wins,clean(r.streak)),comebacks:clean(r.comebacks),newFirst:!!r.newFirst};
+    const wins=clean(r.wins);out.records[id]={wins,losses:clean(r.losses),streak:Math.min(wins,clean(r.streak)),comebacks:0,newFirst:!!r.newFirst};
   }
   if(Array.isArray(raw.remaining))out.remaining=[...new Set(raw.remaining.filter(id=>known.has(id)))];
   // Never show a fighter in STILL IN THE ARENA once they have played this
@@ -68,7 +68,7 @@ export function rankedEntries(data:LeaderboardData):RankedEntry[]{
     list.push({rank:0,id,name:def.name,title:def.title,color:def.color,accent:def.accent,...rec});
   }
   list.sort((a,b)=>b.wins-a.wins||b.streak-a.streak||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
-  list.forEach((r,i)=>{r.rank=i+1;r.tag=r.newFirst&&i===0?'NEW #1':r.comebacks?'COMEBACK KING':r.streak>=3?'HOT STREAK':r.wins>=2&&!r.losses?'UNDEFEATED':undefined;});
+  list.forEach((r,i)=>{r.rank=i+1;r.tag=r.newFirst&&i===0?'NEW #1':r.streak>=3?'HOT STREAK':r.wins>=2&&!r.losses?'UNDEFEATED':undefined;});
   return list;
 }
 export function rankMap(data:LeaderboardData):Record<string,number>{return Object.fromEntries(rankedEntries(data).map(r=>[r.id,r.rank]));}

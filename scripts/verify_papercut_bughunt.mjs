@@ -36,7 +36,6 @@ for(const match of matches){
   e.drainEvents=()=>{const events=drain();for(const ev of events){
     logs[ev.type]=(logs[ev.type]??0)+1;
     if(ev.type==='evolution'){const id=ev.uid+':'+ev.value;if(evolutions.has(id))errors.push('duplicate evolution '+id);evolutions.add(id);}
-    if(ev.type==='last_stand')buffs.push({side:ev.side,t:ev.t,remaining:e.desperationRemaining(ev.side)});
     if(ev.type==='surge_start'){surges.push(ev.t);if(Math.abs(ev.t/30-Math.round(ev.t/30))>1e-6)errors.push('wrong surge timing');}
     if(ev.type==='weapon_swap')swapTimes.push({t:Math.round(ev.t*1000)/1000,side:ev.side,weapon:ev.value});
     if(ev.type==='supply_cut')cutCells+=ev.damage??0;
@@ -63,7 +62,7 @@ for(const match of matches){
     if(!f.alive){if(!e.finished&&f.role==='primary'&&e.territory.counts[f.side]>0)errors.push('false core elimination '+f.uid+' '+e.time);continue;}
     if(!e.territory.passable(cellAt(f.x,f.y),f.side)){leaks++;if(errors.length<12)errors.push('border/solid wall leak '+e.time+' '+f.uid);}
     if(![f.x,f.y,f.vx,f.vy,f.baseSpeed,f.surge,f.arenaBoost].every(Number.isFinite)||/NaN|Infinity/.test(e.liveStat(f))){nonfinite++;if(errors.length<12)errors.push('non-finite body '+f.uid);}
-    maxSpeed=Math.max(maxSpeed,f.baseSpeed);if(e.desperationActive(f.side)&&e.powerFactor(f.side)!==2)errors.push('wrong comeback multiplier');
+    maxSpeed=Math.max(maxSpeed,f.baseSpeed);
     if(f.role==='primary'&&f.kit.archetype==='boomerang'){
       returnCredits=Math.max(returnCredits,f.kit.boomCatches);peakGlaives=Math.max(peakGlaives,1+Math.floor(f.kit.boomCatches/3));
       if(f.kit.boomCatches>f.kit.hitCount)errors.push('recursive return credits');

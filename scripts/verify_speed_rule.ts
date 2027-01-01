@@ -4,8 +4,6 @@ import assert from 'node:assert/strict';
 import {
   IMPACT_SPEED_MULTIPLIER,
   IMPACT_BURST_SECONDS,
-  DESPERATION_SECONDS,
-  DESPERATION_THRESHOLD,
   MatchEngine,
   SPEED_RAMP_PER_SECOND,
   SPEED_RAMP_START,
@@ -138,9 +136,7 @@ console.log('PASS AoE tile flips never add speed per tile');
 assert.equal(ARENA_SURGE.INTERVAL, 30);
 assert.equal(DIRECTOR.OVERTIME_SECONDS, 80);
 assert.equal(DIRECTOR.SUDDEN_DEATH_SECONDS, 145);
-assert.equal(DESPERATION_SECONDS, 6);
-assert.equal(DESPERATION_THRESHOLD, 0.12);
-console.log('PASS exact timers: ramp 22s, surge 30s, lock-in 80s, final count 145s, clutch 6s @ <=12%');
+console.log('PASS exact timers: ramp 22s, surge 30s, lock-in 80s, final count 145s (no clutch)');
 
 // 8. Lock-In hold stays a constant 8.0s across successive waves.
 assert.equal(LOCK_HOLD_SECONDS, 8.0);

@@ -17,8 +17,6 @@ export interface ScriptFacts {
   firstHitT: number | null;
   /** Video timeline second when the Mystery Power Crate appeared. */
   crateT: number | null;
-  /** Video timeline second of the 1 HP clutch callout. */
-  clutchT: number | null;
   /** Video timeline second of Sudden Death. */
   suddenT: number | null;
   /** Video timeline second of the knockout / 100% conquest. */

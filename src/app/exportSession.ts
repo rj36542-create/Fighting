@@ -50,8 +50,6 @@ export interface ExportMeta {
     wallSlams: [number, number];
     parries: number;
     lowestHp: [number, number];
-    clutchSide: number | null;
-    clutchHp: number | null;
     finished: boolean;
     timedOut: boolean;
     koTime: number | null;
@@ -175,8 +173,6 @@ export async function startExportSession(canvas: HTMLCanvasElement, params: URLS
         wallSlams: s.wallSlams,
         parries: s.parries,
         lowestHp: s.lowestHp,
-        clutchSide: s.clutchSide,
-        clutchHp: s.clutchHp,
         finished: s.finished,
         timedOut: s.timedOut,
         koTime: s.koTime,

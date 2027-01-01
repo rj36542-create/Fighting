@@ -17,9 +17,9 @@ import { Escalation, type CrateState, type EscalationHost } from './escalation';
 import { Rng, ShuffleBag, clamp, hashSeed } from './rng';
 import { createSteeringState, type SteeringState } from './steering';
 import { Chains,nearestFront,bfs } from '../sim/geometricMath';
-import { attack,advanceChains,volley } from '../sim/attacks';
+import { attack,advanceChains,volley,autonomousShot } from '../sim/attacks';
 import { TerritoryGrid, type ClaimOpts } from './territory';
-import { CELLS, cellAt, traceCells, type CellEdge } from './boardGeometry';
+import { CELLS, cellAt, traceCells, type CellEdge, setArenaGrid} from './boardGeometry';
 
 /* ------------------------------------------------------------------ */
 /* Limits & constants                                                  */
@@ -28,20 +28,17 @@ import { CELLS, cellAt, traceCells, type CellEdge } from './boardGeometry';
 export const MIN_SPEED = 240;
 /** Legacy offline balance-script comparison reference; never used by physics. */
 export const MAX_SPEED = 720;
-/** 6-second clutch overdrive at <=12% tiles, once per fighter per match. */
-export const DESPERATION_SECONDS = 6.0;
-export const DESPERATION_THRESHOLD = .12;
-export const DESPERATION_REARM = .30;
 export const WALL_RESTITUTION = 1.0;
 export const DOUBLE_INTERVAL_SECONDS = 5.0;
 export const WIN_TERRITORY_PCT = 100.0;
 /** Above this many active summons per fighter, new units merge into Mega units (power stays uncapped). */
-export const SQUADRON_MERGE_LIMIT = 40;
-/** Above this many clone bodies per fighter, new clones merge into existing Mega clones (power stays uncapped). */
-export const CLONE_MERGE_LIMIT = 40;
-/** Hard visual/perf caps: weighted live representation, never a limit on logical power. */
-export const PER_FIGHTER_PROJECTILES = 29;
-export const MAX_LIVE_PROJECTILES = 59;
+export const MAX_POOL = 512;
+export const SQUADRON_MERGE_LIMIT = MAX_POOL;
+/** Fixed clone pool boundary; never merge/hide below the pool ceiling. */
+export const CLONE_MERGE_LIMIT = MAX_POOL;
+/** Fixed pooled capacity; never early-merge or hide live projectiles. */
+export const PER_FIGHTER_PROJECTILES = MAX_POOL;
+export const MAX_LIVE_PROJECTILES = MAX_POOL;
 /** Rebound angle from the wall normal stays inside 38deg..58deg. */
 export const REBOUND_MIN_DEG = 38;
 export const REBOUND_MAX_DEG = 58;
@@ -74,6 +71,8 @@ export const LAVA_STEP_CAP = 220;
 export const WEAPON_SWAP_SECONDS = 10;
 export const PILLAR_SPEED_MULT = 1.85;
 export const MAX_FRAMES = 10800; // legacy caller safety timeout; normal matches finish by ~114.4s
+export const FINAL_COUNT_SECONDS = 3.0;
+export const FINAL_RUSH_MULTIPLIER = 1.7;
 
 export const SURGE_SEQUENCE = ['hyper_speed','double_impact','frontline_orb','meteor_burst','shockwave_bounce'] as const;
 export type ArenaSurgeKind = typeof SURGE_SEQUENCE[number];
@@ -99,10 +98,10 @@ export const WILD_FORMS: Archetype[] = [
 ];
 
 // Power counters are linear, uncapped, and match the published rules.
-const swordDepth = (hits: number) => 3 + 2 * Math.floor(hits / 2);
-const arrowCount = (hits: number) => 1 + Math.floor(hits / 3);
-const glaiveCount = (returns: number) => 1 + Math.floor(returns / 3);
-const daggerFlurry = (hits: number) => 1 + Math.floor(hits / 2);
+const swordDepth = (hits: number) => 4 + 3 * Math.floor(hits / 2);
+const arrowCount = (hits: number) => 2 + Math.floor(hits / 2);
+const glaiveCount = (returns: number) => 2 + Math.floor(returns / 2);
+const daggerFlurry = (hits: number) => 2 + Math.floor(hits * .85);
 const rollMax = (hits: number) => 10 + 5 * Math.floor(hits / 5);
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -165,6 +164,9 @@ export interface FighterKit {
   wildTimer: number;
   wildSwaps: number;
   wildRoll: number;
+  wildLabel: string;
+  wildBadgeT: number;
+  beamWidth: number;
   cooldowns: Map<number, number>;
 }
 
@@ -301,7 +303,6 @@ export type FxKind =
   | 'morph'
   | 'clashStar'
   | 'meteorBurst'
-  | 'clutchBurst'
   | 'dominoPop'
   | 'savedRipple'
   | 'evoRing'
@@ -397,11 +398,9 @@ export type EngineEventType =
   | 'lava_spread'
   | 'weapon_swap'
   | 'scale'
-  | 'clutch'
   | 'repel'
   | 'heal'
   | 'dot'
-  | 'last_stand'
   | 'shockwave'
   | 'ko';
 
@@ -468,20 +467,15 @@ export interface MatchSummary {
   damageScale: number;
   finalTerritoryPct: number[];
   lowestTerritoryPct: number[];
+  finalRush?: boolean;
   powerTierReached: number;
   maxMultiplier: number;
   powerTilesClaimed: [number, number];
   comebackWinner: boolean;
   lowestHp: [number, number];
-  clutchSide: number | null;
-  clutchHp: number | null;
-  clutchTime: number | null;
-  lastStandSide: 0 | 1 | null;
-  lastStandTime: number | null;
   lowHpSeen: [boolean, boolean];
   lowHpRecovered: [boolean, boolean];
   sub15ComebackSides: [boolean, boolean];
-  clutchWinner: boolean;
   wallSlams: [number, number];
   /** Outer/friendly wall bounces per side (primary fighter). */
   wallHits: number[];
@@ -556,6 +550,9 @@ function freshKit(def: FighterDef, behavior: BehaviorKind): FighterKit {
     wildTimer: 1.1,
     wildSwaps: 0,
     wildRoll: 1,
+    wildLabel: '',
+    wildBadgeT: 0,
+    beamWidth: def.tuning.beamWidth ?? 5,
     cooldowns: new Map<number, number>(),
   };
 }
@@ -604,7 +601,7 @@ export class MatchEngine {
   private nextEventId = 1;
   private nextFxUid = 1;
   private nextSummonUid = 1;
-  readonly chains=Object.assign(new Chains(),{onLaunch:(side:number)=>this.mergeEarly(side)});
+  readonly chains=new Chains();
   chainStep=0;
   private hits: number[] = [0, 0, 0, 0];
   private lowestPct: number[] = [100, 100, 100, 100];
@@ -615,8 +612,6 @@ export class MatchEngine {
   private clonesSpawned = 0;
   private maxSpeedSeen = 0;
   private minSpeedSeen = Infinity;
-  private readonly desperationUntil = [0,0,0,0];
-  private readonly desperationArmed = [true,true,true,true];
   private sawOvertime = false;
   private sawSuddenDeath = false;
   private sweepFrames = 0;
@@ -630,11 +625,6 @@ export class MatchEngine {
   surgeOrdinal=0;
   private readonly surgeRng:Rng;
   private readonly surgeBag:ShuffleBag<ArenaSurgeKind>;
-  private clutchSide:number|null=null;
-  private clutchTime:number|null=null;
-  private clutchHp:number|null=null;
-  private lastStandSide:0|1|null=null;
-  private lastStandTime:number|null=null;
   private wildBag:number[]=[];
   private wildLowStreak=0;
   private readonly clashCooldown=new Map<number,number>();
@@ -658,6 +648,7 @@ export class MatchEngine {
   }
 
   constructor(defA: FighterDef, defB: FighterDef, chaos: ChaosRuleId, seed: number, opts: MatchOptions = {}) {
+    setArenaGrid(2 + (opts.third ? 1 : 0) + (opts.fourth ? 1 : 0));
     this.seed = seed >>> 0;
     this.chaos = chaos;
     this.collectEvents = opts.collectEvents ?? false;
@@ -925,10 +916,11 @@ export class MatchEngine {
   /* ------------------------------ FX ------------------------------- */
 
   private addFx(part: Partial<EngineFx> & { kind: FxKind; x: number; y: number }): void {
-    if(part.kind==='imprint'){let count=0,old=-1;for(let i=0;i<this.fx.length;i++)if(this.fx[i].kind==='imprint'){if(old<0)old=i;count++;}if(count>=16){this.fxPool.push(this.fx.splice(old,1)[0]);}}
+    if(part.kind==='imprint'){let count=0,old=-1;for(let i=0;i<this.fx.length;i++)if(this.fx[i].kind==='imprint'){if(old<0)old=i;count++;}if(count>=16&&old>=0){const prev=this.fx[old];this.fx[old]=this.fx[this.fx.length-1];this.fx.pop();this.fxPool.push(prev);}}
     if(part.kind==='spark'){
-      const sparks=this.fx.filter(f=>f.kind==='spark');
-      if(sparks.length>=2){const old=sparks[0];this.fx.splice(this.fx.indexOf(old),1);this.fxPool.push(old);}
+      let count=0,old=-1;
+      for(let i=0;i<this.fx.length;i++)if(this.fx[i].kind==='spark'){if(old<0)old=i;if(++count>=2)break;}
+      if(count>=2&&old>=0){const prev=this.fx[old];this.fx[old]=this.fx[this.fx.length-1];this.fx.pop();this.fxPool.push(prev);}
     }
     const f = this.fxPool.pop() ?? ({} as EngineFx);
     f.uid = this.nextFxUid++;
@@ -1052,14 +1044,9 @@ export class MatchEngine {
     b.arenaBoost=target!==1?target:b.arenaBoost+clamp(1-b.arenaBoost,-dt*.85/ARENA_SURGE.FADE,dt*.85/ARENA_SURGE.FADE);
   }
 
-  /** Temporary, side-wide multiplier, independent of uncapped kit progression
-   * and arena surge effects. A low-territory episode can activate only once;
-   * each fighter gets one 6s buff per match. */
-  desperationActive(side:number):boolean {
-    return this.time < this.desperationUntil[side] && !!this.primaryOf(side);
-  }
-  desperationRemaining(side:number):number {return this.desperationActive(side)?this.desperationUntil[side]-this.time:0;}
-  powerFactor(side:number):number {return this.desperationActive(side)?2:1;}
+  /** FINAL COUNT hyper-rush: all remaining fighters run at ~1.7x while the 3-2-1 runs. */
+  finalRushActive():boolean { return this.finalCountStarted!==null && !this.finished; }
+  powerFactor(_side:number):number { return this.finalRushActive()?FINAL_RUSH_MULTIPLIER:1; }
   /** Physical impact kicks the current speed into double gear. Repeated
    * hits refresh the burst, not its multiplier; uncapped power is unchanged. */
   impactMultiplier(b:FighterBody):number {
@@ -1078,22 +1065,7 @@ export class MatchEngine {
     b.impactBurstUntil=this.time+IMPACT_BURST_SECONDS;
   }
   movementSpeed(b:FighterBody):number {return b.baseSpeed*this.powerFactor(b.side)*b.arenaBoost*this.impactMultiplier(b);}
-  private updateDesperation(side:number):void {
-    const core=this.primaryOf(side);
-    if(!core)return;
-    const share=this.territory.frac(side);
-    // 6-second clutch overdrive: triggers at most ONCE per fighter per match.
-    if(share>0&&share<=DESPERATION_THRESHOLD&&this.desperationArmed[side]&&!this.desperationActive(side)){
-      this.desperationArmed[side]=false;
-      this.desperationUntil[side]=this.time+DESPERATION_SECONDS;
-      if(this.clutchSide===null){this.clutchSide=side;this.clutchTime=this.time;this.clutchHp=this.territory.pct(side);}
-      if(this.lastStandSide===null&&side<2){this.lastStandSide=side as 0|1;this.lastStandTime=this.time;}
-      this.addFx({kind:'clutchBurst',x:core.x,y:core.y,side,life:.16,size:1.7,color:core.color,accent:P.GOLD});
-      this.emit({type:'last_stand',side,uid:core.uid,x:core.x,y:core.y});
-      this.emit({type:'clutch',side,uid:core.uid,x:core.x,y:core.y,value:String(DESPERATION_SECONDS)});
-    }
-    for(const b of this.bodies)if(b.side===side&&b.alive)b.surgeActive=this.desperationActive(side);
-  }
+  /* Low-territory clutch overdrive removed: no 6s bailout and no replacement. */
 
   /* ----------------------------- Step ------------------------------ */
 
@@ -1122,20 +1094,17 @@ export class MatchEngine {
     t.time = this.time;
     t.flipsThisStep = 0;
     if (this.finalCountStarted !== null) {
+      // FINAL COUNT: combat stays 100% live for 3.0s at hyper-rush speed with 3-2-1 beats.
       const age = this.time - this.finalCountStarted;
-      // The 3-2-1 count starts at 145s; scoring is frozen at that instant.
-      const next = Math.max(0, 3 - Math.floor(age / 1.4 + 1e-7));
+      const next = Math.max(0, 3 - Math.floor(age + 1e-7));
       if (next !== this.countdown) {
         this.countdown = next;
         if(next>0)this.emit({type:'final_countdown',value:String(next)});
         else { this.finalReveal=true; this.emit({type:'final_count'}); }
       }
-      this.updateFx(dt); this.updateBeams(dt); t.step(this.time,this.rng,0);
-      if(age>=4.4-1e-7) this.finishByCount();
-      return;
+      if(age>=FINAL_COUNT_SECONDS-1e-7){this.finishByCount();return;}
     }
     this.updateArenaSurge();
-    for(let side=0;side<this.sideCount;side++)this.updateDesperation(side);
     if (!t.lockActive && this.time >= DIRECTOR.OVERTIME_SECONDS - 1e-7) {
       t.enableLock(this.time);
       this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=DIRECTOR.OVERTIME_SECONDS;
@@ -1161,6 +1130,7 @@ export class MatchEngine {
 
     // Summons (bats, glaives, arrows, orbs) + magnet hijack fields.
     this.updateSummons(dt);
+    this.updateToxicPools(dt);
     this.flushPendingClaims();
     if(this.checkCoreEnd())return;
     this.updateSupplyCuts();
@@ -1174,11 +1144,14 @@ export class MatchEngine {
     this.territory.step(this.time, this.rng, 0);
 
     // No relocation: a captured occupied pocket is handled at the claim site.
-    for(const idx of t.armorCracks.splice(0)){
+    for(let ck=t.armorCracks.length-1;ck>=0;ck--){
+      const idx=t.armorCracks[ck];t.armorCracks[ck]=t.armorCracks[t.armorCracks.length-1];t.armorCracks.pop();
       const p=CELLS[idx].center;
       this.addFx({kind:'spark',x:p.x,y:p.y,side:t.owners[idx],life:.23,size:1.1,color:P.LIGHT_AQUA,accent:P.WARM_PAPER});
     }
+    const shrinkLocked = t.updateShrink(this.time);
     const locked = t.updateLocks(this.time,idx=>this.canLock(idx));
+    if(shrinkLocked)this.emit({type:'cell_lock',damage:shrinkLocked});
     if(locked)this.emit({type:'cell_lock',damage:locked});
     if(t.flipsThisStep)this.emit({type:'cell_flip',damage:t.flipsThisStep,value:String(this.chainStep)});
     for(let s=0;s<this.sideCount;s++)this.cellSeconds[s]+=t.counts[s]*dt;
@@ -1194,19 +1167,22 @@ export class MatchEngine {
 
     this.checkEnd();
     if(!this.finished){
-      for(let i=this.bodies.length-1;i>=0;i--)if(this.bodies[i].isMini&&!this.bodies[i].alive)this.bodies.splice(i,1);
+      for(let i=this.bodies.length-1;i>=0;i--)if(this.bodies[i].isMini&&!this.bodies[i].alive){
+        this.bodies[i]=this.bodies[this.bodies.length-1];this.bodies.pop();
+      }
     }
   }
 
   private checkEnd(): void {
     if (this.finished) return;
-    const alive=Array.from({length:this.sideCount},(_,i)=>i).filter(i=>this.primaryOf(i)!==null);
-    if (alive.length <= 1) {
+    let aliveCount=0,lastAlive=0;
+    for(let s=0;s<this.sideCount;s++)if(this.primaryOf(s)!==null){aliveCount++;lastAlive=s;}
+    if (aliveCount <= 1) {
       this.finishReason = 'conquest';
-      this.finishMatch(alive[0] ?? 0, false);
+      this.finishMatch(lastAlive, false);
       return;
     }
-    if (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS - 1e-7 || this.frame >= this.maxFrames) {
+    if (this.finalCountStarted===null && (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS - 1e-7 || this.frame >= this.maxFrames)) {
       this.finalCountStarted=this.time;
       this.sawSuddenDeath=true;
       this.countdown=3;
@@ -1226,7 +1202,7 @@ export class MatchEngine {
   private finishMatch(winnerSide: number, timedOut: boolean): void {
     if (this.finished) return;
     const t = this.territory;
-    this.finished = true;this.chains.rays.length=0;this.chains.waves.length=0;
+    this.finished = true;this.chains.clear();
     this.arenaSurge=null;this.surgeWarning=null;this.frontlineOrb=null;this.overdriveSide=null;this.overdriveUntil=0;
     for(const body of this.bodies)body.arenaBoost=1;
     this.timedOut = timedOut;
@@ -1443,7 +1419,6 @@ export class MatchEngine {
     // A single restored seam tile must cancel the fuse immediately, even
     // when another attack severs it again later in the same physics tick.
     const t=this.territory,core=this.primaryOf(side);
-    this.updateDesperation(prev);this.updateDesperation(side);
     if(this.frontlineOrb?.cells.includes(idx))this.collectFrontlineOrb(side);
     if(core&&CELLS[idx].neighbors.some(n=>t.owners[n]===side&&t.cutKind[n])){
       const main=t.pocket(cellAt(core.x,core.y),side);
@@ -1634,11 +1609,12 @@ export class MatchEngine {
     if(b.role==='primary')b.ownTerritoryAge+=dt;
     if(b.actionDur>0 && (b.actionT+=dt)>=b.actionDur){b.actionDur=0;b.actionKind='';}
     this.updateArenaBoost(b,dt);
-    b.surgeActive=this.desperationActive(b.side);
+    b.surgeActive=this.finalRushActive()||this.arenaSurge?.kind==='hyper_speed'||(this.overdriveSide===b.side&&this.time<this.overdriveUntil-1e-7);
     b.surge+=clamp((b.surgeActive?1:0)-b.surge,-dt*6,dt*8);
     if(this.advanceRecoil(b,dt))return;
     const kit=b.kit;
-    kit.fireTimer-=dt; kit.magnetTimer=Math.max(0,kit.magnetTimer-dt);
+    kit.fireTimer-=dt; kit.magnetTimer=Math.max(0,kit.magnetTimer-dt);kit.wildBadgeT=Math.max(0,kit.wildBadgeT-dt);
+    if(b.role==='primary'&&this.time>.35&&!this.finished)this.updateAutonomousAttack(b,dt);
     const t=this.territory, st=b.steering;
     // Gently retarget outside rebound boost. A reflected heading stays straight
     // for the burst rather than immediately steering into the same wall.
@@ -1910,6 +1886,100 @@ export class MatchEngine {
     this.emit({type:projectile?'shoot':'hit',side,uid:b.uid,x:ix,y:iy,kind:arch==='hammer'?'slam':projectile?arch:'melee',heavy:arch==='hammer'});
   }
 
+  /** Continuous, wall-independent archetype cadence: autonomous clones, bats,
+   * acid puddles and magnet pulses, plus ranged fire for Bow/Boomerang/Laser/Dagger. */
+  private updateAutonomousAttack(b: FighterBody, dt: number): void {
+    const arch=this.effectiveArchetype(b),kit=b.kit,t=this.territory,f=this.powerFactor(b.side);
+    if(arch==='clone'){
+      kit.cloneSpawnTimer-=dt;
+      if(kit.cloneSpawnTimer<=0){kit.cloneSpawnTimer=Math.max(.03,.1-Math.min(.06,kit.hitCount*.004+this.time*.0009));this.splitColony(b,1);}
+      return;
+    }
+    if(arch==='vampire'){
+      kit.siphonTimer-=dt;
+      if(kit.siphonTimer<=0){
+        kit.siphonTimer=.35;
+        const n=Math.max(1,Math.round((1+Math.floor(kit.hitCount/6))*f));
+        kit.batCount=Math.max(kit.batCount,n);
+        this.spawnBat(b,n);
+      }
+      return;
+    }
+    if(arch==='poison'){
+      kit.poisonDropTimer-=dt;
+      if(kit.poisonDropTimer<=0){
+        kit.poisonDropTimer=Math.max(.3,1.0-kit.hitCount*.02);
+        const target=this.pickEnemyTileNear(b.x,b.y,b.side,0,8);
+        if(target)this.dropPoisonPool(b,target.x,target.y,Math.max(1,1+Math.floor(kit.hitCount/6)));
+      }
+      return;
+    }
+    if(arch==='magnet'){
+      if(kit.magnetTimer<=0){
+        kit.magnetTimer=.5;kit.magnetRadius=(2.4+kit.hitCount*.18)*t.tileW*f;
+        const near=this.pickEnemyTileNear(b.x,b.y,b.side,0,4);
+        if(near)this.claimEnemyNear(near.x,near.y,b.side,kit.magnetRadius,'magnet');
+      }
+      return;
+    }
+    if(kit.fireTimer<=0){
+      const haste=1+Math.min(2.2,kit.hitCount*.05+this.time*.008);
+      kit.fireTimer=(arch==='bow'?.28:arch==='boomerang'?.32:arch==='laser'?.5:arch==='dagger'?.4:99)/haste;
+      if(kit.fireTimer<90){autonomousShot(this,b,arch);this.emit({type:'shoot',side:b.side,uid:b.uid,x:b.x,y:b.y,kind:arch});}
+    }
+  }
+
+  /** Drop overlapping acid puddles that corrode enemy tiles over time. */
+  dropPoisonPool(b: FighterBody, x: number, y: number, count=1): void {
+    const t=this.territory,kit=b.kit,f=this.powerFactor(b.side);
+    const tier=Math.floor(kit.hitCount/3);
+    const radius=(1.55+tier*.42+kit.hitCount*.025)*t.tileW*Math.min(f,2);
+    for(let i=0;i<count;i++){
+      const a=i*2.39996,xo=x+Math.cos(a)*(i?t.tileW*.55:0),yo=y+Math.sin(a)*(i?t.tileW*.55:0);
+      t.addToxicPool(b.side,xo,yo,radius,256);
+      const pool=t.toxicPools[t.toxicPools.length-1];if(pool){pool.life=3.4;pool.maxLife=3.4;pool.bleedAccum=.25;}
+    }
+    this.addFx({kind:'ring',x,y,side:b.side,life:.45,size:1.5,color:P.POISON,accent:P.WARM_PAPER});
+  }
+
+  /** Corrode one nearest enemy tile within `radius` and seed neighbour infection. */
+  private claimEnemyNear(x: number, y: number, side: number, radius: number, tag: string): boolean {
+    const t=this.territory;
+    const c0=Math.max(0,t.colAt(x-radius)),c1=Math.min(t.cols-1,t.colAt(x+radius));
+    const r0=Math.max(0,t.rowAt(y-radius)),r1=Math.min(t.rows-1,t.rowAt(y+radius));
+    let best=-1,bestD=Infinity;
+    for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
+      const idx=r*t.cols+c;
+      if(t.owners[idx]===side||t.locked[idx]||t.owners[idx]>=t.sideCount)continue;
+      const p=CELLS[idx].center,d=Math.hypot(p.x-x,p.y-y);
+      if(d<=radius&&d<bestD){bestD=d;best=idx;}
+    }
+    if(best<0)return false;
+    const tint=tag==='poison'?P.POISON:P.CLONE;
+    const res=t.tryClaim(best,side);
+    if(res!=='flip')return false;
+    const p=CELLS[best].center;
+    t.flipGlow[best]=tint;this.chainStep++;t.flipsThisStep++;
+    for(const n of CELLS[best].neighbors)if(t.owners[n]!==side&&t.owners[n]<t.sideCount&&!t.locked[n])t.infect(n,side);
+    this.addFx({kind:'spark',x:p.x,y:p.y,side,life:.24,size:.9,color:tint,accent:P.WARM_PAPER});
+    return true;
+  }
+
+  /** Acid puddle corrosion: telegraph-safe autonomous creep over adjacent enemy tiles. */
+  private updateToxicPools(dt: number): void {
+    const t=this.territory,unit=Math.max(t.tileW,t.tileH);
+    for(let i=t.toxicPools.length-1;i>=0;i--){
+      const p=t.toxicPools[i];
+      p.life-=dt;p.bleedAccum+=dt;
+      if(p.life<=0){t.toxicPools[i]=t.toxicPools[t.toxicPools.length-1];t.toxicPools.pop();continue;}
+      if(p.bleedAccum>=.34){
+        p.bleedAccum-=.34;
+        if(this.getPrimary(p.side)?.alive)this.claimEnemyNear(p.x,p.y,p.side,p.radius,'poison');
+      }
+    }
+    void unit;
+  }
+
   /* --------------------------- Power helpers ----------------------- */
 
   /** Continuous query against the short-lived visible beam, including a
@@ -1969,33 +2039,38 @@ export class MatchEngine {
 
   /* ------------------------------ Bats ----------------------------- */
 
+  private readonly pickScratch = { x: 0, y: 0, idx: 0 };
   private pickEnemyTileNear(px: number, py: number, side: number, minTiles: number, maxTiles: number): { x: number; y: number; idx: number } | null {
     const t = this.territory;
     const cc = t.colAt(px);
     const cr = t.rowAt(py);
     const rad = Math.ceil(maxTiles);
-    const cand: number[] = [];
+    let chosen = -1, seen = 0;
     for (let r = Math.max(0, cr - rad); r <= Math.min(t.rows - 1, cr + rad); r++) {
       for (let c = Math.max(0, cc - rad); c <= Math.min(t.cols - 1, cc + rad); c++) {
         const idx = r * t.cols + c;
         if (t.owners[idx] === side || t.owners[idx] >= t.sideCount || t.locked[idx]) continue;
         const d = Math.hypot(c - cc, r - cr);
         if (d < minTiles || d > maxTiles) continue;
-        cand.push(idx);
+        seen++;
+        if (this.rng.next() < 1 / seen) chosen = idx;
       }
     }
-    if (cand.length === 0) {
+    if (chosen < 0) {
       // Fall back: any enemy tile in the arena.
       for (let r = 0; r < t.rows; r++) {
         for (let c = 0; c < t.cols; c++) {
           const idx = r * t.cols + c;
-          if (t.owners[idx] !== side && t.owners[idx] < t.sideCount && !t.locked[idx]) cand.push(idx);
+          if (t.owners[idx] === side || t.owners[idx] >= t.sideCount || t.locked[idx]) continue;
+          seen++;
+          if (this.rng.next() < 1 / seen) chosen = idx;
         }
       }
     }
-    if (cand.length === 0) return null;
-    const idx = cand[Math.floor(this.rng.next() * cand.length)];
-    return {...CELLS[idx].center,idx};
+    if (chosen < 0) return null;
+    const p = CELLS[chosen].center;
+    this.pickScratch.x = p.x; this.pickScratch.y = p.y; this.pickScratch.idx = chosen;
+    return this.pickScratch;
   }
 
   /* ---------------------- Summon pool & merging -------------------- */
@@ -2029,21 +2104,9 @@ export class MatchEngine {
     return n;
   }
 
-  /** Early merge at launch time: keeps live visual projectiles below the budget
-   * (never grows up to 400 intermediate objects) while preserving combined weights. */
-  private mergeEarly(side:number):void{
-    let sideCount=0,total=0;
-    for(const r of this.chains.rays){if(r.side===side)sideCount++;total++;}
-    for(const s of this.summons)if(s.life>0){if(s.side===side)sideCount++;total++;}
-    for(const b of this.bodies)if(b.alive&&b.isMini){if(b.side===side)sideCount++;total++;}
-    if(sideCount>PER_FIGHTER_PROJECTILES||total>MAX_LIVE_PROJECTILES){
-      this.collapseOneProjectile(sideCount>PER_FIGHTER_PROJECTILES?side:undefined);
-    }
-  }
-
   /** Merge excess entities into compatible hosts, preserving their accumulated weights. */
   private capProjectiles(): void {
-    for (let guard = 0; guard < 400; guard++) {
+    for (let guard = 0; guard < 1200; guard++) {
       let dropSide = -1, count = 0;
       for (let s = 0; s < this.sideCount; s++) {
         const n = this.liveProjectiles(s);
@@ -2059,18 +2122,18 @@ export class MatchEngine {
    * Single-pass O(n) per kind (no nested some/find scans). */
   private collapseOneProjectile(onlySide?: number): boolean {
     const rays = this.chains.rays;
+    // Fixed scratch counters: no Map/string keys per tick.
+    const counts = this.collapseRayCounts;
+    const kindIndex = (k: string) => k === 'laser' ? 0 : k === 'arrow' ? 1 : k === 'glaive' ? 2 : k === 'shard' ? 3 : 4;
     for (let pass = 0; pass < 2; pass++) {
       const restrict = pass === 0 && onlySide !== undefined;
-      const counts = new Map<string, number>();
-      for (const r of rays) {
-        const k = r.side + '|' + r.kind;
-        counts.set(k, (counts.get(k) ?? 0) + 1);
-      }
+      counts.fill(0);
+      for (const r of rays) counts[r.side * 5 + kindIndex(r.kind)]++;
       let victimIdx = -1, bestAge = -1;
       for (let i = 0; i < rays.length; i++) {
         const r = rays[i];
         if (restrict && r.side !== onlySide) continue;
-        if ((counts.get(r.side + '|' + r.kind) ?? 0) < 2) continue;
+        if (counts[r.side * 5 + kindIndex(r.kind)] < 2) continue;
         if (r.age > bestAge) { bestAge = r.age; victimIdx = i; }
       }
       if (victimIdx >= 0) {
@@ -2089,13 +2152,13 @@ export class MatchEngine {
       if (!restrict) continue;
     }
     // Merge the oldest bat into a same-side Mega bat (power preserved).
-    const batCounts = new Map<number, number>();
-    for (const s of this.summons) if (s.kind === 'bat' && s.life > 0) batCounts.set(s.side, (batCounts.get(s.side) ?? 0) + 1);
+    const batCounts = this.collapseSideCounts;batCounts.fill(0);
+    for (const s of this.summons) if (s.kind === 'bat' && s.life > 0) batCounts[s.side]++;
     let bat: (typeof this.summons)[number] | null = null;
     for (const s of this.summons) {
       if (s.kind !== 'bat' || s.life <= 0) continue;
       if (onlySide !== undefined && s.side !== onlySide) continue;
-      if ((batCounts.get(s.side) ?? 0) < 2) continue;
+      if (batCounts[s.side] < 2) continue;
       if (!bat || s.mega < bat.mega) bat = s;
     }
     if (bat) {
@@ -2109,17 +2172,21 @@ export class MatchEngine {
       return true;
     }
     // Merge the oldest mini clone into a same-side Mega clone.
-    const cloneCounts = new Map<number, number>();
-    for (const b of this.bodies) if (b.alive && b.isMini) cloneCounts.set(b.side, (cloneCounts.get(b.side) ?? 0) + 1);
+    const cloneCounts = this.collapseSideCounts;cloneCounts.fill(0);
+    for (const b of this.bodies) if (b.alive && b.isMini) cloneCounts[b.side]++;
     let mini: FighterBody | null = null;
     for (const b of this.bodies) {
       if (!b.alive || !b.isMini) continue;
       if (onlySide !== undefined && b.side !== onlySide) continue;
-      if ((cloneCounts.get(b.side) ?? 0) < 2) continue;
+      if (cloneCounts[b.side] < 2) continue;
       if (!mini || b.megaStacks > mini.megaStacks) mini = b;
     }
     if (mini) {
-      const host = this.bodies.find((b) => b !== mini && b.alive && b.isMini && b.side === mini.side);
+      let host: FighterBody | null = null;
+      for (const b of this.bodies) {
+        if (b === mini || !b.alive || !b.isMini || b.side !== mini.side) continue;
+        host = b; break;
+      }
       if (host) {
         host.megaStacks += mini.megaStacks + 1;
         host.sizeMult = 1 + Math.log1p(host.megaStacks) * 0.16;
@@ -2130,6 +2197,8 @@ export class MatchEngine {
     }
     return false;
   }
+  private readonly collapseRayCounts = new Int32Array(20);
+  private readonly collapseSideCounts = new Int32Array(4);
 
   /**
    * Wildcard Gambler roll with mild shuffle-bag variance: normal rolls stay
@@ -2173,6 +2242,11 @@ export class MatchEngine {
   private spawnBat(owner: FighterBody, count=1): void {
     const side = owner.side;
     count*=this.powerFactor(side);
+    if(this.activeSummonsCount(side)>=SQUADRON_MERGE_LIMIT){
+      const mega=this.mergeIntoMega(side,'bat',count);
+      if(mega)this.emit({type:'shoot',side,uid:owner.uid,x:owner.x,y:owner.y,kind:'bat'});
+      return;
+    }
     const visual=Math.min(count,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount(side)));
     for(let v=0;v<visual;v++){
     const weight=Math.floor(count/visual)+(v<count%visual?1:0);
@@ -2357,7 +2431,7 @@ export class MatchEngine {
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const bm = this.beams[i];
       bm.life -= dt;
-      if (bm.life <= 0) this.beams.splice(i, 1);
+      if (bm.life <= 0) { this.beams[i]=this.beams[this.beams.length-1]; this.beams.pop(); }
     }
   }
 
@@ -2366,7 +2440,7 @@ export class MatchEngine {
       const f = this.fx[i];
       f.t += dt;
       if (f.t >= f.life) {
-        this.fx.splice(i, 1);
+        this.fx[i]=this.fx[this.fx.length-1]; this.fx.pop();
         this.fxPool.push(f);
       }
     }
@@ -2414,20 +2488,15 @@ export class MatchEngine {
       damageScale: this.escalation.damageScale,
       finalTerritoryPct: this.defs.map((_,i)=>pct(i)),
       lowestTerritoryPct: this.defs.map((_,i)=>this.lowestPct[i]??100),
+      finalRush: this.finalCountStarted!==null,
       powerTierReached: tiers,
       maxMultiplier: 1,
       powerTilesClaimed: [0, 0],
       comebackWinner: false,
       lowestHp: [this.lowestPct[0] ?? 100, this.lowestPct[1] ?? 100],
-      clutchSide: this.clutchSide,
-      clutchHp: this.clutchHp,
-      clutchTime: this.clutchTime,
-      lastStandSide: this.lastStandSide,
-      lastStandTime: this.lastStandTime,
       lowHpSeen: [false, false],
       lowHpRecovered: [false, false],
       sub15ComebackSides: [false, false],
-      clutchWinner: false,
       wallSlams: [this.hits[0] ?? 0, this.hits[1] ?? 0],
       wallHits: this.defs.map((_,i)=>this.getPrimary(i)?.wallHits??0),
       borderHits: this.defs.map((_,i)=>this.getPrimary(i)?.borderHits??0),

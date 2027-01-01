@@ -7,7 +7,7 @@ import { clamp, damp } from '../physics/rng';
  * on every phone aspect ratio. Shake is added around the centered frame.
  */
 export const CAMERA_CENTER = { x: 540, y: 960 } as const;
-export const CAMERA_ZOOM_MIN = 1.0;
+export const CAMERA_ZOOM_MIN = 0.5;
 export const CAMERA_ZOOM_MAX = 1.012;
 
 export class Camera {
@@ -25,10 +25,11 @@ export class Camera {
   shakeY = 0;
   private shakeSeed = 1;
 
-  setTarget(_x: number, _y: number, zoom: number): void {
-    // V2: the camera never pans off-center; only a clamped micro-zoom animates.
-    this.targetX = CAMERA_CENTER.x;
-    this.targetY = CAMERA_CENTER.y;
+  setTarget(x: number, y: number, zoom: number): void {
+    // The dynamic board can be larger than the viewport; pan to its center and
+    // allow zooming out to fit all fighters.
+    this.targetX = x;
+    this.targetY = y;
     this.targetZoom = clamp(zoom, CAMERA_ZOOM_MIN, CAMERA_ZOOM_MAX);
   }
 

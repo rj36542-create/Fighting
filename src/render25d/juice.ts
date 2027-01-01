@@ -59,6 +59,8 @@ export interface Fragment {
   floorY: number;
   bounced: boolean;
   spinPhase: number;
+  /** Knockout shatter: cream inner paper rim between ink edge and fighter fill. */
+  rim?: boolean;
 }
 
 export interface Confetti {
@@ -220,11 +222,12 @@ export class JuiceSystem {
   }
 
   /** Shatter a defeated fighter's puck into 2.5D fragments. */
-  shatter(body: Pick<FighterBody, 'x' | 'y' | 'color' | 'accent' | 'radius'>, count = 11): void {
+  shatter(body: Pick<FighterBody, 'x' | 'y' | 'color' | 'accent' | 'radius'>, count = 11, opts: { rim?: boolean } = {}): void {
     const floorY = Math.min(1770, body.y + body.radius + this.rng.range(60, 110));
     for (let i = 0; i < count; i++) {
+      // Rigid, chunky polygonal shards for the KO cutout break.
       const a = (i / count) * Math.PI * 2 + this.rng.range(-0.25, 0.25);
-      const sp = this.rng.range(260, 760);
+      const sp = opts.rim ? this.rng.range(300, 680) : this.rng.range(260, 760);
       const maxLife = this.rng.range(1.25, 1.75);
       while(this.sparks.length+this.fragments.length+this.confettiPieces.length>=35&&this.sparks.length)this.sparkPool.push(this.sparks.shift()!);
       if(this.fragments.length+this.confettiPieces.length>=35)this.confettiPieces.pop();
@@ -236,7 +239,7 @@ export class JuiceSystem {
         vy: Math.sin(a) * sp - this.rng.range(260, 540),
         rot: this.rng.range(0, Math.PI * 2),
         vr: this.rng.range(-11, 11),
-        size: this.rng.range(body.radius * 0.32, body.radius * 0.58),
+        size: this.rng.range(body.radius * (opts.rim ? 0.4 : 0.32), body.radius * (opts.rim ? 0.68 : 0.58)),
         color: body.color,
         accent: body.accent,
         life: maxLife,
@@ -245,6 +248,7 @@ export class JuiceSystem {
         floorY,
         bounced: false,
         spinPhase: this.rng.range(0, Math.PI * 2),
+        rim: opts.rim,
       });
     }
     // Puff ring + colour sparks.
@@ -568,6 +572,10 @@ export class JuiceSystem {
         }
       };
       ctx.save();castShadow(ctx,f.rot);trace(0);ctx.fill();ctx.restore();
+      if (f.rim) {
+        // Opaque cream paper rim under the fighter palette fill.
+        ctx.save();ctx.scale(1.14,1.14);trace(0);ctx.fillStyle=P.WARM_PAPER;ctx.fill();ctx.restore();
+      }
       trace(0);
       ctx.fillStyle=f.color;
       ctx.fill();

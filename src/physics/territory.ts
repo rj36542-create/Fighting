@@ -43,6 +43,8 @@ export class TerritoryGrid {
   readonly armor: Uint8Array;
   readonly infected: Uint8Array;
   readonly locked: Uint8Array;
+  /** Locked tiles that belong to no side (neutral arena shrink walls). */
+  readonly neutral: Uint8Array;
   readonly heldSince: Float64Array;
   readonly cells = CELLS;
   lockedCounts: number[] = [0, 0, 0, 0];
@@ -65,6 +67,11 @@ export class TerritoryGrid {
   readonly cutBy=new Int8Array(this.total).fill(-1);
   readonly cutKind=new Uint8Array(this.total);
   readonly cutDue=new Float64Array(this.total).fill(-1);
+  /** Next neutral outer-ring shrink lock time; shrink warn set previews it 4s early. */
+  shrinkAt = Infinity;
+  readonly shrinkWarnSet = new Set<number>();
+  private activeMinCol = 0; private activeMaxCol = 0;
+  private activeMinRow = 0; private activeMaxRow = 0;
   private nextLockWave=0;
   private nextLockScan=0;
   private nextPoolId = 1;
@@ -74,14 +81,20 @@ export class TerritoryGrid {
     this.armor = new Uint8Array(this.total);
     this.infected = new Uint8Array(this.total);
     this.locked = new Uint8Array(this.total);
+    this.neutral = new Uint8Array(this.total);
     this.heldSince = new Float64Array(this.total);
     this.reset(2);
   }
 
   reset(sideCount = this.sideCount): void {
     this.sideCount = sideCount;
-    this.locked.fill(0); this.heldSince.fill(0); this.previousOwner.fill(-1); this.changedAt.fill(-Infinity); this.cutSince.fill(-1); this.cutBy.fill(-1); this.cutKind.fill(0); this.cutDue.fill(-1); this.nextLockWave=0; this.nextLockScan=0;
+    this.locked.fill(0); this.neutral.fill(0); this.heldSince.fill(0); this.previousOwner.fill(-1); this.changedAt.fill(-Infinity); this.cutSince.fill(-1); this.cutBy.fill(-1); this.cutKind.fill(0); this.cutDue.fill(-1); this.nextLockWave=0; this.nextLockScan=0;
     this.lockedCounts = [0, 0, 0, 0]; this.lockActive = false; this.time = 0; this.flipsThisStep = 0;
+    this.activeMinCol = 0; this.activeMaxCol = this.cols - 1;
+    this.activeMinRow = 0; this.activeMaxRow = this.rows - 1;
+    this.shrinkWarnSet.clear();
+    // First ring telegraphs at t=10s (4s), seals at t=14s, then every 5s.
+    this.shrinkAt = this.cols > 18 || this.rows > 26 ? 14 : Infinity;
     const c = Array<number>(sideCount).fill(0);
     const cx = this.cols / 2;
     const cy = this.rows / 2;
@@ -369,6 +382,42 @@ export class TerritoryGrid {
 
   clearCut(idx:number):void {this.cutSince[idx]=-1;this.cutBy[idx]=-1;this.cutKind[idx]=0;this.cutDue[idx]=-1;}
 
+  private shrinkRing(): number[] {
+    const out: number[] = [];
+    const c0 = this.activeMinCol, c1 = this.activeMaxCol, r0 = this.activeMinRow, r1 = this.activeMaxRow;
+    for (let c = c0; c <= c1; c++) { out.push(r0 * this.cols + c); if (r1 !== r0) out.push(r1 * this.cols + c); }
+    for (let r = r0 + 1; r < r1; r++) { out.push(r * this.cols + c0); if (c1 !== c0) out.push(r * this.cols + c1); }
+    return out;
+  }
+
+  /** Early arena shrink: telegraph 4s, then neutralize one outer ring every 5s until 18x26. */
+  updateShrink(time: number): number {
+    if (!isFinite(this.shrinkAt) || time < this.shrinkAt - 4) return 0;
+    if (time < this.shrinkAt - 1e-7) {
+      if (this.shrinkWarnSet.size === 0) for (const i of this.shrinkRing()) if (!this.locked[i]) this.shrinkWarnSet.add(i);
+      return 0;
+    }
+    let lockedNow = 0;
+    for (const i of this.shrinkRing()) {
+      if (this.locked[i]) continue;
+      const side = this.owners[i];
+      this.neutral[i] = 1; this.locked[i] = 1;
+      this.armor[i] = 0; this.infected[i] = 0; this.clearCut(i);
+      this.counts[side] = Math.max(0, (this.counts[side] ?? 0) - 1);
+      this.heldSince[i] = time;
+      lockedNow++;
+    }
+    if (this.activeMaxCol - this.activeMinCol + 1 > 18) { this.activeMinCol++; this.activeMaxCol--; }
+    if (this.activeMaxRow - this.activeMinRow + 1 > 26) { this.activeMinRow++; this.activeMaxRow--; }
+    this.shrinkWarnSet.clear();
+    this.shrinkAt = this.activeMaxCol - this.activeMinCol + 1 > 18 || this.activeMaxRow - this.activeMinRow + 1 > 26
+      ? time + 5 : Infinity;
+    if (isFinite(this.shrinkAt)) {
+      for (const i of this.shrinkRing()) if (!this.locked[i]) this.shrinkWarnSet.add(i);
+    }
+    return lockedNow;
+  }
+
   enableLock(time: number): void {
     this.lockActive=true;
     // Ownership age is continuous from the start; no locks before activation.
@@ -408,7 +457,7 @@ export class TerritoryGrid {
     for (let i = this.toxicPools.length - 1; i >= 0; i--) {
       const p = this.toxicPools[i];
       p.life -= 1 / 60;
-      if (p.life <= 0) this.toxicPools.splice(i, 1);
+      if (p.life <= 0) { this.toxicPools[i]=this.toxicPools[this.toxicPools.length-1]; this.toxicPools.pop(); }
     }
     void time;
     return { spawnedPowerTile: null };

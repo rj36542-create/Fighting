@@ -3,6 +3,11 @@ import { Rng } from '../physics/rng';
 import { bytesToBase64, decodeSample, DEFAULT_GAINS, renderSfxToWav, SAMPLE_LAYERS, type SfxEvent, type SfxType } from './sfxSynth';
 
 export type { SfxEvent, SfxType } from './sfxSynth';
+/** Live WebAudio burst coalescing window (8–12 ms) and maximum merged boost. */
+export const SFX_COALESCE_MS = 10;
+export const SFX_BOOST_CAP_DB = 1.5;
+export const SFX_PITCH_MIN = 0.93;
+export const SFX_PITCH_MAX = 1.08;
 
 interface PlayOptions {
   chainStep?:number;
@@ -32,6 +37,8 @@ export class SfxEngine {
   private liveClock = 0;
   private sampleBufs = new Map<string, AudioBuffer>();
   private samplesLoading = false;
+  private visibilityBound = false;
+  private coalesce = new Map<string,{wall:number,base:number,gain:number,pitch:number}>();
 
   constructor(seed = 9001) {
     this.pitchRng = new Rng(seed);
@@ -59,7 +66,11 @@ export class SfxEngine {
         this.master = null;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+    if (!this.visibilityBound && typeof document !== 'undefined') {
+      this.visibilityBound = true;
+      document.addEventListener('visibilitychange', () => this.background(document.hidden));
+    }
+    if (this.ctx && this.ctx.state === 'suspended' && typeof document !== 'undefined' && !document.hidden) void this.ctx.resume().catch(() => undefined);
     this.prepareSamples();
   }
 
@@ -139,7 +150,7 @@ export class SfxEngine {
    * @param opts timeline time `t`, pan, gain, optional fixed pitch
    */
   play(type: SfxType, opts: PlayOptions = {}): SfxEvent {
-    const pitch = opts.pitch ?? 1 + this.pitchRng.range(-0.08, 0.08);
+    const pitch = Math.max(SFX_PITCH_MIN, Math.min(SFX_PITCH_MAX, opts.pitch ?? 1 + this.pitchRng.range(-0.07, 0.08)));
     const ev: SfxEvent = {
       t: opts.t ?? this.liveClock,
       type,
@@ -260,7 +271,25 @@ export class SfxEngine {
     this.hidden=hidden;
     if(this.ctx)void (hidden?this.ctx.suspend():this.ctx.resume()).catch(()=>undefined);
   }
+  /** 10ms burst coalescing: same-type cues merge, gain limited to +1.5dB. */
   private playLive(ev: SfxEvent): void {
+    if(this.hidden||!this.ctx||!this.master)return;
+    const now=performance.now(),cur=this.coalesce.get(ev.type);
+    if(cur && now-cur.wall<SFX_COALESCE_MS){
+      const cap=cur.base*Math.pow(10,SFX_BOOST_CAP_DB/20);
+      cur.gain=Math.min(cap,cur.gain+ev.gain*.5);
+      cur.pitch=Math.max(SFX_PITCH_MIN,Math.min(SFX_PITCH_MAX,(cur.pitch+ev.pitch)*.5));
+      return;
+    }
+    const slot={wall:now,base:ev.gain,gain:ev.gain,pitch:ev.pitch};
+    this.coalesce.set(ev.type,slot);
+    window.setTimeout(()=>{
+      if(this.coalesce.get(ev.type)===slot)this.coalesce.delete(ev.type);
+      this.emitLive({...ev,gain:slot.gain,pitch:slot.pitch});
+    },SFX_COALESCE_MS);
+  }
+
+  private emitLive(ev: SfxEvent): void {
     if(this.hidden)return;
     if (!this.ctx || !this.master) return;
     if (this.ctx.state !== 'running') {
@@ -353,6 +382,12 @@ export class SfxEngine {
           const f = (700 + Math.random() * 1500) * p;
           this.tone(dest, when + 0.02 + Math.random() * 0.4, 0.07, f, f * 0.6, 0.25 * g, 'triangle');
         }
+        break;
+      case 'blade_slice':
+        this.noise(dest, when, 0.09, 0.62 * g, { hp: 2600, lp: 7800 });
+        this.tone(dest, when, 0.24, 2900 * p, 760 * p, 0.34 * g, 'triangle', { lp: 5200 });
+        this.tone(dest, when + 0.015, 0.28, 4200 * p, 2800 * p, 0.2 * g, 'sine');
+        this.tone(dest, when + 0.03, 0.2, 170 * p, 70 * p, 0.34 * g, 'sine');
         break;
       case 'rank_up_fanfare':
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(dest, when + i * 0.11, 0.26, f * p, f * p, 0.38 * g, 'triangle'));

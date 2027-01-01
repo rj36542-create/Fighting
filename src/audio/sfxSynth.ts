@@ -23,6 +23,7 @@ export type SfxType =
   | 'mystery_crate_spawn'
   | 'sudden_death_alarm'
   | 'ko_shatter'
+  | 'blade_slice'
   | 'rank_up_fanfare'
   | 'crowd_roar'
   | 'arrow_shot'
@@ -78,6 +79,7 @@ export const DEFAULT_GAINS: Record<SfxType, number> = {
   mystery_crate_spawn: 0.72,
   sudden_death_alarm: 0.65,
   ko_shatter: 0.9,
+  blade_slice: 0.95,
   rank_up_fanfare: 0.68,
   crowd_roar: 0.42,
   arrow_shot: 0.32,
@@ -213,6 +215,7 @@ export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = 
   weapon_clash: [['sfx_clash', 0.9], ['metal_heavy_0', 0.3]],
   parry_clang: [['sfx_clash', 0.72], ['metal_light_0', 0.4]],
   ko_shatter: [['sfx_knockout', 0.95], ['glass_heavy_0', 0.35]],
+  blade_slice: [['metal_light_0', 0.62], ['sfx_clash', 0.34]],
   hammer_slam: [['sfx_border_hit_low', 0.7], ['plate_heavy_0', 0.22]],
   combo_hit: [['metal_light_1', 0.42]],
   last_stand: [['plate_heavy_1', 0.45]],
@@ -468,6 +471,14 @@ function playEvent(L: Float32Array, R: Float32Array, sr: number, ev: SfxEvent, r
         addTone(L, R, sr, ct, 0.08, { f0: f, f1: f * 0.6, wave: 'tri', gain: (0.18 + rand() * 0.12) * g, pan: pan + (rand() - 0.5) * 0.4, decay: 38 });
         addNoise(L, R, sr, ct, 0.05, rand, { gain: 0.22 * g, pan: pan + (rand() - 0.5) * 0.5, lp: 4200, hp: 900, decay: 48 });
       }
+      break;
+    }
+    case 'blade_slice': {
+      // Razor metallic/paper slice: bright noise strip + fast descending ring.
+      addNoise(L, R, sr, t, 0.09, rand, { gain: 0.46 * g, pan, hp: 2600, lp: 7800, decay: 26 });
+      addTone(L, R, sr, t, 0.24, { f0: 2900 * p, f1: 760 * p, wave: 'tri', gain: 0.34 * g, pan, decay: 10, glide: 0.7 });
+      addTone(L, R, sr, t + 0.015, 0.3, { f0: 4200 * p, f1: 2800 * p, wave: 'sine', gain: 0.2 * g, pan, decay: 14 });
+      addTone(L, R, sr, t + 0.03, 0.2, { f0: 170 * p, f1: 70 * p, wave: 'sine', gain: 0.34 * g, pan, decay: 16 });
       break;
     }
     case 'rank_up_fanfare': {

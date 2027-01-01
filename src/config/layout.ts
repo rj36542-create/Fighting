@@ -13,24 +13,24 @@ export const DT = 1 / 60;
  * collision coordinates and cell identities remain invariant.
  */
 export interface ArenaGridLayout {
-  readonly boardX: number; readonly boardY: number;
-  readonly boardW: number; readonly boardH: number;
-  readonly cols: number; readonly rows: number;
-  readonly cellSize: number;
-  readonly cellW: number; readonly cellH: number;
+  boardX: number; boardY: number;
+  boardW: number; boardH: number;
+  cols: number; rows: number;
+  cellSize: number;
+  cellW: number; cellH: number;
 }
-const cols = 18, rows = 26;
-const cell = Math.min(1026 / cols, 1482 / rows);
-export const ARENA_GRID: ArenaGridLayout = Object.freeze({
-  boardX: (VIEW.W - cols * cell) / 2, boardY: 225,
-  boardW: cols * cell, boardH: rows * cell,
-  cols, rows, cellSize:cell, cellW: cell, cellH: cell,
-});
+// One shared cell size for every player count; 3p/4p boards grow by cols/rows.
+export const ARENA_CELL = 57;
+export const ARENA_GRID: ArenaGridLayout = {
+  boardX: (VIEW.W - 18 * ARENA_CELL) / 2, boardY: 225,
+  boardW: 18 * ARENA_CELL, boardH: 26 * ARENA_CELL,
+  cols: 18, rows: 26, cellSize: ARENA_CELL, cellW: ARENA_CELL, cellH: ARENA_CELL,
+};
 /** Compatibility bounds, derived from the grid (never an independent rect). */
-export const ARENA = Object.freeze({
+export const ARENA = {
   x: ARENA_GRID.boardX, y: ARENA_GRID.boardY,
   w: ARENA_GRID.boardW, h: ARENA_GRID.boardH,
-});
+};
 
 /** Shorts / Reels safe zone: keep captions above bottom 22% and left of right 14%. */
 export const SAFE = {

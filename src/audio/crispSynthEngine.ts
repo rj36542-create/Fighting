@@ -6,14 +6,16 @@ export function chainPitch(step:number){
 export function dominoFrequency(baseFreq:number,chainStep:number){
   return baseFreq*Math.pow(2,Math.min(chainStep,20)/24);
 }
+export const CLARITY_COMPRESSOR = Object.freeze({threshold:-8,knee:12,ratio:10,attack:.002,release:.08});
+export const CLARITY_LIMITER = Object.freeze({threshold:-2,knee:0,ratio:20,attack:.001,release:.055});
 export function clarityBus(ctx:BaseAudioContext,input:AudioNode){
   const eq=(freq:number,gain:number)=>{
     const node=ctx.createBiquadFilter();node.type='peaking';node.Q.value=.82;node.frequency.value=freq;node.gain.value=gain;return node;
   };
-  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=6;comp.knee.value=12;comp.attack.value=.005;comp.release.value=.12;
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=CLARITY_COMPRESSOR.threshold;comp.ratio.value=CLARITY_COMPRESSOR.ratio;comp.knee.value=CLARITY_COMPRESSOR.knee;comp.attack.value=CLARITY_COMPRESSOR.attack;comp.release.value=CLARITY_COMPRESSOR.release;
   input.connect(eq(250,-3)).connect(eq(3500,2.5)).connect(comp);
   const limiter=ctx.createDynamicsCompressor();
-  limiter.threshold.value=-2;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.001;limiter.release.value=.055;
+  limiter.threshold.value=CLARITY_LIMITER.threshold;limiter.knee.value=CLARITY_LIMITER.knee;limiter.ratio.value=CLARITY_LIMITER.ratio;limiter.attack.value=CLARITY_LIMITER.attack;limiter.release.value=CLARITY_LIMITER.release;
   const safety=ctx.createWaveShaper();
   safety.curve=Float32Array.from({length:4097},(_,i)=>{const x=i/2048-1;return Math.sign(x)*(Math.abs(x)<.8?Math.abs(x):.8+.17*Math.tanh((Math.abs(x)-.8)/.17));});
   return comp.connect(limiter).connect(safety);

@@ -1,7 +1,7 @@
 import { P, mix, lightness, alpha as paintAlpha } from '../theme/palette';
 import {SIGNATURE_COLORS} from '../fighters/colors';
 import {ARENA_GRID as G,VIEW} from '../config/layout';
-import {CELLS} from '../physics/boardGeometry';
+import {CELLS, GRID_COLS} from '../physics/boardGeometry';
 import type {MatchEngine} from '../physics/engine';
 import {drawBeveledTile} from './territoryTiles';
 import type {ArenaArt} from './arenas';
@@ -14,7 +14,7 @@ const Face= {
   LOCKED_WALL:TileFace.LOCKED_WALL,
 };
 const cream=P.WARM_PAPER;
-const S=G.cellSize,H=G.cellSize,W=G.cols;
+const S=G.cellSize,H=G.cellSize;
 const GAP = P.DEEP_INK;
 const atlas=new Map<string,HTMLCanvasElement>();
 const templates=new Map<TileFace,HTMLImageElement>();
@@ -148,30 +148,33 @@ export class BoardCache {
     this.sceneCache.width=VIEW.W;this.sceneCache.height=VIEW.H;
     this.sceneLayer=this.sceneCache.getContext('2d',{alpha:false})!;
   }
-  /** Compose wood frame + board + frontline into the one sceneCache. */
+  /** Margin around the board for the wooden frame + cutout shadow (world units). */
+  static readonly FRAME_M = 40;
+  /** Compose wood frame + board + frontline into the one sceneCache (local world units). */
   private composeScene(w:number,h:number){
     const sc=this.sceneLayer;
+    const M=BoardCache.FRAME_M;
+    const totalW=G.boardW+M*2,totalH=G.boardH+M*2;
+    const sx=w/totalW,sy=h/totalH;
     sc.setTransform(1,0,0,1,0,0);
-    sc.fillStyle='#1a1109';sc.fillRect(0,0,w,h);
-    sc.setTransform(w/VIEW.W,0,0,h/VIEW.H,0,0);
-    this.arena?.drawBackground(sc);
+    sc.fillStyle='#A85D35';sc.fillRect(0,0,w,h);
+    sc.setTransform(sx,0,0,sy,-(G.boardX-M)*sx,-(G.boardY-M)*sy);
+    this.arena?.paintBoardFrame(sc);
+    sc.drawImage(this.boardCache,G.boardX,G.boardY,G.boardW,G.boardH);
+    sc.drawImage(this.borderCache,G.boardX,G.boardY,G.boardW,G.boardH);
     sc.setTransform(1,0,0,1,0,0);
-    const bx=G.boardX*w/VIEW.W,by=G.boardY*h/VIEW.H;
-    const x0=Math.round(bx),y0=Math.round(by);
-    sc.save();sc.beginPath();sc.rect(x0,y0,this.boardCache.width,this.boardCache.height);sc.clip();
-    sc.drawImage(this.boardCache,x0,y0,this.boardCache.width,this.boardCache.height);
-    sc.drawImage(this.borderCache,x0,y0,this.boardCache.width,this.boardCache.height);
-    sc.restore();
     this.sceneRebuilds++;
   }
   drawScene(c:C,e:MatchEngine,arena:ArenaArt){
     const t=e.territory;
     // Render at the destination pixel density: no full-size texture reduction
     // on every mobile frame. Resize invalidates the caches exactly once.
-    const sw=Math.max(1,c.canvas.width);
-    const sh=Math.max(1,c.canvas.height);
-    const w=Math.max(1,Math.round(G.boardW*c.canvas.width/VIEW.W));
-    const h=Math.max(1,Math.round(G.boardH*c.canvas.height/VIEW.H));
+    const M=BoardCache.FRAME_M;
+    const cw=Math.max(1,c.canvas.width),ch=Math.max(1,c.canvas.height);
+    const w=Math.max(1,Math.round(G.boardW*cw/VIEW.W));
+    const h=Math.max(1,Math.round(G.boardH*ch/VIEW.H));
+    const sw=Math.max(1,Math.round((G.boardW+M*2)*cw/VIEW.W));
+    const sh=Math.max(1,Math.round((G.boardH+M*2)*ch/VIEW.H));
     if(this.boardCache.width!==w||this.boardCache.height!==h){
       this.boardCache.width=this.borderCache.width=w;
       this.boardCache.height=this.borderCache.height=h;
@@ -183,14 +186,17 @@ export class BoardCache {
     }
     if(this.arena!==arena){this.arena=arena;this.sceneDirty=true;}
     const sx=w/G.boardW,sy=h/G.boardH;
-    if(this.match!==e){
-      this.match=e;this.keys.fill(-1);this.sceneDirty=true;
+    if(this.match!==e||this.keys.length!==t.total){
+      this.match=e;
+      if(this.keys.length!==t.total){this.keys=new Int16Array(t.total).fill(-1);this.cutKeys=new Uint8Array(t.total);}
+      this.keys.fill(-1);this.sceneDirty=true;
       this.tiles=e.sideColors.map((color,i)=>sheet(color,e.sideTiles[i]));
     }
     let changed=false,cutChanged=false;this.cutCount=0;
     for(let i=0;i<t.total;i++){
-      const face=t.locked[i]?Face.LOCKED_WALL:t.cutSince[i]>=0?Face.UNSTABLE_CUT:t.armor[i]>1?Face.ARMORED:Face.NORMAL;
-      const cut=face===Face.UNSTABLE_CUT?(e.time-t.cutSince[i]>=2.2?2:1):0;
+      const warn=t.shrinkWarnSet.has(i);
+      const face=t.locked[i]?Face.LOCKED_WALL:(t.cutSince[i]>=0||warn)?Face.UNSTABLE_CUT:t.armor[i]>1?Face.ARMORED:Face.NORMAL;
+      const cut=face===Face.UNSTABLE_CUT?(t.cutSince[i]>=0?(e.time-t.cutSince[i]>=2.2?2:1):(Math.floor((t.shrinkAt-e.time)*2)%2?2:1)):0;
       if(cut)this.cutCount++;
       if(cut!==this.cutKeys[i]){this.cutKeys[i]=cut;cutChanged=true;}
       const key=t.owners[i]*5+face;
@@ -201,7 +207,7 @@ export class BoardCache {
     }
     this.redraws=this.dirtyCells.size;
     for(const i of this.dirtyCells){
-      const col=i%W,row=Math.floor(i/W);
+      const col=i%GRID_COLS,row=Math.floor(i/GRID_COLS);
       const x=Math.round(col*S*sx),y=Math.round(row*H*sy);
       const x2=Math.round((col+1)*S*sx),y2=Math.round((row+1)*H*sy);
       this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S*2,0,S*2,H*2,x,y,x2-x,y2-y);
@@ -227,8 +233,9 @@ export class BoardCache {
       edgeCtx.restore();this.frontlineRebuilds++;this.sceneDirty=true;
     }
     if(this.sceneDirty){this.composeScene(sw,sh);this.sceneDirty=false;}
-    // Full-screen single blit of the static composite.
-    c.drawImage(this.sceneCache,0,0,VIEW.W,VIEW.H);this.sceneBlits++;this.blits++;
+    // Single blit of the static board+frame composite, in world units.
+    c.drawImage(this.sceneCache,G.boardX-M,G.boardY-M,G.boardW+M*2,G.boardH+M*2);
+    this.sceneBlits++;this.blits++;
     // Only two batched cut paths; pulsing does not invalidate the scene cache.
     if(cutChanged){
       this.cutPaths[0]=new Path2D();this.cutPaths[1]=new Path2D();

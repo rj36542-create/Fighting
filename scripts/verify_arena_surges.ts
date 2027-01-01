@@ -49,7 +49,7 @@ for(const arch of ['sword','hammer','vampire','laser','clone','shield','poison',
  if(arch==='bow')assert.equal(b.kit.bounces,2);
  if(arch==='clone')assert(e.bodies.some(v=>v.isMini));
  if(arch==='vampire')assert(b.kit.batCount>0);
- if(arch==='boomerang')assert.equal(e.chains.rays.filter(v=>v.kind==='glaive').length,3);
+ if(arch==='boomerang')assert(e.chains.rays.filter(v=>v.kind==='glaive').length>=4,arch+' buffed glaive count');
  x.flushPendingClaims();
 }
 console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and non-recursive return credits');
@@ -78,19 +78,19 @@ console.log('PASS Double Impact all 12 kits; Clone milestone, Bow volleys and no
  // tally using the real clock, lock algorithm and swept body physics.
  // This is a timer/collision fixture, not a normal matchup or balance test.
  const e=make('sword','dagger');
- Object.assign(e,{onBorderHit:()=>{}});
+ Object.assign(e,{onBorderHit:()=>{},updateAutonomousAttack:()=>{}});
  let firstLock:number|null=null,firstActivation:number|null=null;
  for(let k=0;k<10000&&!e.finished;k++){
   e.step();
   for(const b of e.bodies)if(b.alive)assert(e.territory.passable(cellAt(b.x,b.y),b.side),'lock wall leak');
   if(e.territory.lockActive&&firstActivation===null)firstActivation=e.time;
   if(e.territory.locked.some(Boolean)&&firstLock===null)firstLock=e.time;
-  if(e.time<75-1e-7)assert(!e.territory.locked.some(Boolean));
+  if(e.time<80-1e-7)assert(!e.territory.locked.some(Boolean));
  }
- assert(Math.abs(firstActivation!-75)<1e-6);assert(firstLock!==null&&firstLock>=75-1e-7);
- assert(e.finalCountStarted!==null&&e.finalCountStarted>=110-1e-7);
- assert(e.finished&&Math.abs(e.time-114.4)<0.02,`final tally lands on 114.4s (got ${e.time})`);
- console.log('PASS full 114.4s constrained clock fixture: no early locks, swept locked-wall movement, final count starts at 110s');
+ assert(Math.abs(firstActivation!-80)<1e-6);assert(firstLock!==null&&firstLock>=80-1e-7);
+ assert(e.finalCountStarted!==null&&e.finalCountStarted>=145-1e-7);
+ assert(e.finished&&Math.abs(e.time-148.0)<0.05,`final tally lands on 148.0s (got ${e.time})`);
+ console.log('PASS full 148.0s constrained clock fixture: no early locks, swept locked-wall movement, final count starts at 145s');
 }
 {
  const found=new Set<string>();

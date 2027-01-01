@@ -20,7 +20,7 @@ export class ArenaArt {
       const cv=document.createElement('canvas');cv.width=w;cv.height=h;
       const g=cv.getContext('2d',{alpha:false})!;
       g.setTransform(w/BG_W,0,0,h/BG_H,-BG_OFFSET_X*w/BG_W,-BG_OFFSET_Y*h/BG_H);
-      this.paintTable(g);this.paintBoardFrame(g);this.bg=cv;
+      this.paintTable(g);this.bg=cv;
     }
     c.drawImage(this.bg,BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);
   }
@@ -36,7 +36,7 @@ export class ArenaArt {
 
   }
 
-  private paintBoardFrame(ctx: CanvasRenderingContext2D): void {
+  paintBoardFrame(ctx: CanvasRenderingContext2D): void {
     const { x, y, w, h } = ARENA;
     ctx.save();
     // Deep drop shadow on the table.

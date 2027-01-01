@@ -1,6 +1,6 @@
 import {chainPitch} from '../audio/crispSynthEngine';
 import { SfxEngine, type SfxType } from '../audio/sfxEngine';
-import { DT, DIRECTOR } from '../config/layout';
+import { ARENA, DT, DIRECTOR, VIEW } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
 import { getFighter } from '../fighters/registry';
 import { type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
@@ -130,8 +130,8 @@ export class Director {
   private firstHitAt: number | null = null;
   private firstHitSeen = false;
   private crateAt: number | null = null;
-  private clutchAt: number | null = null;
   private suddenAt: number | null = null;
+  private sliceBurst = false;
   private fightStartAt: number = DIRECTOR.INTRO_SECONDS;
   private koTimelineT = 0;
   /** True KO (0 tiles left) gets the explosive finale; Final Count gets a plain card. */
@@ -167,7 +167,7 @@ export class Director {
     this.rankB = this.rankBadge(opts.defB);
 
     // Open on the centered 1.03x intro push (clamped 1.00 → 1.08 micro-zoom camera).
-    this.renderer.camera.snap(540, 895, 1.03);
+    this.renderer.camera.snap(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, Math.min(1, VIEW.W / ARENA.w));
   }
 
   private rankBadge(def: FighterDef): number | null {
@@ -420,8 +420,6 @@ export class Director {
       }
     } else if (ev.type === 'crate_spawn' && this.crateAt === null) {
       this.crateAt = this.timelineT;
-    } else if (ev.type === 'clutch') {
-      if (this.clutchAt === null) this.clutchAt = this.timelineT;
     } else if (ev.type === 'sudden_death' && this.suddenAt === null) {
       this.suddenAt = this.timelineT;
     }
@@ -454,8 +452,6 @@ export class Director {
           this.playSfx('tile_pop',{gain:.42,chainStep:step,pitch:chainPitch(step%10)});
         }
         break;
-      case 'last_stand':
-        this.playSfx('last_stand',{gain:.95});break;
       case 'evolution':
         this.playSfx('evolution_stinger',{gain:.9,pitch:1+Number(ev.value??1)*.08});break;
       case 'surge_warning':
@@ -687,7 +683,7 @@ export class Director {
     const loserId = this.engine.defs[loserSide].id;
 
     this.engine.drainEvents();
-    const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore,winnerId,loserId,new Date().toISOString(),this.engine.defs.flatMap((d,i)=>i!==winnerSide&&i!==loserSide?[d.id]:[]),(this.engine.summary().lowestTerritoryPct?.[winnerSide]??100)<25);
+    const { data: after, summary: res } = applyMatchResult(this.leaderboardBefore,winnerId,loserId,new Date().toISOString(),this.engine.defs.flatMap((d,i)=>i!==winnerSide&&i!==loserSide?[d.id]:[]),false);
     this.lbAfter = after;
     this.resSummary = res;
     const rowsBefore = rankedEntries(this.leaderboardBefore);
@@ -708,32 +704,44 @@ export class Director {
     this.koFinale = isKnockoutFinish(this.engine);
     const loser = this.engine.loserBody;
     const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
+    this.sliceBurst = false;
     if (this.koFinale) {
-      // True Knockout (0 tiles left): OpenVFX explosion + clash splash,
-      // pool shards, heavy CC0 knockout SFX.
+      // True Knockout (0 tiles left): rigid polygonal cutout shatter with cream
+      // paper rims, one-frame white-gold flash, heavy CC0 knockout SFX.
       if (loser) {
-        this.renderer.juice.shatter(loser, 22);
-        this.renderer.vfx.spawn('explosion', loser.x, loser.y, 350, 0, this.timelineT, .5);
-        this.renderer.vfx.spawn('clash', loser.x, loser.y, 300, 0, this.timelineT, .38);
-        this.renderer.vfx.spawn('explosion', loser.x, loser.y, 240, 0, this.timelineT + .12, .6);
-        this.renderer.juice.addShake(1.6);
+        this.renderer.juice.shatter(loser, 6, { rim: true });
+        this.renderer.juice.addShake(1.35);
       }
-      this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 72);
+      this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 36);
       this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 1.0 });
       this.playSfx('crowd_roar', { gain: 0.5 });
     } else {
-      // Final Count timeout / win with tiles left: no explosion, flash, or VICTORY banner.
-      this.playSfx('bell_start', { gain: 0.72 });
+      // Final Count: razor slice SFX at 0, shards burst at 0.4s (see stepKo).
+      // Other endings (lock/core wipe): bell only, no explosion/VICTORY banner.
+      if (this.engine.finishReason === 'count') {
+        this.playSfx('blade_slice', { pan: this.panFor(loser?.x), gain: 1.0 });
+      } else {
+        this.playSfx('bell_start', { gain: 0.72 });
+      }
       this.playSfx('crowd_roar', { gain: 0.4 });
     }
     this.renderer.camera.posLambda = 8;
     this.renderer.camera.zoomLambda = 10;
-    this.renderer.camera.setTarget(540, 895, 1.08);
+    this.renderer.camera.setTarget(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, Math.min(1, VIEW.W / ARENA.w) * 1.08);
   }
 
   private stepKo(dt: number): void {
     this.koT += dt;
     this.renderer.koAge=this.koT;
+    if (!this.koFinale && this.engine.finishReason === 'count' && !this.sliceBurst && this.koT >= 0.4) {
+      this.sliceBurst = true;
+      const loser = this.engine.loserBody;
+      if (loser) {
+        this.renderer.juice.shatter(loser, 6, { rim: true });
+        this.renderer.juice.addShake(0.8);
+        this.playSfx('ko_shatter', { pan: this.panFor(loser.x), gain: 0.62, pitch: 1.12 });
+      }
+    }
     // 0.0-0.6s obliteration impact: smooth slow-motion dip 0.20x -> 0.6x,
     // then ease back to real-time for the board sweep and winner showcase.
     const k=clamp(this.koT/0.6,0,1),ease=k*k*(3-2*k);
@@ -825,7 +833,6 @@ export class Director {
       fightStart: this.fightStartAt,
       firstHitT: this.firstHitAt ?? (summary.firstHitTime !== null ? this.fightStartAt + summary.firstHitTime : null),
       crateT: this.crateAt ?? (summary.crateSpawnTime !== null ? this.fightStartAt + summary.crateSpawnTime : null),
-      clutchT: this.clutchAt ?? (summary.clutchTime !== null ? this.fightStartAt + summary.clutchTime : null),
       suddenT: this.suddenAt ?? (summary.suddenDeathTime !== null ? this.fightStartAt + summary.suddenDeathTime : null),
       koT: this.koTimelineT,
       koEngineTime: summary.duration,

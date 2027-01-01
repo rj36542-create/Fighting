@@ -80,8 +80,10 @@ export function nearestFront(t:TerritoryGrid,p:Point,side:number,toward=false){
 export type RayKind='laser'|'arrow'|'glaive'|'shard'|'reversed';
 export interface Ray extends Point {
   speed:number;weight:number;kind:RayKind;side:number;vx:number;vy:number;remaining:number;bounces:number;
-  vertices:Point[];step:number;last:number;flash:number;age:number;
+  width:number;vertices:Point[];vn:number;step:number;last:number;flash:number;age:number;
 }
+export const RAY_POOL_SIZE=512;
+const VERTEX_CAP=32;
 export interface Wave extends Point {kind:string;side:number;start:number;angle:number;reach:number;width:number;duration:number;cells?:number[]}
 export function crescentPoint(w:Wave,dist:number,q:number){
   // Quadratic Bezier in local coordinates, with a forward control point.
@@ -114,16 +116,26 @@ export class Chains {
   readonly queue=new TileFlipQueue();
   readonly rays:Ray[]=[];
   readonly waves:Wave[]=[];
-  /** Early-merge hook fired immediately after a launch (live-projectile budget). */
-  onLaunch?: (side:number,kind:RayKind)=>void;
+  readonly poolSize=RAY_POOL_SIZE;
   private free:Ray[]=[];
   private previous:Point={x:0,y:0};
-  launch(kind:RayKind,side:number,p:Point,angle:number,speed:number,bounces:number,range=Infinity,weight=1){
+  constructor(){
+    // Fixed pre-allocated pool: every ray and its trail points are reused.
+    for(let i=0;i<RAY_POOL_SIZE;i++){
+      const vertices=Array.from({length:VERTEX_CAP},()=>({x:0,y:0}));
+      this.free.push({vertices,vn:0} as unknown as Ray);
+    }
+  }
+  launch(kind:RayKind,side:number,p:Point,angle:number,speed:number,bounces:number,range=Infinity,weight=1,width=5){
     const x=Math.min(right,Math.max(left,p.x)),y=Math.min(bottom,Math.max(top,p.y));
-    const ray=this.free.pop()??{vertices:[]} as unknown as Ray;
-    Object.assign(ray,{speed,weight,kind,side,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,bounces,remaining:range,step:0,last:-1,flash:0,age:0});
-    ray.vertices.length=0;ray.vertices.push({x,y});this.rays.push(ray);
-    this.onLaunch?.(side,kind);
+    const ray=this.free.pop()??{vertices:Array.from({length:VERTEX_CAP},()=>({x:0,y:0}))} as unknown as Ray;
+    Object.assign(ray,{speed,weight,kind,side,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,bounces,remaining:range,width,step:0,last:-1,flash:0,age:0,vn:1});
+    const v0=ray.vertices[0];v0.x=x;v0.y=y;this.rays.push(ray);
+  }
+  /** Return all live rays/waves to their pools (match end). */
+  clear():void{
+    for(const r of this.rays)this.free.push(r);
+    this.rays.length=0;this.waves.length=0;
   }
   /** Return one live ray to the pool immediately (used by live-projectile caps). */
   retire(index:number):void{
@@ -134,7 +146,7 @@ export class Chains {
     this.rays.pop();
   }
   advance(t:TerritoryGrid,now:number,dt:number,colors:string[],alive:(side:number)=>boolean,beam:(r:Ray,a:Point,b:Point)=>void,onBounce?:(r:Ray)=>void){
-    for(let k=this.waves.length-1;k>=0;k--)if(now/1000-this.waves[k].start>this.waves[k].duration)this.waves.splice(k,1);
+    for(let k=this.waves.length-1;k>=0;k--)if(now/1000-this.waves[k].start>this.waves[k].duration){this.waves[k]=this.waves[this.waves.length-1];this.waves.pop();}
     for(let k=this.rays.length-1;k>=0;k--){
       const r=this.rays[k];r.age+=dt;r.flash=Math.max(0,r.flash-dt);
       if(!alive(r.side))r.remaining=0;
@@ -179,7 +191,7 @@ export class Chains {
         if(r.bounces--<=0){r.remaining=0;break;}
         if(block){const dot=r.vx*nx+r.vy*ny;r.vx-=2*dot*nx;r.vy-=2*dot*ny;}
         else {if(tx<=ty+1e-7)r.vx=-r.vx;if(ty<=tx+1e-7)r.vy=-r.vy;}
-        r.vertices.push({x:r.x,y:r.y});r.flash=.25;onBounce?.(r);
+        if(r.vn<VERTEX_CAP){const v=r.vertices[r.vn];v.x=r.x;v.y=r.y;r.vn++;}r.flash=.25;onBounce?.(r);
       }
       if(r.remaining<=1e-7){this.free.push(r);this.rays[k]=this.rays[this.rays.length-1];this.rays.pop();}
     }

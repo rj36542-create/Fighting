@@ -304,7 +304,7 @@ export class HudRenderer {
     let changed=this.match!==e||this.lastSecond!==second||this.lastSurgeStrip!==surgeStrip;
     for(let i=0;i<e.sideCount;i++){
       const stage=evolutionStage(e.getPrimary(i)?.evolutionHits??0);
-      const key=Math.round(e.territory.pct(i))+128*stage+(e.desperationActive(i)?1024:0);
+      const key=Math.round(e.territory.pct(i))+128*stage;
       const emblem=e.liveArchetype(i);
       if(key!==this.lastState[i]||emblem!==this.emblems[i])changed=true;
       this.lastState[i]=key;this.emblems[i]=emblem;
@@ -373,8 +373,8 @@ export class HudRenderer {
       }
       // Default: the fighter's crisp power hook. Only a real live boost on
       // this fighter flips the pill to a bold multiplier badge.
-      const boost=e.arenaSurge?.kind==='hyper_speed'?'2× SPEED!'
-        :(e.overdriveSide===i&&e.time<e.overdriveUntil-1e-7)||e.desperationActive(i)?'2× POWER!'
+      const boost=e.arenaSurge?.kind==='hyper_speed'||e.finalRushActive()?'2× SPEED!'
+        :e.overdriveSide===i&&e.time<e.overdriveUntil-1e-7?'2× POWER!'
         :e.defs[i].hook;
       if(this.scoreValues[6+i]!==boost){
         const pill=root.children[5].children[i< middle?i:i+1] as HTMLElement;
@@ -761,7 +761,7 @@ export class HudRenderer {
     const pad=26,colW=(W-pad*2)/e.sideCount;
     for(let side=0;side<e.sideCount;side++){
       const def=e.defs[side],b=e.getPrimary(side),left=pad+side*colW,cx=left+colW/2;
-      const stage=evolutionStage(b?.evolutionHits??0),buff=e.desperationActive(side);
+      const stage=evolutionStage(b?.evolutionHits??0),buff=e.finalRushActive();
       if(side){ctx.fillStyle='rgba(28,20,12,0.55)';ctx.fillRect(left,12,3,126);}
       drawFighterBadge(ctx,left+22,34,19,colors[side],def.accent,{emblem:e.liveArchetype(side)});
       drawText(ctx,def.name,left+50,34,{size:e.sideCount>2?27:35,role:'display',align:'left',fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:6,shadow:null,maxWidth:colW-92,minSize:16});
@@ -904,9 +904,9 @@ export class HudRenderer {
     const o = s.outro;
     if (!o) return;
     // No full-screen flash wash: the OpenVFX splash plays clean on the board.
-    if (s.koT < 0.5) return;
+    if (s.koT < 0.65) return;
     if (!s.koFinale) {
-      const pop=backOut16(clamp((s.koT-.5)/.28,0,1));
+      const pop=backOut16(clamp((s.koT-.65)/.28,0,1));
       if(pop<=0)return;
       ctx.save();
       ctx.translate(OUTRO_GEOM.cx,806);
