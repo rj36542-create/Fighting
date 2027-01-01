@@ -39,7 +39,17 @@ export function normalizeLeaderboard(raw:Partial<LeaderboardData>|null|undefined
     const wins=clean(r.wins);out.records[id]={wins,losses:clean(r.losses),streak:Math.min(wins,clean(r.streak)),comebacks:clean(r.comebacks),newFirst:!!r.newFirst};
   }
   if(Array.isArray(raw.remaining))out.remaining=[...new Set(raw.remaining.filter(id=>known.has(id)))];
+  // Never show a fighter in STILL IN THE ARENA once they have played this
+  // season (wins + losses > 0). Legacy saves could keep played ids queued.
+  out.remaining=out.remaining.filter(id=>(out.records[id]?.wins??0)+(out.records[id]?.losses??0)===0);
+  if(out.remaining.length<2)out.remaining=unplayedIds(out);
   return out;
+}
+/** Fighters who have not yet played in the current season, in roster order. */
+export function unplayedIds(data:LeaderboardData):string[]{
+  const ids=fighterIdsAvailable();
+  const out=ids.filter(id=>(data.records[id]?.wins??0)+(data.records[id]?.losses??0)===0);
+  return out.length>=2?out:[...ids];
 }
 export async function fetchLeaderboardData():Promise<LeaderboardData>{return defaultLeaderboard();}
 export function loadLeaderboardFromStorage():LeaderboardData {
@@ -77,9 +87,13 @@ export function applyMatchResult(data:LeaderboardData,winnerId:string,loserId:st
   for(const id of [loserId,...otherLosers]){const rec=ensure(id);rec.losses++;if(id!==winnerId)rec.streak=0;}
   winner.wins++;winner.streak++;if(comeback)winner.comebacks=(winner.comebacks??0)+1;
   for(const r of Object.values(next.records))r.newFirst=false;
-  let remaining=next.remaining.filter(id=>id!==winnerId&&id!==loserId&&!otherLosers.includes(id));
-  // Requeue the roster without advancing the permanent Season 1 badge.
-  if(remaining.length<2)remaining=fighterIdsAvailable();
+  // STILL IN THE ARENA = every fighter not yet played this season.
+  const allIds=fighterIdsAvailable();
+  const unplayed=allIds.filter(id=>(next.records[id]?.wins??0)+(next.records[id]?.losses??0)===0);
+  // Once everyone has played, start a fresh queue cycle that still excludes
+  // the fighters from this match so the next bout is two fresh challengers.
+  const pool=unplayed.length>=2?unplayed:allIds.filter(id=>id!==winnerId&&id!==loserId&&!otherLosers.includes(id));
+  const remaining=(pool.length>=2?pool:allIds).slice();
   next.remaining=remaining;next.updatedAt=nowIso;
   const after=rankedEntries(next),ranks=new Map(after.map(r=>[r.id,r.rank]));
   const winnerRankBefore=beforeRanks.get(winnerId)??before.length+1,winnerRankAfter=ranks.get(winnerId)??after.length;

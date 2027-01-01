@@ -26,6 +26,7 @@ import {
   normalizeLeaderboard,
   rankedEntries,
   saveLeaderboardToStorage,
+  unplayedIds,
   type LeaderboardData,
 } from '../state/leaderboard';
 import { matchPalette } from "../fighters/colors";
@@ -754,7 +755,9 @@ export class App {
       gsap.fromTo(list.querySelectorAll('.lb-row'),{y:15,opacity:0},{y:0,opacity:1,stagger:.055,duration:.42,ease:'back.out(1.35)'});
 
       // Remaining queue.
-      const remaining = this.leaderboard.remaining.filter((id) => !!getFighter(id));
+      // Show only fighters who have not yet played this season (7 left after 5 played).
+      const queued = this.leaderboard.remaining.filter((id) => !!getFighter(id) && (this.leaderboard.records[id]?.wins ?? 0) + (this.leaderboard.records[id]?.losses ?? 0) === 0);
+      const remaining = queued.length ? queued : unplayedIds(this.leaderboard).filter((id) => !!getFighter(id));
       const strip = h('div', { class: 'remaining-strip' });
       strip.append(h('div', { class: 'section-label' }, `STILL IN THE ARENA · ${remaining.length} REMAINING`));
       const tokens = h('div', { class: 'token-row' });

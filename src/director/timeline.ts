@@ -325,20 +325,25 @@ export class Director {
       this.introCues.add('question');
       this.playSfx('card_drop_thud', { gain: 0.62, pitch: 1.32 });
     }
+    // 3-2-1-FIGHT!: crisp CC0 beat clicks, rising pitch each beat.
     if (t >= 3.6 && !this.introCues.has('count3')) {
       this.introCues.add('count3');
-      this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.12 });
+      this.playSfx('lock_click', { gain: 0.72, pitch: 1.0 });
+      this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.0 });
     }
     if (t >= 3.9 && !this.introCues.has('count2')) {
       this.introCues.add('count2');
-      this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.22 });
+      this.playSfx('lock_click', { gain: 0.76, pitch: 1.12 });
+      this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.12 });
     }
     if (t >= 4.2 && !this.introCues.has('count1')) {
       this.introCues.add('count1');
-      this.playSfx('card_drop_thud', { gain: 0.34, pitch: 1.34 });
+      this.playSfx('lock_click', { gain: 0.8, pitch: 1.26 });
+      this.playSfx('card_drop_thud', { gain: 0.34, pitch: 1.26 });
     }
     if (t >= 4.5 && !this.introCues.has('fight')) {
       this.introCues.add('fight');
+      this.playSfx('lock_click', { gain: 0.9, pitch: 1.5 });
       this.playSfx('scale_up_chime', { gain: 0.42 });
       this.playSfx('card_drop_thud', { gain: 0.4, pitch: 1.46 });
     }
@@ -358,6 +363,11 @@ export class Director {
     this.fightStartAt = this.timelineT;
     this.playSfx('bell_start', { gain: 0.78 });
     this.playSfx('crowd_roar', { gain: 0.32 });
+    // FIGHT! launch burst on the exact clear frame: one dust ring per fighter.
+    for (const b of this.engine.bodies) {
+      if (!b.alive) continue;
+      this.engine.spawnFx({ kind: 'clashStar', x: b.x, y: b.y, life: 0.28, size: 1.25, color: b.color, accent: b.color });
+    }
     this.renderer.camera.posLambda = 6.2;
     this.renderer.camera.zoomLambda = 7.5;
   }

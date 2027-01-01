@@ -451,31 +451,65 @@ export class HudRenderer {
     }
     void exitE;
 
+    // Cards drop straight down from -120vh, staggered 90ms, wobbling ±6° -> ±1.5°,
+    // then squash-settle with opaque corner dust puffs on landing.
+    const cardDust = (w: number, h: number, loc: number) => {
+      const dAge = loc - 0.3;
+      if (dAge <= 0 || dAge >= 0.34) return;
+      const u = dAge / 0.34;
+      for (const sx2 of [-1, 1]) for (let j = 0; j < 3; j++) {
+        const px = sx2 < 0 ? 22 + j * 18 : w - 22 - j * 18;
+        const py = h - 2 - j * 9 * u - u * 5;
+        const r = (11 - j * 2) * (1 - u * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(px - r, py); ctx.lineTo(px - r * .3, py - r); ctx.lineTo(px + r * .7, py - r * .5);
+        ctx.lineTo(px + r, py + r * .4); ctx.lineTo(px, py + r); ctx.closePath();
+        ctx.fillStyle = j % 2 ? P.WARM_PAPER : P.MOON_CREAM; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      }
+    };
     if (s.engine.sideCount > 2) {
       const cols = 2, w = 468, h = 235;
       for (let i = 0; i < s.engine.sideCount; i++) {
-        const d = s.engine.defs[i], x = 44 + (i % cols) * 524, y = 292 + Math.floor(i / cols) * 248 - whip * 900;
-        ctx.save(); ctx.globalAlpha = clamp((t - .15 - i * .1) / .3, 0, 1) * (1 - whip);
+        const start = 0.06 + i * 0.09;
+        const drop = clamp((t - start) / 0.46, 0, 1);
+        if (drop <= 0) continue;
+        const d = s.engine.defs[i], x = 44 + (i % cols) * 524, yBase = 292 + Math.floor(i / cols) * 248;
+        const loc = Math.max(0, t - start);
+        const y = yBase + (1 - backOut14(drop)) * -1250 - whip * 900;
+        const wob = lerp(6, 1.5, clamp(loc / 0.85, 0, 1)) * (Math.PI / 180);
+        const rot = Math.sin(loc * 19) * wob * Math.exp(-loc * 1.8);
+        const sq = loc > 0.3 ? Math.exp(-(loc - 0.3) * 11) * Math.sin((loc - 0.3) * 42) : 0;
+        ctx.save(); ctx.globalAlpha = clamp(drop * 5, 0, 1) * (1 - whip);
+        ctx.translate(x + w / 2, y + h / 2); ctx.rotate(rot); ctx.scale(1 + 0.045 * sq, 1 - 0.07 * sq); ctx.translate(-(x + w / 2), -(y + h / 2));
         drawCard(ctx, x, y, w, h, 18, { fill: P.DEEP_INK, stroke: s.engine.sideColors[i], strokeWidth: 4, shadowY: 4 });
         drawFighterBadge(ctx, x + 92, y + 94, 54, d.color, d.accent, { emblem: d.archetype });
         drawText(ctx, d.name, x + 182, y + 68, { size: 44, role: 'display', fill: s.engine.sideColors[i], align: 'left', maxWidth: w - 195, minSize: 26, strokeWidth: 0, shadow: null });
         drawText(ctx, POWER_LABELS[d.archetype], x + w / 2, y + 193, { size: 24, role: 'mono', fill: P.WARM_PAPER, maxWidth: w - 22, minSize: 15, strokeWidth: 0, shadow: null });
+        ctx.save(); ctx.translate(x, y); cardDust(w, h, loc); ctx.restore();
         ctx.restore();
       }
     } else {
-      // 0.0s -> 1.2s: challenger cards lock in from left/right with back.out(1.6).
+      // 1v1: challenger cards drop from above, staggered 90ms (0.10s / 0.19s).
       const cardY = 322, cardW = 468, cardH = 356;
-      const slide = (start: number) => backOut16(clamp((t - start) / 0.42, 0, 1));
-      if (t > 0.05) {
-        const pL = slide(0.14);
-        const xL = 44 + (1 - pL) * -560 - whip * 760;
-        this.drawChallengerCard(ctx, xL, cardY - whip * 90, cardW, cardH, { ...s.defA, color: s.engine.sideColors[0] }, s.rankA, 'left', lerp(-0.16, -0.03, clamp(pL, 0, 1)) - whip * 0.2, clamp((t - 0.05) / 0.15, 0, 1) * (1 - whip));
-      }
-      if (t > 0.12) {
-        const pR = slide(0.24);
-        const xR = 568 + (1 - pR) * 560 + whip * 760;
-        this.drawChallengerCard(ctx, xR, cardY - whip * 90, cardW, cardH, { ...s.defB, color: s.engine.sideColors[1] }, s.rankB, 'right', lerp(0.16, 0.03, clamp(pR, 0, 1)) + whip * 0.2, clamp((t - 0.12) / 0.15, 0, 1) * (1 - whip));
-      }
+      const dropCard = (start: number, x: number, def: FighterDef, rank: number | null, side: 'left' | 'right', color: string) => {
+        const drop = clamp((t - start) / 0.46, 0, 1);
+        if (drop <= 0) return;
+        const loc = Math.max(0, t - start);
+        const y = cardY + (1 - backOut14(drop)) * -1250 - whip * 90;
+        const sgn = side === 'left' ? -1 : 1;
+        const wob = lerp(6, 1.5, clamp(loc / 0.85, 0, 1)) * (Math.PI / 180);
+        const rot = sgn * 0.03 + Math.sin(loc * 19) * wob * Math.exp(-loc * 1.6) - whip * 0.2 * sgn;
+        const sq = loc > 0.3 ? Math.exp(-(loc - 0.3) * 11) * Math.sin((loc - 0.3) * 42) : 0;
+        ctx.save();
+        ctx.globalAlpha = clamp(drop * 5, 0, 1) * (1 - whip);
+        ctx.translate(x + cardW / 2, y + cardH / 2); ctx.rotate(rot); ctx.scale(1 + 0.045 * sq, 1 - 0.07 * sq); ctx.translate(-(x + cardW / 2), -(y + cardH / 2));
+        this.drawChallengerCard(ctx, x, y, cardW, cardH, { ...def, color }, rank, side, 0, 1);
+        ctx.save(); ctx.translate(x, y); cardDust(cardW, cardH, loc); ctx.restore();
+        ctx.restore();
+      };
+      dropCard(0.10, 44 - whip * 760, s.defA, s.rankA, 'left', s.engine.sideColors[0]);
+      dropCard(0.19, 568 + whip * 760, s.defB, s.rankB, 'right', s.engine.sideColors[1]);
       // VS badge sits in the 56px gap between both cards, centered at x=540.
       const vsT = t - 0.58;
       if (vsT > 0 && whip < 1) {
@@ -527,8 +561,10 @@ export class HudRenderer {
           starburst(ctx, 0, 0, 26 + (i % 3) * 7, 9, 4, i % 2 ? P.MOON_CREAM : P.BADGE_RED, P.DEEP_INK, 4);
           ctx.restore();
         }
+        // Springs down from above, then settles.
+        ctx.translate(0, -420 * (1 - backOut14(winT)));
         ctx.scale(Math.max(0.001, pop), Math.max(0.001, pop));
-        ctx.rotate(-0.022);
+        ctx.rotate(-0.022 + 0.05 * Math.sin(winT * 17) * Math.exp(-winT * 3));
         drawText(ctx, 'WHO WILL WIN', 0, 0, { size: 114, role: 'display', fill: P.BADGE_RED, stroke: P.DEEP_INK, strokeWidth: 16, shadow: { dx: 0, dy: 7, color: P.DEEP_INK }, maxWidth: 780, minSize: 68 });
         drawText(ctx, 'WHO WILL WIN', 0, 0, { size: 114, role: 'display', fill: P.GOLD, strokeWidth: 0, shadow: null, maxWidth: 780, minSize: 68 });
         ctx.restore();
@@ -539,8 +575,9 @@ export class HudRenderer {
       if (thinkT > 0) {
         const pop = backOut16(thinkT);
         ctx.save();
-        ctx.translate(cx, 712 + oy);
-        ctx.rotate(-0.018 - splashOut * 0.12);
+        // Drops in sequentially above the splash with a spring settle.
+        ctx.translate(cx, 712 + oy - 300 * (1 - backOut14(thinkT)));
+        ctx.rotate(-0.018 - splashOut * 0.12 + 0.04 * Math.sin(thinkT * 18) * Math.exp(-thinkT * 3));
         ctx.scale(Math.max(0.001, pop), Math.max(0.001, pop));
         drawCard(ctx, -396, -46, 792, 92, 18, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 6, shadowColor: P.DEEP_INK, shadowY: 8 });
         drawTape(ctx, -362, -44, 86, 24, -0.28, PALETTE.gold);
@@ -564,27 +601,41 @@ export class HudRenderer {
       }
     }
 
-    // 3.6s -> 5.0s: crisp 3 · 2 · 1 · FIGHT! beat, then whip cleanly off-screen.
+    // 3.6s -> 5.0s: chunky ink-cutout 3 · 2 · 1 · FIGHT! on a hard-shadowed
+    // sunburst badge over the arena seam; each beat drops and thumps +3px.
     if (t >= 3.6 && whip < 1) {
       const pickT = t - 3.6;
       const beat = Math.min(3, Math.floor(pickT / 0.3));
       const numStr = beat === 0 ? '3' : beat === 1 ? '2' : beat === 2 ? '1' : 'FIGHT!';
       const sinceChange = pickT - beat * 0.3;
-      const pop = backOut20(clamp(sinceChange / 0.18, 0, 1));
+      const drop01 = clamp(sinceChange / 0.16, 0, 1);
+      const dropY = -430 * (1 - backOut14(drop01));
+      const thump = 3 * Math.exp(-sinceChange * 14) * Math.cos(sinceChange * 44);
+      const sq = sinceChange < 0.3 ? Math.exp(-sinceChange * 12) * Math.sin(sinceChange * 46) : 0;
       ctx.save();
       ctx.globalAlpha = clamp(pickT / 0.06, 0, 1) * (1 - whip);
-      ctx.translate(OUTRO_GEOM.cx, 842 - whip * 1100);
-      const scl = Math.max(0.001, pop);
-      ctx.scale(scl, scl);
-      ctx.rotate(-0.024);
-      drawCard(ctx, -392, -70, 784, 140, 24, { fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 6, shadowColor: P.DEEP_INK, shadowY: 9 });
-      drawTape(ctx, -352, -68, 84, 26, -0.3, PALETTE.gold);
-      drawTape(ctx, 352, -68, 84, 26, 0.28, PALETTE.gold);
-      const size = beat >= 3 ? 96 : 88;
+      ctx.translate(OUTRO_GEOM.cx, 838 + dropY + thump - whip * 1100);
+      ctx.rotate(-0.03 + 0.025 * Math.sin(pickT * 11));
+      ctx.scale(1 + 0.06 * sq, 1 - 0.08 * sq);
+      // Hard shadow of the sunburst badge (offset +4,+9, zero blur).
+      ctx.save();
+      ctx.translate(4, 9);
+      starburst(ctx, 0, 0, 194, 194, 16, P.DEEP_INK, P.DEEP_INK, 9, pickT * 0.35);
+      ctx.restore();
+      // Gold sunburst plate + cream die-cut face.
+      starburst(ctx, 0, 0, 194, 194, 16, P.GOLD, P.DEEP_INK, 9, pickT * 0.35);
+      starburst(ctx, 0, 0, 154, 154, 20, P.WARM_PAPER, P.DEEP_INK, 6, -pickT * 0.25 + 0.16);
+      // Bolt heads on the face corners bring the papercraft hardware feel.
+      for (const [bx, by] of [[-104, -70], [104, -70], [-104, 70], [104, 70]] as const) {
+        ctx.beginPath(); ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = P.GOLD; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      }
       if (beat >= 3) {
-        drawText(ctx, numStr, 0, 6, { size, role: 'display', fill: P.BADGE_RED, stroke: PALETTE.ink, strokeWidth: 10, shadow: { dx: 0, dy: 5, color: PALETTE.ink }, maxWidth: 700, minSize: 56 });
+        drawText(ctx, numStr, 0, 8, { size: 104, role: 'display', fill: P.BADGE_RED, stroke: P.WARM_PAPER, strokeWidth: 16, shadow: { dx: 0, dy: 8, color: P.DEEP_INK }, maxWidth: 290, minSize: 62 });
+        drawText(ctx, numStr, 0, 8, { size: 104, role: 'display', fill: P.BADGE_RED, stroke: P.DEEP_INK, strokeWidth: 9, shadow: null, maxWidth: 290, minSize: 62 });
       } else {
-        drawText(ctx, numStr, 0, 4, { size, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null });
+        drawText(ctx, numStr, 0, 8, { size: 176, role: 'display', fill: P.BADGE_RED, stroke: P.WARM_PAPER, strokeWidth: 20, shadow: { dx: 0, dy: 9, color: P.DEEP_INK }, maxWidth: 300, minSize: 96 });
+        drawText(ctx, numStr, 0, 6, { size: 176, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: 290, minSize: 90 });
       }
       ctx.restore();
     }
@@ -958,10 +1009,25 @@ export class HudRenderer {
     ctx.translate(0,Math.max(0,(VIEW.H-bannerY-G.bannerH)*.38));
 
 
-    // 1. Header.
+    // 1. Header: striped-awning marquee over a hard-shadowed tabletop plate.
     ctx.save();
     const headSlide = backOut14(clamp(t / 0.4, 0, 1));
-    ctx.translate(G.cx, lerp(-150, G.titleY, headSlide));
+    ctx.translate(G.cx, lerp(-230, G.titleY, headSlide));
+    ctx.save(); ctx.translate(4, 8);
+    drawCard(ctx, -366, -116, 732, 50, 12, { fill: P.DEEP_INK, stroke: P.DEEP_INK, strokeWidth: 6, shadowY: 0 });
+    ctx.restore();
+    drawCard(ctx, -366, -116, 732, 50, 12, { fill: P.NIGHT_TEAL_DEEP, stroke: P.DEEP_INK, strokeWidth: 6, shadowY: 0 });
+    ctx.save();
+    roundRectPath(ctx, -363, -113, 726, 44, 9); ctx.clip();
+    awning(ctx, -366, -116, 732, 38);
+    ctx.restore();
+    // Scalloped awning lip.
+    for (let i = 0; i < 12; i++) {
+      const sx = -360 + i * 60;
+      ctx.beginPath(); ctx.arc(sx + 30, -78, 27, 0, Math.PI); ctx.closePath();
+      ctx.fillStyle = i % 2 ? P.WARM_PAPER : P.BURNT_ORANGE; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+    }
     drawText(ctx, 'LEADERBOARD', 0, 0, {
       size: 80,
       role: 'display',
@@ -986,7 +1052,12 @@ export class HudRenderer {
     const panelOff = -(0.60 * VIEW.H) * (1 - backOut14(clamp(t / DIRECTOR.LEADERBOARD_ENTER_SECONDS, 0, 1)));
     ctx.save();
     ctx.translate(0, panelOff);
-    drawCard(ctx, G.x, G.panelY, G.w, G.panelH, 26, { fill: P.NIGHT_TEAL_DEEP, stroke: P.DEEP_INK, strokeWidth: 7, shadowColor: P.DEEP_INK, shadowY: 12 });
+    // Wood tabletop backplate + gold inner trim around the top-5 board.
+    drawCard(ctx, G.x - 12, G.panelY - 10, G.w + 24, G.panelH + 20, 30, { fill: P.ROOF_RUST, stroke: P.DEEP_INK, strokeWidth: 7, shadowColor: P.DEEP_INK, shadowY: 12 });
+    for (const [bx, by] of [[G.x + 2, G.panelY + 3], [G.x + G.w - 2, G.panelY + 3], [G.x + 2, G.panelY + G.panelH - 3], [G.x + G.w - 2, G.panelY + G.panelH - 3]] as const) {
+      ctx.beginPath(); ctx.arc(bx, by, 5.5, 0, Math.PI * 2); ctx.fillStyle = P.GOLD; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+    }
+    drawCard(ctx, G.x, G.panelY, G.w, G.panelH, 26, { fill: P.NIGHT_TEAL_DEEP, stroke: P.GOLD, strokeWidth: 5, shadowColor: P.DEEP_INK, shadowY: 0 });
     ctx.save();
     roundRectPath(ctx, G.x + 4, G.panelY + 4, G.w - 8, G.panelH - 8, 23);
     ctx.clip();
@@ -999,9 +1070,10 @@ export class HudRenderer {
       const beforeIdx = o.rowsBefore.findIndex((r) => r.id === row.id);
       const beforeSlot = beforeIdx >= 0 && beforeIdx < top5.length ? beforeIdx : i;
       const slot = lerp(beforeSlot, i, reorder);
-      const rowY = G.panelY + G.pad + slot * rowStep;
-      // Rows are pre-populated: fully visible from t = 0 (before the panel slides in). No blank flash.
-      const appear = 1;
+      // Rows fall into their slots one after another inside the sliding board.
+      const rowIn = clamp((t - i * 0.05) / 0.3, 0, 1);
+      const rowY = G.panelY + G.pad + slot * rowStep - (1 - backOut14(rowIn)) * 54;
+      const appear = clamp((t - i * 0.05) / 0.14, 0, 1);
       this.drawLeaderboardRow(ctx, row, G.x + 8, rowY + G.rowH / 2, G.w - 16, G.rowH, o, t, appear, reorder);
     }
     ctx.restore(); // release top-five clipping before winner strip
@@ -1025,12 +1097,21 @@ export class HudRenderer {
       ctx.globalAlpha = stripAppear;
       ctx.translate(0, off);
       const sy = lay.stripY;
-      drawCard(ctx, G.x, sy, G.w, G.stripH, 24, { fill: P.NIGHT_TEAL_DEEP, stroke: P.DEEP_INK, strokeWidth: 5, shadowColor: P.DEEP_INK, shadowY: 9 });
-      drawText(ctx, 'STILL IN THE ARENA', G.x + 24, sy + 27, { size: 28, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left' });
-      const cnt = `${o.summary.remaining.length} REMAINING`;
-      drawText(ctx, cnt, G.x + G.w - 24, sy + 28, { size: 21, role: 'mono', weight: 800, fill: PALETTE.paper, align: 'right', strokeWidth: 0, shadow: null });
-      // Silhouette tokens.
-      const ids = o.summary.remaining.slice(0, 12);
+      drawCard(ctx, G.x - 8, sy - 6, G.w + 16, G.stripH + 12, 26, { fill: P.ROOF_RUST, stroke: P.DEEP_INK, strokeWidth: 6, shadowColor: P.DEEP_INK, shadowY: 9 });
+      drawCard(ctx, G.x, sy, G.w, G.stripH, 24, { fill: P.NIGHT_TEAL_DEEP, stroke: PALETTE.gold, strokeWidth: 4, shadowColor: P.DEEP_INK, shadowY: 0 });
+      // Striped awning kicker over the rosters strip.
+      ctx.save();
+      roundRectPath(ctx, G.x + 4, sy + 4, G.w - 8, 15, 5); ctx.clip();
+      awning(ctx, G.x, sy, G.w, 14);
+      ctx.restore();
+      drawText(ctx, 'STILL IN THE ARENA', G.x + 24, sy + 46, { size: 28, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left' });
+      // Count only fighters who have not yet played this season (5 played -> 7 left).
+      const unplayed = o.rowsAfter.filter((r) => r.wins + r.losses === 0).map((r) => r.id);
+      const remainingIds = unplayed.length ? unplayed : o.summary.remaining.filter((id) => id !== o.summary.winnerId && id !== o.summary.loserId);
+      const cnt = `${remainingIds.length} REMAINING`;
+      drawText(ctx, cnt, G.x + G.w - 24, sy + 47, { size: 21, role: 'mono', weight: 800, fill: PALETTE.paper, align: 'right', strokeWidth: 0, shadow: null });
+      // Cream token medallions for every unplayed fighter.
+      const ids = remainingIds.slice(0, 12);
       const slotW = Math.min(66, (G.w - 48) / Math.max(1, ids.length));
       const totalW = ids.length * slotW;
       const startX = G.cx - totalW / 2 + slotW / 2;
@@ -1041,12 +1122,14 @@ export class HudRenderer {
         const pop = springPop(popT, 0.22);
         if (pop <= 0.001) continue;
         const cx = startX + i * slotW;
-        const cy = sy + 72 + Math.sin(t * 3.4 + i * 0.75) * 2.6;
+        const cy = sy + 88 + Math.sin(t * 3.4 + i * 0.75) * 2.6;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(pop, pop);
+        ctx.beginPath(); ctx.arc(0, 0, 27, 0, Math.PI * 2);
+        ctx.fillStyle = P.WARM_PAPER; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
         drawFighterBadge(ctx,0,0,20,def.color,def.accent,{emblem:def.archetype});
-        drawText(ctx, def.name.slice(0, 3).toUpperCase(), 0, 34, { size: 13, role: 'mono', weight: 800, fill: withAlpha(PALETTE.paper, 0.8), strokeWidth: 0, shadow: null });
+        drawText(ctx, def.name.slice(0, 3).toUpperCase(), 0, 43, { size: 13, role: 'mono', weight: 800, fill: withAlpha(PALETTE.paper, 0.86), strokeWidth: 0, shadow: null });
         ctx.restore();
       }
       ctx.restore();
@@ -1202,27 +1285,43 @@ export class HudRenderer {
     // W–L only, including compact rows.
     const rightX=x+w-22;
     drawText(ctx,`${row.wins}W–${row.losses}L`,rightX,cy,{size:compact?29:32,role:'mono',weight:800,fill:P.DEEP_INK,align:'right',strokeWidth:0,shadow:null});
-    // +RANK UP badge for the winner.
-    if (isWinner && o.summary.rankUp && t >= 0.96) {
-      const local = t - 0.96;
-      const pop = Math.max(0.001, springPop(local, 0.24));
+    // "+1 WIN" rubber-stamp slam across the winner's row (1.6x -> 1.0x in ~0.14s).
+    if (isWinner && t >= 0.92) {
+      const local = t - 0.92;
+      const slam = clamp(local / 0.14, 0, 1);
+      const scl = 1.6 - 0.6 * slam + 0.03 * Math.exp(-local * 16) * Math.sin(local * 52);
+      const label = delta > 0 ? `+${delta} WIN` : '+1 WIN';
       ctx.save();
-      ctx.translate(x + w - 330, plateY + 44);
-      const beat = 1 + 0.045 * Math.sin(local * 6.8);
-      ctx.scale(pop * beat, pop * beat);
-      ctx.rotate(-0.03);
-      drawCard(ctx, -86, -19, 172, 38, 19, { fill: P.CLONE, stroke: PALETTE.ink, strokeWidth: 4, shadowColor: P.DEEP_INK, shadowY: 4 });
-      drawText(ctx, '+1 WIN ↑', 0, 1, { size: 24, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
+      ctx.translate(x + w - 292, plateY + 46);
+      ctx.scale(scl, scl);
+      ctx.rotate(-0.11 + 0.025 * Math.exp(-local * 14) * Math.cos(local * 46));
+      ctx.globalAlpha *= clamp(local / 0.05, 0, 1);
+      // Hard ink shadow + cream stamp body + double border + distressed inner rule.
+      ctx.save(); ctx.translate(4, 5);
+      roundRectPath(ctx, -112, -25, 224, 50, 10); ctx.fillStyle = P.DEEP_INK; ctx.fill();
       ctx.restore();
-    } else if (isWinner && !o.summary.rankUp && delta > 0 && t >= 0.96 && !compact) {
-      const pop = Math.max(0.001, springPop(t - 0.96, 0.24));
-      const beat = 1 + 0.045 * Math.sin((t - 0.96) * 6.8);
-      ctx.save();
-      ctx.translate(x + w - 330, plateY + 44);
-      ctx.scale(pop * beat, pop * beat);
-      drawCard(ctx, -92, -19, 184, 38, 19, { fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 4, shadowColor: P.DEEP_INK, shadowY: 4 });
-      drawText(ctx, `+${delta} WIN`, 0, 1, { size: 22, role: 'mono', weight: 800, fill: PALETTE.ink, strokeWidth: 0, shadow: null });
+      roundRectPath(ctx, -112, -25, 224, 50, 10);
+      ctx.fillStyle = P.GOLD; ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      roundRectPath(ctx, -103, -17, 206, 34, 6);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      // Corner registration ticks.
+      for (const [tx2, ty2] of [[-97, -11], [97, -11], [-97, 11], [97, 11]] as const) {
+        ctx.beginPath(); ctx.arc(tx2, ty2, 2.6, 0, Math.PI * 2); ctx.fillStyle = P.DEEP_INK; ctx.fill();
+      }
+      drawText(ctx, label, 0, 1, { size: 27, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, letterSpacing: '1px', maxWidth: 188, minSize: 18 });
       ctx.restore();
+      // Impact flash ticks on the slam frame.
+      if (local < 0.16) {
+        const u = local / 0.16;
+        ctx.save(); ctx.globalAlpha *= (1 - u); ctx.strokeStyle = P.GOLD; ctx.lineWidth = 4; ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const a = i * 1.047 + 0.3, r0 = 120 + u * 34, r1 = r0 + 20 * (1 - u);
+          ctx.beginPath(); ctx.moveTo(x + w - 292 + Math.cos(a) * r0, plateY + 46 + Math.sin(a) * r0 * 0.6);
+          ctx.lineTo(x + w - 292 + Math.cos(a) * r1, plateY + 46 + Math.sin(a) * r1 * 0.6); ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
     ctx.restore();
     void reorder;
@@ -1250,8 +1349,9 @@ export class HudRenderer {
       ctx.fillStyle=P.POISON;ctx.fillRect(-92,-94,193,8);ctx.fillRect(-132,-53,240,6);
       ctx.restore();
     }
-    // Cut-out paper banner.
-    drawCard(ctx, G.x, cy, G.w, G.bannerH, 26, { fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 8, shadowColor: P.DEEP_INK, shadowY: 14 });
+    // Cut-out paper banner on a wood tabletop mat with a hard ink drop shadow.
+    drawCard(ctx, G.x - 12, cy - 8, G.w + 24, G.bannerH + 18, 30, { fill: P.ROOF_RUST, stroke: P.DEEP_INK, strokeWidth: 7, shadowColor: P.DEEP_INK, shadowY: 14 });
+    drawCard(ctx, G.x, cy, G.w, G.bannerH, 26, { fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 7, shadowColor: P.DEEP_INK, shadowY: 0 });
     // Inner dashed frame.
     ctx.save();
     roundRectPath(ctx, G.x + 14, cy + 14, G.w - 28, G.bannerH - 28, 16);
@@ -1263,8 +1363,34 @@ export class HudRenderer {
     drawTape(ctx, G.x + 84, cy + 2, 108, 30, -0.26, PALETTE.gold);
     drawTape(ctx, G.x + G.w - 84, cy + 2, 108, 30, 0.24, PALETTE.gold);
 
-    drawText(ctx,'WANT YOUR FIGHTER NEXT?',G.cx,cy+78,{size:58,role:'display',fill:PALETTE.ink,strokeWidth:0,shadow:null,maxWidth:G.w-84,minSize:38});
-    drawText(ctx,'COMMENT: NAME + 1 POWER',G.cx,cy+162,{size:50,role:'display',fill:P.BADGE_RED,stroke:PALETTE.ink,strokeWidth:6,shadow:null,maxWidth:G.w-100,minSize:36});
+    // Headline letters cascade down one after another (staggered spring drop).
+    const fallLine = (text: string, cx: number, y: number, size: number, startAt: number, style: Parameters<typeof drawText>[4]) => {
+      ctx.save(); ctx.font = fontString(size, 'display', style.weight); const total = ctx.measureText(text).width; ctx.restore();
+      const scale = Math.min(1, (G.w - 92) / Math.max(1, total));
+      const sz = size * scale;
+      ctx.save(); ctx.font = fontString(sz, 'display', style.weight);
+      const widths = Array.from(text).map((ch) => ctx.measureText(ch).width); ctx.restore();
+      const sum = widths.reduce((a, b) => a + b, 0);
+      let x = cx - sum / 2;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], cw = widths[i];
+        if (ch !== ' ') {
+          const p = clamp((startAt - i * 0.011) / 0.24, 0, 1);
+          if (p > 0) {
+            const e = backOut16(p);
+            ctx.save(); ctx.globalAlpha = clamp(p * 4, 0, 1);
+            ctx.translate(x + cw / 2, y - (1 - e) * 64);
+            ctx.rotate((1 - p) * (i % 2 ? 0.4 : -0.4));
+            drawText(ctx, ch, 0, 0, { ...style, size: sz });
+            ctx.restore();
+          }
+        }
+        x += cw;
+      }
+    };
+    const baitT = local - 0.06;
+    fallLine('WANT YOUR FIGHTER NEXT?', G.cx, cy + 78, 56, baitT, { size: 56, role: 'display', fill: PALETTE.ink, strokeWidth: 0, shadow: null });
+    fallLine('COMMENT: NAME + 1 POWER', G.cx, cy + 162, 50, baitT - 0.2, { size: 50, role: 'display', fill: P.BADGE_RED, stroke: PALETTE.ink, strokeWidth: 6, shadow: null });
     const tag='TOP COMMENT FIGHTS NEXT';
     const tw=measureText(ctx,tag,{size:20,role:'mono',weight:800})+44;
     drawCard(ctx,G.cx-tw/2,cy+194,tw,34,17,{fill:PALETTE.gold,stroke:PALETTE.ink,strokeWidth:3.5,shadowY:0});
