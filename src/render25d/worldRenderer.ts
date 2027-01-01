@@ -1,7 +1,7 @@
 import {CELLS,cellAt} from '../physics/boardGeometry';
 import {BoardCache} from './tileAtlas';
 import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
-import { ARENA, VIEW } from '../config/layout';
+import { ARENA, ARENA_GRID, VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
 import { BASE_LAUNCH_SPEED, type MatchEngine } from '../physics/engine';
 import { clamp } from '../physics/rng';
@@ -75,11 +75,15 @@ export class WorldRenderer {
     // The overscanned opaque mat covers the entire viewport, including shake.
     ctx.save();
     ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
-    this.camera.apply(ctx);
+    // Lock the live tabletop projection: all layers use the same arena
+    // origin, and the frame cannot shake upward into the HUD/stamp strip.
+    // Intro and knockout retain their cinematic camera movement.
+    if(engine.time===0||engine.finished)this.camera.apply(ctx);
     this.arenaArt.drawBackground(ctx);
 
     // Strict arena clip: no sprite, FX or juice can leak outside the board frame.
-    ctx.beginPath();ctx.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);ctx.clip();
+    const {boardX,boardY,boardW,boardH}=ARENA_GRID;
+    ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
     const outer = engine.arena;
 
     // 2. Square Territory Grid clipped to the arena floor.
@@ -149,12 +153,10 @@ export class WorldRenderer {
     // 9. World-space juice (rings, shards, sparks, floating numbers).
     this.juice.drawWorld(ctx);
     for (const b of bodies) {
-      // Keep the handle and blade visible when the simulation point hits a wall.
-      const inset=b.isMini?12:b.radius*2.15;
-      const x=clamp(b.x,ARENA.x+inset,ARENA.x+ARENA.w-inset);
-      const y=clamp(b.y,ARENA.y+inset,ARENA.y+ARENA.h-inset);
-      ctx.save();ctx.translate(x-b.x,y-b.y);drawFighter(ctx,b,time);ctx.restore();
-      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),x,Math.max(ARENA.y+32,y-b.radius*2.55),{size:48,role:'display',weight:800,fill:'#ffffff',stroke:'#211332',strokeWidth:7,shadow:{dx:0,dy:3,color:'#ad88ff'}});
+      // The weapon pivot belongs to the simulation point. The arena clip
+      // trims edge-reaching blades and trails without shifting their anchor.
+      drawFighter(ctx,b,time);
+      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48,role:'display',weight:800,fill:'#ffffff',stroke:'#211332',strokeWidth:7,shadow:{dx:0,dy:3,color:'#ad88ff'}});
     }
 
 
@@ -164,6 +166,7 @@ export class WorldRenderer {
     // 10. Screen-space flash.
     ctx.save();
     ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
+    ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
     if(!engine.finished)this.juice.drawScreen(ctx, W, H);
     ctx.restore();
   }
@@ -297,14 +300,8 @@ export class WorldRenderer {
         ctx.strokeStyle='#211820';ctx.lineCap='round';ctx.lineWidth=4;
         for(let k=0;k<12;k++){const a=k*Math.PI/6+.2,r0=(10+u*40)*f.size,r1=(26+u*66)*f.size;ctx.beginPath();ctx.moveTo(Math.cos(a)*r0,Math.sin(a)*r0);ctx.lineTo(Math.cos(a)*r1,Math.sin(a)*r1);ctx.stroke();}
         ctx.restore();
-      }else if(f.kind==='dominoPop'){
-        // Staggered domino pop on each severed tile; step index drives the wave lift.
-        const s=f.size*16,pop=Math.sin(Math.min(1,u*1.6)*Math.PI);
-        ctx.save();ctx.translate(f.x,f.y-u*7);ctx.rotate((f.value%2?.08:-.08)*u);ctx.scale(1+.32*pop,1+.32*pop);
-        ctx.globalAlpha=Math.min(1,(1-u)*1.7);
-        ctx.fillStyle=f.color;ctx.fillRect(-s,-s,s*2,s*2);
-        ctx.strokeStyle=f.accent;ctx.lineWidth=3;ctx.strokeRect(-s,-s,s*2,s*2);
-        ctx.restore();
+      // Domino captures already animate in the board cache, at their real
+      // tile coordinates. Do not render a second, detached square FX.
       }else if(f.kind==='savedRipple'){
         // White-gold SAVED pulse ripple across the rescued tiles.
         ctx.save();ctx.translate(f.x,f.y);

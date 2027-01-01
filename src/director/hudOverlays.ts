@@ -1,7 +1,7 @@
 import { stampPose, springEase, climbEase } from '../ui/hudMotion';
 import { SURGE_LABELS, evolutionStage } from '../physics/engine';
 import { POWER_LABELS } from '../fighters/powerLabels';
-import { ARENA, DIRECTOR, SAFE, VIEW } from '../config/layout';
+import { DIRECTOR, SAFE, VIEW } from '../config/layout';
 import { PALETTE } from '../config/palette';
 import { getFighter } from '../fighters/registry';
 import type { ChaosRuleDef, FighterDef } from '../fighters/types';
@@ -267,6 +267,7 @@ export function commentBaitLine2Anchors(): WordAnchor[] {
 export class HudRenderer {
   private strip?: HTMLCanvasElement;
   private lastSecond=-1;
+  private lastSurgeStrip=false;
   private lastState=new Int32Array(4).fill(-1);
   private emblems:string[]=[];
   private match?:MatchEngine;
@@ -276,10 +277,11 @@ export class HudRenderer {
     const e=s.engine;
     if(e.finalCountStarted!==null){this.drawFightHud(c,s);return;}
     if(!this.strip){
-      this.strip=document.createElement('canvas');this.strip.width=VIEW.W;this.strip.height=166;
+      this.strip=document.createElement('canvas');this.strip.width=VIEW.W;this.strip.height=203;
     }
     const second=Math.floor(e.time);
-    let changed=this.match!==e||this.lastSecond!==second;
+    const surgeStrip=!!(e.surgeWarning||e.arenaSurge);
+    let changed=this.match!==e||this.lastSecond!==second||this.lastSurgeStrip!==surgeStrip;
     for(let i=0;i<e.sideCount;i++){
       const stage=evolutionStage(e.getPrimary(i)?.evolutionHits??0);
       const key=Math.round(e.territory.pct(i))+128*stage+(e.desperationActive(i)?1024:0);
@@ -289,8 +291,8 @@ export class HudRenderer {
     }
     if(changed){
       const layer=this.strip.getContext('2d')!;
-      layer.clearRect(0,0,VIEW.W,166);
-      this.drawFightHud(layer,s);this.match=e;this.lastSecond=second;
+      layer.clearRect(0,0,VIEW.W,203);
+      this.drawFightHud(layer,s);this.match=e;this.lastSecond=second;this.lastSurgeStrip=surgeStrip;
     }
     c.drawImage(this.strip,0,0);
   }
@@ -582,26 +584,29 @@ export class HudRenderer {
     }
     ctx.restore();
     const label=e.finalCountStarted!==null?(e.countdown>0?'FINAL · '+e.countdown:'FINAL COUNT'):formatClock(e.time);
-    drawText(ctx,label,540,153,{size:23,role:'mono',weight:800,fill:'#e7e5dc',strokeWidth:0,shadow:null,maxWidth:400});
+    const surgeStrip=!!(e.surgeWarning||e.arenaSurge);
+    drawText(ctx,label,surgeStrip?106:540,surgeStrip?173:153,{size:23,role:'mono',weight:800,fill:'#e7e5dc',strokeWidth:0,shadow:null,maxWidth:400});
   }
 
   private drawSurgeStamp(ctx:CanvasRenderingContext2D,s:HudState):void {
     const e=s.engine,warning=e.surgeWarning,active=e.arenaSurge;
     if(!warning&&!active)return;
     const remain=warning?warning.start-e.time:active!.end-e.time;
-    const title=warning?'SURGE INCOMING':(active!.kind==='double_impact'?'⚡ '+SURGE_LABELS[active!.kind]:SURGE_LABELS[active!.kind]);
-    const color=warning?'#ffdb80':'#fff2ce';
-    const p=warning?{alpha:.92,scale:.63,rotation:0,compact:1}:stampPose(e.time-active!.start);
-    // Big angled stamp (~72% width, 48px tall, -3deg) shrinks into a compact pill.
-    const c=clamp(p.compact,0,1),w=750+(570-750)*c,h=48+(34-48)*c;
-    ctx.save();
-    // Hard clip keeps even GSAP overshoot inside the upper stamp strip (never the arena).
-    ctx.beginPath();ctx.rect(22,138,1036,ARENA.y-139);ctx.clip();
-    ctx.translate(540,186);ctx.rotate(p.rotation);ctx.scale(p.scale,p.scale);ctx.globalAlpha=clamp(p.alpha,0,1);
-    drawCard(ctx,-w/2,-h/2,w,h,7,{fill:'#9e3825',stroke:color,strokeWidth:3,shadowColor:'#080a0b',shadowY:5});
-    for(const side of [-1,1])drawTape(ctx,side*(w/2-16),-h/2+4,44,14,side*.32,'#fce2a6');
-    drawText(ctx,title+' · '+Math.max(0,remain).toFixed(1)+'s',0,-2,{size:34-(34-26)*c,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:w-64,minSize:16});
-    ctx.fillStyle=color;ctx.fillRect(-w/2+14,h/2-11,(w-28)*clamp(remain/(warning?1.5:5),0,1),3);
+    const title=warning?'SURGE INCOMING':SURGE_LABELS[active!.kind];
+    const p=warning?{alpha:1,scale:1,rotation:0,compact:1}:stampPose(e.time-active!.start);
+    // Reserve distinct bands: HUD ends at y=140; frame begins y=207.
+    // The timer moves to a dedicated left slot while the stamp is visible.
+    const c=clamp(p.compact,0,1),w=765+(510-765)*c,h=49+(36-49)*c;
+    const scale=Math.min(1.035,p.scale);
+    ctx.save();ctx.beginPath();ctx.rect(205,140,855,65);ctx.clip();
+    ctx.translate(635,171);ctx.rotate(p.rotation);ctx.scale(scale,scale);ctx.globalAlpha=clamp(p.alpha,0,1);
+    drawCard(ctx,-w/2,-h/2,w,h,7,{fill:'#f6e2aa',stroke:'#211820',strokeWidth:4,shadowColor:'#130e13',shadowY:4});
+    // Red ink stripe and tape, with a dark title on cream for phone legibility.
+    ctx.fillStyle='#a93b28';ctx.fillRect(-w/2+12,-h/2+5,w-24,4);
+    for(const side of [-1,1])drawTape(ctx,side*(w/2-17),-h/2+5,39,12,side*.24,'#fff0c6');
+    drawText(ctx,title, -46,-1,{size:41-10*c,role:'display',weight:800,fill:'#211820',strokeWidth:0,shadow:null,maxWidth:w-155,minSize:25});
+    drawText(ctx,Math.max(0,remain).toFixed(1)+'s',w/2-55,-1,{size:29-5*c,role:'mono',weight:800,fill:'#a52c20',strokeWidth:0,shadow:null});
+    ctx.fillStyle='#a93b28';ctx.fillRect(-w/2+14,h/2-7,(w-28)*clamp(remain/(warning?1.5:5),0,1),3);
     ctx.restore();
   }
 
