@@ -20,7 +20,6 @@ required at runtime). The optional sample layer in `public/assets/sfx/*.wav` com
 
 These assets by Kenney use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-- [light_mask.png](https://github.com/Tiddybub/2d-assets/blob/80795348682933eac10432ac1a55cf849f4304eb/effects/light-masks/Transparent/circle_a.png) comes from [Light Masks](https://kenney.nl/assets/light-masks), Transparent/circle_a.png, renamed unchanged.
 - [sfx_wall_bounce.ogg](https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/wood_heavy_0.wav) — Impact Sounds, wood_heavy_0.wav, WAV to Ogg Vorbis.
 - [sfx_border_hit_low.ogg](https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/punch_heavy_1.wav) — Impact Sounds, punch_heavy_1.wav, WAV to Ogg Vorbis.
 - [sfx_border_hit_high.ogg](https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/RPG%20sounds%20(50%20sounds)/chop.ogg) — RPG sounds (50 sounds), chop.ogg, Original Ogg.
@@ -31,6 +30,4 @@ These assets by Kenney use [CC0 1.0](https://creativecommons.org/publicdomain/ze
 
 The Impact Sounds conversions use the existing [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) bank in this repository. The RPG and UI files use the [Kenney Asset Pack 1 mirror](https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/LICENSE.md).
 
-## OpenVFX
-
-Copyright 2026 OpenVFX Contributors. The six sheets in public/assets/vfx (vfx_slash.png, vfx_swing.png, vfx_clash.png, vfx_shockwave.png, vfx_explosion.png and vfx_smoke.png) use the [Zlib license](public/assets/vfx/OPENVFX-LICENSE.txt). See the [sheet manifest](public/assets/vfx/manifest.json) for each original URL. The separate [Kenney Particle Pack license](public/assets/vfx/LICENSE.txt) applies to Kenney materials.
+Combat effects are original vector cutouts. Historical OpenVFX and light mask licences are retained for provenance.

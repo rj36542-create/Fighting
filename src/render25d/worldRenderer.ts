@@ -82,6 +82,11 @@ export class WorldRenderer {
     // origin, and the frame cannot shake upward into the HUD/stamp strip.
     // Intro and knockout retain their cinematic camera movement.
     // A stable projection keeps the frame, tiles and safe zones pixel-aligned.
+    const age=engine.time-30.15;
+    if(engine.surgeOrdinal===1&&age>=0&&age<.14){
+      ctx.fillStyle="#A85D35";ctx.fillRect(0,0,W,H);
+      ctx.translate(0,Math.round(4*(1-age/.14)*Math.cos(age*110)));
+    }
     // ONE full-screen blit: wood frame + board + frontline composite.
     this.drawTerritoryGrid(ctx, engine);
     this.boardMs=performance.now()-started;
@@ -122,7 +127,7 @@ export class WorldRenderer {
     // 6. Directional telegraph lines & fighter bodies, sorted by y depth.
     const bodies=this.visible; bodies.length=0; for(const b of engine.bodies)if(b.alive)bodies.push(b);bodies.sort(byHeight);
     for (const b of bodies) this.drawTelegraph(ctx, b, time);
-    // Tier-up burst: pre-made OpenVFX shockwave flipbook (no coded rings).
+    // Tier-up burst: stepped vector shockwave (no coded rings).
     for (const b of bodies) {
       if (b.tierPulse <= 0) continue;
       const u = clamp(1 - b.tierPulse / 0.4,0,1);
@@ -229,7 +234,7 @@ export class WorldRenderer {
       }else if(f.kind==='spark'||f.kind==='hijack'||f.kind==='split'||f.kind==='clashStar'){
         this.vfx.draw(ctx,'clash',f.x,f.y,Math.max(68,95*f.size),f.angle||0,u,f.color);
       }else if(f.kind==='imprint'){
-        // Fading board imprint: pre-made OpenVFX sheet, tinted by fighter color.
+        // Fading board imprint: vector cutout, tinted by fighter color.
         this.vfx.draw(ctx,f.accent===P.BADGE_RED?'slash':'shockwave',f.x,f.y,96*f.size,f.angle||0,u,f.color,.55*(1-u));
       }else if(f.kind==='savedRipple'||f.kind==='evoRing'){
         this.vfx.draw(ctx,'shockwave',f.x,f.y,190*f.size,0,u,f.color);

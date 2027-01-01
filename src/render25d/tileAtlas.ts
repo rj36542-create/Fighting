@@ -15,7 +15,7 @@ const Face= {
 };
 const cream=P.WARM_PAPER;
 const S=G.cellSize,H=G.cellSize,W=G.cols;
-const GAP = "#24150d"; // historical recessed walnut board
+const GAP = P.DEEP_INK;
 const atlas=new Map<string,HTMLCanvasElement>();
 const templates=new Map<TileFace,HTMLImageElement>();
 let boot:Promise<void>|undefined;
@@ -51,8 +51,9 @@ function makeTinted(img:HTMLImageElement,color:string):HTMLCanvasElement{
 
 function sheet(color:string,dark:string){
   const key=color+'|'+dark,cached=atlas.get(key);if(cached)return cached;
-  const cv=document.createElement('canvas');cv.width=S*5;cv.height=H;
+  const cv=document.createElement('canvas');cv.width=S*10;cv.height=H*2;
   const c=cv.getContext('2d')!;
+  c.scale(2,2);
   // Sleek deep ink-steel for locked outer tiles: dark-beveled, never muddy brown.
   const fortress=mix(dark,'#0B1119',.78);
   function box(x:number,y:number,w:number,h:number,r:number,fill:string){
@@ -62,7 +63,6 @@ function sheet(color:string,dark:string){
     c.save();c.translate(k*S,0);
     c.beginPath();c.rect(0,0,S,H);c.clip();
     c.fillStyle=k===Face.LOCKED_WALL?'#0E141D':GAP;c.fillRect(0,0,S,H);
-    // Preserve the original rounded extruded face and baked specular gradient.
     // The depth is contained inside the shared square footprint.
     const faceColor=k===Face.LOCKED_WALL?fortress:color;
     drawBeveledTile(c,0,0,S,H-4,faceColor,k===Face.LOCKED_WALL?lightness(faceColor,.28):lightness(faceColor,.20),
@@ -80,10 +80,7 @@ function sheet(color:string,dark:string){
       // Steel-recessed plate with a cool lit bevel and four inset rivets.
       box(4,4,S-8,H-10,3,paintAlpha(P.DEEP_INK,0.85));
       box(6,6,S-11,H-13,2.5,fortress);
-      const plate=c.createLinearGradient(6,6,S-6,H-12);
-      plate.addColorStop(0,'rgba(120,152,190,0.30)');
-      plate.addColorStop(.5,'rgba(30,44,62,0.05)');
-      plate.addColorStop(1,'rgba(0,0,0,0.35)');
+      const plate="#334357";
       c.save();c.beginPath();c.roundRect(6,6,S-12,H-14,2.5);c.clip();
       c.fillStyle=plate;c.fillRect(6,6,S,H);
       c.fillStyle='rgba(160,196,235,0.30)';c.fillRect(7,7,S-14,2);
@@ -159,10 +156,11 @@ export class BoardCache {
     sc.setTransform(w/VIEW.W,0,0,h/VIEW.H,0,0);
     this.arena?.drawBackground(sc);
     sc.setTransform(1,0,0,1,0,0);
-    const bx=G.boardX*w/VIEW.W,by=G.boardY*h/VIEW.H,bw=G.boardW*w/VIEW.W,bh=G.boardH*h/VIEW.H;
-    sc.save();sc.beginPath();sc.rect(bx,by,bw,bh);sc.clip();
-    sc.drawImage(this.boardCache,bx,by,bw,bh);
-    sc.drawImage(this.borderCache,bx,by,bw,bh);
+    const bx=G.boardX*w/VIEW.W,by=G.boardY*h/VIEW.H;
+    const x0=Math.round(bx),y0=Math.round(by);
+    sc.save();sc.beginPath();sc.rect(x0,y0,this.boardCache.width,this.boardCache.height);sc.clip();
+    sc.drawImage(this.boardCache,x0,y0,this.boardCache.width,this.boardCache.height);
+    sc.drawImage(this.borderCache,x0,y0,this.boardCache.width,this.boardCache.height);
     sc.restore();
     this.sceneRebuilds++;
   }
@@ -206,7 +204,7 @@ export class BoardCache {
       const col=i%W,row=Math.floor(i/W);
       const x=Math.round(col*S*sx),y=Math.round(row*H*sy);
       const x2=Math.round((col+1)*S*sx),y2=Math.round((row+1)*H*sy);
-      this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,x2-x,y2-y);
+      this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S*2,0,S*2,H*2,x,y,x2-x,y2-y);
     }
     if(this.redraws>0)this.sceneDirty=true;
     this.dirtyCells.clear();
@@ -223,10 +221,8 @@ export class BoardCache {
       edgeCtx.clearRect(0,0,w,h);
       edgeCtx.save();edgeCtx.setTransform(sx,0,0,sy,-G.boardX*sx,-G.boardY*sy);
       edgeCtx.lineJoin='round';edgeCtx.lineCap='round';
-      // Three smooth solid passes (zero blur, zero corner beads):
-      // 1) 8px cream-white outer glow, 2) 4.5px bright white mid, 3) 2.2px #FFFFFF core.
-      edgeCtx.strokeStyle='rgba(255,246,214,0.28)';edgeCtx.lineWidth=8;edgeCtx.stroke(path);
-      edgeCtx.strokeStyle='rgba(255,255,255,0.60)';edgeCtx.lineWidth=4.5;edgeCtx.stroke(path);
+      edgeCtx.strokeStyle=P.DEEP_INK;edgeCtx.lineWidth=8;edgeCtx.stroke(path);
+      edgeCtx.strokeStyle=P.WARM_PAPER;edgeCtx.lineWidth=5;edgeCtx.stroke(path);
       edgeCtx.strokeStyle='#FFFFFF';edgeCtx.lineWidth=2.2;edgeCtx.stroke(path);
       edgeCtx.restore();this.frontlineRebuilds++;this.sceneDirty=true;
     }
@@ -247,4 +243,9 @@ export class BoardCache {
       c.restore();
     }
   }
+}
+
+// Keep the victory sweep on the same opaque cardstock as live play.
+export function winnerTile(color:string){
+  return sheet(color,color);
 }

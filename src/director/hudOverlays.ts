@@ -14,6 +14,17 @@ import { drawFighterBadge } from '../render25d/spriteStack';
 import { drawCard, drawText, fitSize, fontString, formatClock, measureText, roundRectPath, wrapLines } from '../render25d/text';
 import type { LeaderboardData, MatchResultSummary, RankedEntry } from '../state/leaderboard';
 
+function awning(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
+  c.save();
+  const count=2*Math.round(w/84);
+  c.fillStyle=P.DEEP_INK;c.fillRect(x,y,w,h+3);
+  for(let i=0;i<count;i++){
+    c.fillStyle=i%2?'#FFFFFF':P.BURNT_ORANGE;
+    c.fillRect(x+Math.floor(i*w/count),y,Math.ceil(w/count),h);
+  }
+  c.restore();
+}
+
 export type DirectorPhase = 'intro' | 'fight' | 'ko' | 'outro' | 'finished';
 
 export interface Banner {
@@ -296,13 +307,60 @@ export class HudRenderer {
     c.drawImage(this.strip,0,0,VIEW.W,203);
   }
 
+  private score?:HTMLElement;
+  private scoreEngine?:MatchEngine;
+  private scoreValues:string[]=[];
+  private liveScore(ctx:CanvasRenderingContext2D,s:HudState){
+    const e=s.engine, host=ctx.canvas.parentElement;
+    const live=host?.id==='stage-wrap'&&s.phase==='fight'&&e.finalCountStarted===null;
+    if(!live){if(this.score&&!this.score.hidden)this.score.hidden=true;return false;}
+    if(!this.score||this.scoreEngine!==e){
+      host.querySelector('#paper-score')?.remove();
+      const root=document.createElement('div');
+      root.id='paper-score';root.classList.toggle('many',e.sideCount>2);
+      const row=document.createElement('div'),bar=document.createElement('div');
+      row.className='lineup';bar.className='meter';
+      const footer=document.createElement('footer');
+      for(let i=0;i<e.sideCount;i++){
+        const rank=i===0?s.rankA:i===1?s.rankB:null;
+        const label=document.createElement('b');
+        label.append((rank?'#'+rank+' ':'')+e.defs[i].name,document.createElement('strong'));
+        row.append(label);
+        const segment=document.createElement('i');segment.style.backgroundColor=e.sideColors[i];bar.append(segment);
+      }
+      footer.innerHTML='<span></span><time></time><span></span>';
+      root.append(row,bar,footer);host.append(root);
+      this.score=root;this.scoreEngine=e;this.scoreValues=[];
+    }
+    const root=this.score;
+    if(root.hidden)root.hidden=false;
+    for(let i=0;i<e.sideCount;i++){
+      const n=Math.round(e.territory.pct(i)),value=n+'%'+(e.desperationActive(i)?' 2×':'');
+      if(value!==this.scoreValues[i]){
+        root.children[0].children[i].lastElementChild!.textContent=value;
+        (root.children[1].children[i] as HTMLElement).style.flex=String(n);
+        this.scoreValues[i]=value;
+      }
+    }
+    const second=Math.floor(e.time);
+    if(this.scoreValues[5]!==String(second)){
+      const footer=root.children[2];
+      footer.children[0].textContent=e.sideCount===2?POWER_LABELS[e.liveArchetype(0)]:'Ranked';
+      footer.children[1].textContent=formatClock(e.time);
+      footer.children[2].textContent=e.sideCount===2?POWER_LABELS[e.liveArchetype(1)]:e.sideCount+' fighters';
+      this.scoreValues[5]=String(second);
+    }
+    return true;
+  }
+
   draw(ctx: CanvasRenderingContext2D, s: HudState): void {
     ctx.save();
     ctx.setTransform(ctx.canvas.width/VIEW.W,0,0,ctx.canvas.height/VIEW.H,0,0);
+    const live=this.liveScore(ctx,s);
     if (s.phase === 'intro') {
       this.drawIntro(ctx, s);
     } else if (s.phase === 'fight') {
-      this.cachedHud(ctx,s);
+      if(!live)this.cachedHud(ctx,s);
       this.drawSurgeStamp(ctx,s);
     } else if (s.phase === 'ko') {
       this.drawKo(ctx, s);
@@ -486,7 +544,7 @@ export class HudRenderer {
     h: number,
     def: FighterDef,
     rank: number | null,
-    side: 'left' | 'right',
+    _side: 'left' | 'right',
     rotation: number,
     alpha: number,
   ): void {
@@ -505,14 +563,14 @@ export class HudRenderer {
     ctx.lineWidth = 3;
     ctx.strokeStyle = ink(0.85);
     ctx.stroke();
-    // Corner colour block.
+    // Challenger awning.
     ctx.save();
     roundRectPath(ctx, 10, 10, w - 20, 66, 17);
     ctx.clip();
     ctx.fillStyle = withAlpha(border, 0.22);
     ctx.fillRect(0, 0, w, 78);
     ctx.restore();
-    drawTape(ctx, w / 2, -2, 104, 28, side === 'left' ? -0.06 : 0.07, P.WARM_PAPER);
+    awning(ctx,10,9,w-20,14);
 
     // Rank badge + title.
     if (rank !== null) {
@@ -581,17 +639,13 @@ export class HudRenderer {
     const e=s.engine,t=e.territory,colors=e.sideColors;
     const W=VIEW.W,HUD_H=203;
     // Full-bleed warm wood header background (top-to-bottom warm wood).
-    const wood=ctx.createLinearGradient(0,0,0,HUD_H);
-    wood.addColorStop(0,'#8A5A32');wood.addColorStop(.45,'#6E4424');wood.addColorStop(1,'#4A2A14');
-    ctx.fillStyle=wood;ctx.fillRect(0,0,W,HUD_H);
+    const wood='#A85D35';ctx.fillStyle=wood;ctx.fillRect(0,0,W,HUD_H);
     for(let i=0;i<5;i++){
       const y=22+i*36;
       ctx.fillStyle='rgba(28,16,8,0.24)';ctx.fillRect(0,y,W,2);
       ctx.fillStyle='rgba(255,220,170,0.07)';ctx.fillRect(0,y+2,W,1.5);
     }
-    const lip=ctx.createLinearGradient(0,HUD_H-26,0,HUD_H);
-    lip.addColorStop(0,'rgba(20,12,6,0)');lip.addColorStop(1,'rgba(20,12,6,0.55)');
-    ctx.fillStyle=lip;ctx.fillRect(0,HUD_H-26,W,26);
+    const lip='#773D25';ctx.fillStyle=lip;ctx.fillRect(0,HUD_H-26,W,26);
     ctx.fillStyle=P.DEEP_INK;ctx.fillRect(0,HUD_H-5,W,5);
     ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(0,HUD_H-8,W,2);
 
@@ -644,8 +698,8 @@ export class HudRenderer {
     const e = s.engine, warning = e.surgeWarning, active = e.arenaSurge;
     if (!warning && !active) {
       if (e.time >= DIRECTOR.OVERTIME_SECONDS && e.time < DIRECTOR.OVERTIME_SECONDS + 2.2) {
-        drawCard(ctx, 340, 166, 400, 36, 6, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowY: 3 });
-        drawText(ctx, 'LOCK-IN ACTIVE', 540, 184, { size: 25, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null });
+        drawCard(ctx, 340, 227, 400, 36, 6, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowY: 3 });
+        drawText(ctx, 'LOCK-IN ACTIVE', 540, 245, { size: 25, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null });
       }
       return;
     }
@@ -653,7 +707,7 @@ export class HudRenderer {
     // Incoming surge warning pill, seated in the HUD timer band.
     if (warning) {
       ctx.save();
-      ctx.translate(540, 185);
+      ctx.translate(540, 245);
       drawCard(ctx, -255, -19, 510, 38, 8, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowColor: P.DEEP_INK, shadowY: 3 });
       drawText(ctx, 'SURGE INCOMING', -225, -1, { size: 25, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, align: 'left' });
       drawText(ctx, Math.max(0, remain).toFixed(1) + 's', 225, -1, { size: 24, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null, align: 'right' });
@@ -666,7 +720,7 @@ export class HudRenderer {
     if (active && e.surgeOrdinal === 1) {
       const p = stampPose(e.time - active.start);
       if (p.alpha <= 0.001) return;
-      const w = 810, h = 110;
+      const w = 810, h = 162;
       ctx.save();
       ctx.translate(540, 372 + p.y);
       ctx.rotate(p.rotation);
@@ -679,6 +733,14 @@ export class HudRenderer {
       roundRectPath(ctx, -w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 10);
       ctx.lineWidth = 4.5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
       ctx.restore();
+      if(e.time-active.start<.39){
+        const d=Math.max(0,e.time-active.start-.15)*220;
+        for(const dir of [-1,1])for(const j of [0,1]){
+          ctx.save();ctx.translate(dir*(w/2+d+15),42+j*28-d*j);ctx.rotate(dir*d*.06);
+          ctx.beginPath();ctx.moveTo(-12,9);ctx.lineTo(0,-14);ctx.lineTo(10,7);ctx.closePath();
+          ctx.fillStyle=P.MOON_CREAM;ctx.fill();ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=3;ctx.stroke();ctx.restore();
+        }
+      }
       // Corner ink rivets.
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
         ctx.beginPath(); ctx.arc(sx * (w / 2 - 30), sy * (h / 2 - 30), 4.5, 0, Math.PI * 2);
@@ -708,7 +770,7 @@ export class HudRenderer {
         ctx.beginPath(); ctx.arc(x, -20, 7, 0, Math.PI * 2); ctx.fillStyle = P.GOLD; ctx.fill();
         ctx.lineWidth = 3; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
       }
-      const w = 800, h = 62;
+      const w = 800, h = 73;
       drawCard(ctx, -w / 2, 4, w, h, 10, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3.5, shadowColor: P.DEEP_INK, shadowY: 5 });
       for (const side of [-1, 1]) drawTape(ctx, side * (w / 2 - 22), 8, 44, 14, side * .24, P.GOLD);
       ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 18, 12, 44, 4); ctx.fillRect(w / 2 - 62, 12, 44, 4);

@@ -117,12 +117,7 @@ export class App {
   constructor(root: HTMLElement) {
     this.canvas = h('canvas', { id: 'stage', width: 1080, height: 1920, 'aria-label': 'Arena Chaos battle stage' });
     const resizeBattle=()=>{
-      // Android WebView / Capacitor / touch devices: strictly DPR 1.0.
-      // A 390pt-wide phone then fills 390x694 logical pixels instead of
-      // 585x1040 (2.25x fewer fragment writes per frame). Desktop keeps 1.5.
-      const cap=window as unknown as {Capacitor?:{isNativePlatform?:()=>boolean}};
-      const mobile=/Android/i.test(navigator.userAgent)||!!cap.Capacitor?.isNativePlatform?.()||matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints||0)>0;
-      const dpr=mobile?1:Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr=Math.min(window.devicePixelRatio || 1, 2);
       const width=Math.min(innerWidth,innerHeight*9/16);
       this.canvas.width=Math.floor(width*dpr);this.canvas.height=Math.floor(width*16/9*dpr);
     };

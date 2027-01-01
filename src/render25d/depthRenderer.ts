@@ -1,11 +1,11 @@
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
-import { P, alpha as paintAlpha } from '../theme/palette';
+import { P } from '../theme/palette';
 import type {MatchEngine} from '../physics/engine';
 import {CELLS,cellAt,CELL_W,CELL_H} from '../physics/boardGeometry';
 import {ARENA} from '../config/layout';
 import {bfs,orbit} from '../sim/geometricMath';
 import {getCachedSprite,spriteUrl} from './spriteCache';
-import {rgbaHex} from './territoryTiles';
+import {winnerTile} from './tileAtlas';
 import {roundRectPath} from './text';
 type C=CanvasRenderingContext2D;
 export function slab(c:C){
@@ -88,7 +88,7 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
     }
     if(batched){
       c.globalAlpha=rays.length>14?.65:1;
-      const color=rays[0].kind==="arrow"?P.GOLD:e.sideColors[side];c.strokeStyle=rgbaHex(color,.35);c.lineWidth=12;c.stroke();stroke(c,color,4.5);
+      const color=rays[0].kind==="arrow"?P.GOLD:e.sideColors[side];c.strokeStyle=P.DEEP_INK;c.lineWidth=12;c.stroke();stroke(c,color,4.5);
     }
     c.restore();
     // Dagger shards: short, crisp, fading local motion tails (~45-70px).
@@ -100,7 +100,7 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
       const tx=r.x-r.vx/speed*len,ty=r.y-r.vy/speed*len;
       c.save();c.globalAlpha=fade*.8;c.lineCap='round';
       c.beginPath();c.moveTo(tx,ty);c.lineTo(r.x,r.y);
-      c.strokeStyle=rgbaHex(e.sideColors[side],.35);c.lineWidth=10;c.stroke();
+      c.strokeStyle=P.DEEP_INK;c.lineWidth=10;c.stroke();
       c.strokeStyle=e.sideColors[side];c.lineWidth=4.5;c.stroke();
       c.restore();
     }
@@ -135,8 +135,9 @@ export function victorySweep(c:C,e:MatchEngine,age:number){
   let order=sweepCache.get(e);
   if(!order){order=bfs(cellAt(e.winnerBody.x,e.winnerBody.y),()=>true);sweepCache.set(e,order);}
   const ring=age/1.0*((order.at(-1)?.d??1)+1);
+  const sprite=winnerTile(e.sideColors[e.winnerSide]);
   for(const {id,d} of order)if(d<=ring){
-    c.fillStyle=rgbaHex(e.sideColors[e.winnerSide],.82);const p=CELLS[id].center;c.fillRect(p.x-CELL_W/2,p.y-CELL_H/2,CELL_W,CELL_H);
-    if(ring-d<1.2){c.fillStyle=paintAlpha(P.WARM_PAPER,0.3137);c.fillRect(p.x-CELL_W/2,p.y-CELL_H/2,CELL_W,CELL_H);}
+    const p=CELLS[id].center;
+    c.drawImage(sprite,0,0,sprite.width/5,sprite.height,p.x-CELL_W/2,p.y-CELL_H/2,CELL_W,CELL_H);
   }
 }

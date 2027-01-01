@@ -41,8 +41,8 @@ const [ir,ig,ib]=rgbChannels(P.DEEP_INK);
 const INK={r:ir,g:ig,b:ib};
 const [cr,cg,cb]=rgbChannels(P.WARM_PAPER);
 const CREAM={r:cr,g:cg,b:cb};
-const INK_RADIUS = 3;   // ~2.5px dark-ink outer outline
-const BORDER_RADIUS = 2; // +2px #F6F1E7 cream die-cut sticker border
+const INK_RADIUS = 5;   // ~2.5px dark-ink outer outline
+const BORDER_RADIUS = 4; // +2px #F6F1E7 cream die-cut sticker border
 const SIZE = 256;
 
 const cutouts = new Map<string, WeaponCutout>();
@@ -90,7 +90,7 @@ function restyle(img: HTMLImageElement, id: WeaponCutoutId): WeaponCutout | null
 
   // 1. Silhouette mask.
   let mask = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) mask[i] = px[i * 4 + 3] > 90 ? 1 : 0;
+  for (let i = 0; i < w * h; i++) mask[i] = px[i * 4 + 3] > 122 ? 1 : 0;
   // 2. Ink ring + cream sticker border.
   let ink: Uint8Array = mask;
   for (let k = 0; k < INK_RADIUS; k++) ink = dilate(ink, w, h);
@@ -111,7 +111,7 @@ function restyle(img: HTMLImageElement, id: WeaponCutoutId): WeaponCutout | null
     const o = i * 4;
     if (mask[i]) {
       const [r, g, b] = matte(px[o], px[o + 1], px[o + 2], id);
-      dst[o] = r; dst[o + 1] = g; dst[o + 2] = b; dst[o + 3] = px[o + 3];
+      dst[o] = r; dst[o + 1] = g; dst[o + 2] = b; dst[o + 3] = 255;
       // Unified directional ground shadow silhouette (pre-baked, never blurred at runtime).
       sd[o]=ir;sd[o+1]=ig;sd[o+2]=ib;sd[o+3]=255;
     } else if (ink[i]) {

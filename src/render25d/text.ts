@@ -1,4 +1,3 @@
-import {paperGrainPattern} from './paper';
 import { P } from '../theme/palette';
 import { FONT } from '../config/typography';
 
@@ -167,9 +166,9 @@ export function drawCard(
 ): void {
   const sw = opts.strokeWidth ?? 5;
   const sx = opts.shadowX ?? (opts.shadowY===0?0:4);
-  const sy = opts.shadowY===0?0:4;
+  const sy = opts.shadowY ?? 5;
   ctx.save();
-  ctx.globalAlpha = opts.alpha ?? 1;
+  ctx.globalAlpha *= opts.alpha ?? 1;
   if (sy !== 0 || sx !== 0) {
     roundRectPath(ctx, x + sx, y + sy, w, h, r);
     ctx.fillStyle = opts.shadowColor ?? P.DEEP_INK;
@@ -178,7 +177,12 @@ export function drawCard(
   roundRectPath(ctx, x, y, w, h, r);
   ctx.fillStyle = opts.fill;
   ctx.fill();
-  if(opts.fill===P.WARM_PAPER){ctx.save();ctx.clip();const grain=paperGrainPattern(ctx);if(grain){ctx.globalAlpha*=.05;ctx.fillStyle=grain;ctx.fillRect(x,y,w,h);}ctx.restore();}
+  if(opts.fill===P.WARM_PAPER&&w>=400&&h>=70){
+    ctx.save();ctx.clip();const band=Math.min(22,h*.13);
+    ctx.fillStyle=P.DEEP_INK;ctx.fillRect(x,y,w,band+3);
+    for(let i=0;i<w;i+=40){ctx.fillStyle=i%80?"#FFF":P.BURNT_ORANGE;ctx.fillRect(x+i,y,40,band);}
+    ctx.restore();
+  }
   if (sw > 0) {
     ctx.lineWidth = sw;
     ctx.strokeStyle = opts.stroke ?? P.DEEP_INK;

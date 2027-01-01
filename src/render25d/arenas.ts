@@ -1,4 +1,3 @@
-import {Rng} from '../physics/rng';
 import {roundRectPath} from './text';
 import { ARENA, VIEW } from '../config/layout';
 import { P, PALETTE, alpha } from '../theme/palette';
@@ -12,8 +11,7 @@ const BG_W=VIEW.W+BG_MARGIN.x*2,BG_H=VIEW.H+BG_MARGIN.y*2;
  * density. The modern arena rect is the only layout authority. */
 export class ArenaArt {
   private bg:HTMLCanvasElement|null=null;
-  private rng:Rng;
-  constructor(readonly theme:ArenaTheme,private readonly seed=1){this.rng=new Rng((seed^0xa11ce)>>>0);}
+  constructor(readonly theme:ArenaTheme,_seed=1){}
   drawBackground(c:CanvasRenderingContext2D):void {
     const w=Math.max(1,Math.round(c.canvas.width*BG_W/VIEW.W));
     const h=Math.max(1,Math.round(c.canvas.height*BG_H/VIEW.H));
@@ -21,7 +19,6 @@ export class ArenaArt {
       const cv=document.createElement('canvas');cv.width=w;cv.height=h;
       const g=cv.getContext('2d',{alpha:false})!;
       g.setTransform(w/BG_W,0,0,h/BG_H,-BG_OFFSET_X*w/BG_W,-BG_OFFSET_Y*h/BG_H);
-      this.rng=new Rng((this.seed^0xa11ce)>>>0);
       this.paintTable(g);this.paintBoardFrame(g);this.bg=cv;
     }
     c.drawImage(this.bg,BG_OFFSET_X,BG_OFFSET_Y,BG_W,BG_H);
@@ -29,44 +26,12 @@ export class ArenaArt {
   private paintTable(ctx: CanvasRenderingContext2D): void {
     const x0 = BG_OFFSET_X;
     const y0 = BG_OFFSET_Y;
-    // Base walnut surface.
-    const g = ctx.createLinearGradient(x0, y0, x0 + BG_W, y0 + BG_H);
-    g.addColorStop(0, '#3a2417');
-    g.addColorStop(0.45, '#2c1a11');
-    g.addColorStop(1, '#1a0f0a');
-    ctx.fillStyle = g;
-    ctx.fillRect(x0, y0, BG_W, BG_H);
-
-    // Horizontal planks with soft grain.
-    const plankH = 150;
-    for (let y = y0; y < y0 + BG_H; y += plankH) {
-      const row = Math.floor((y - y0) / plankH);
-      const tone = 0.9 + ((row * 37) % 17) / 100;
-      ctx.fillStyle = `rgba(${Math.round(70 * tone)}, ${Math.round(42 * tone)}, ${Math.round(26 * tone)}, 0.55)`;
-      ctx.fillRect(x0, y, BG_W, plankH - 3);
-      ctx.fillStyle = 'rgba(8, 5, 3, 0.5)';
-      ctx.fillRect(x0, y + plankH - 3, BG_W, 3);
-      // Grain streaks
-      ctx.strokeStyle = 'rgba(20, 10, 6, 0.22)';
-      for (let s = 0; s < 9; s++) {
-        const gy = y + 12 + this.rng.next() * (plankH - 30);
-        ctx.lineWidth = 1 + this.rng.next() * 1.5;
-        ctx.beginPath();
-        const gx0 = x0 + this.rng.next() * BG_W * 0.6;
-        const len = 200 + this.rng.next() * 700;
-        ctx.moveTo(gx0, gy);
-        ctx.bezierCurveTo(gx0 + len * 0.3, gy + this.rng.range(-6, 6), gx0 + len * 0.6, gy + this.rng.range(-6, 6), gx0 + len, gy);
-        ctx.stroke();
-      }
+    for(let i=0;i<14;i++){
+      const y=y0+i*160;
+      ctx.fillStyle=i%2?"#A85D35":"#B86B3E";ctx.fillRect(x0,y,BG_W,160);
+      ctx.fillStyle="#713D2B";ctx.fillRect(x0,y,BG_W,4);
+      ctx.fillStyle="#DB9158";ctx.fillRect(x0,y+4,BG_W,3);
     }
-
-    // Warm spotlight from the top + vignette.
-    const spot = ctx.createRadialGradient(VIEW.W / 2, 620, 120, VIEW.W / 2, 900, 1300);
-    spot.addColorStop(0, 'rgba(255, 190, 110, 0.17)');
-    spot.addColorStop(0.5, 'rgba(255, 160, 80, 0.05)');
-    spot.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
-    ctx.fillStyle = spot;
-    ctx.fillRect(x0, y0, BG_W, BG_H);
 
   }
 
@@ -74,19 +39,15 @@ export class ArenaArt {
     const { x, y, w, h } = ARENA;
     ctx.save();
     // Deep drop shadow on the table.
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillStyle = '#1C1C18';
     roundRectPath(ctx, x - 8, y + 8, w + 24, h + 17, 25);
     ctx.fill();
     // Outer wooden frame.
-    const frame = ctx.createLinearGradient(x, y, x + w, y + h);
-    frame.addColorStop(0, '#5a3a24');
-    frame.addColorStop(0.5, '#3a2416');
-    frame.addColorStop(1, '#24150d');
-    ctx.fillStyle = frame;
+    ctx.fillStyle="#DC8342";
     roundRectPath(ctx, x - 16, y - 16, w + 32, h + 32, 25);
     ctx.fill();
     ctx.lineWidth = 5;
-    ctx.strokeStyle = '#120b07';
+    ctx.strokeStyle = '#1C1C18';
     ctx.stroke();
     // Top bevel highlight.
     ctx.lineWidth = 4;

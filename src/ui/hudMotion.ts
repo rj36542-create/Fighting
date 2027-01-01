@@ -14,15 +14,15 @@ export const power3In = gsap.parseEase('power3.in');
 export const elasticOut = gsap.parseEase('elastic.out(1, 0.5)');
 
 /** Big physical overhead rubber stamp (first surge only, t=30s): drops from
- * high above (y -80 -> 0, scale 2.6 -> 1.0, back.out(1.4)) in 160ms at a
+ * high above (y -80 -> 0, scale 2.3 -> 1.0, back.out(1.4)) in 160ms at a
  * fixed -6deg tilt, holds crisp for 1.0s, then lifts cleanly off. */
 export interface StampPose { alpha: number; scale: number; rotation: number; y: number }
-const STAMP_TILT = -6 * Math.PI / 180;
-const pose: StampPose = { alpha: 0, scale: 2.6, rotation: STAMP_TILT, y: -80 };
+const STAMP_TILT = -5 * Math.PI / 180;
+const pose: StampPose = { alpha: 0, scale: 2.3, rotation: STAMP_TILT, y: -80 };
 const stamp = gsap.timeline({ paused: true })
   .to(pose, { alpha: 1, duration: .08, ease: 'power1.out' }, 0)
-  .to(pose, { scale: 1, y: 0, duration: .16, ease: 'back.out(1.4)' }, 0)
-  .to(pose, { y: -46, alpha: 0, scale: 1.05, duration: .22, ease: 'power2.in' }, 1.16);
+  .to(pose, { scale: 1, y: 0, duration: .15, ease: "back.out(1.5)" }, 0)
+  .to(pose, { y: -46, alpha: 0, scale: 1.05, duration: .22, ease: 'power2.in' }, 1.25);
 export function stampPose(age: number): StampPose {
   stamp.seek(clamp(age, 0, 1.6), false);
   return pose;

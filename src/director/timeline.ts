@@ -651,9 +651,8 @@ export class Director {
     if(ev.type==='surge_start'){
       // No flat banner strip: the 30s stamp / later hanging tag is the surge callout.
       if(this.engine.surgeOrdinal===1){
-        const at=this.timelineT+0.16;
+        const at=this.timelineT+0.15;
         this.stampImpactAt=at;
-        if(this.renderer.vfx){this.renderer.vfx.spawn('smoke',300,412,120,0,at,.55);}
       }
     }
     if(ev.type==='sudden_death')this.setMicro(.55);

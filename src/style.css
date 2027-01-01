@@ -1768,10 +1768,7 @@ html.export-mode #stage {
 html,body { background:#3a2113; }
 /* Full-bleed warm wooden tabletop backdrop across the whole viewport during battle. */
 #stage-wrap {
-  background:
-    repeating-linear-gradient(92deg, rgba(28,28,24,.10) 0 3px, transparent 3px 46px),
-    repeating-linear-gradient(88deg, rgba(255,230,190,.05) 0 2px, transparent 2px 74px),
-    radial-gradient(120% 80% at 50% 42%, #7a4a29 0%, #633a1f 55%, #4a2814 100%);
+  background:#A85D35;
 }
 #ui-root { background:var(--paint-night-teal); }
 #stage {background:#633a1f;box-shadow:none;}
@@ -1785,3 +1782,31 @@ html,body { background:#3a2113; }
 .btn,.menu-tile,.pick-chip,.chaos-chip {transition:transform .2s cubic-bezier(.34,1.56,.64,1);}
 
 .frame-perf{font:700 11px var(--mono);letter-spacing:.3px;color:var(--paint-warm-paper);background:rgba(28,28,24,.86);border:2px solid rgba(241,235,221,.35);border-radius:999px;padding:6px 10px;white-space:nowrap;max-width:55vw;line-height:1.1}
+
+.next-card,.modal-panel,.matchup-card,.panel {
+  background:#f4eedb;
+  border:3px solid #1c1c18;
+  box-shadow:5px 5px 0 #1c1c18;
+  border-radius:9px;
+}
+.next-card,.modal-panel,.matchup-card {
+  background:repeating-linear-gradient(90deg,#e8792b 0 19px,white 19px 38px) top/100% 9px no-repeat,#f4eedb;
+  padding-top:20px;
+}
+#paper-score {
+  position:absolute;pointer-events:none;container-type:inline-size;
+  width:min(100vw,56.25dvh);height:min(18.8vw,10.575dvh);
+  top:calc(50% - min(88.89vw,50dvh));
+  background:#a85d35;color:#1c1c18;text-transform:uppercase;
+  font-family:Anton,Impact,sans-serif;
+}
+#paper-score .lineup {display:flex;margin:1cqw 2cqw 0;gap:1cqw;height:8cqw}
+#paper-score .lineup b {flex:1;display:flex;justify-content:space-evenly;align-items:center;font-size:3.7cqw;background:#f4eedb;border:.55cqw solid;border-radius:1cqw;box-shadow:.5cqw .5cqw #1c1c18}
+#paper-score .lineup strong {font-size:5cqw}
+#paper-score.many .lineup b {flex-direction:column;font-size:2.4cqw;line-height:1}
+#paper-score.many strong {font-size:3.4cqw}
+#paper-score .meter {display:flex;margin:1cqw 2cqw .45cqw;height:3cqw;border:.6cqw solid;background:#1c1c18;overflow:hidden;border-radius:2cqw}
+#paper-score .meter i+i {border-left:.3cqw solid white}
+#paper-score footer {display:flex;justify-content:space-evenly;align-items:center}
+#paper-score footer span,#paper-score time {background:#1c1c18;color:#f4eedb;border-radius:.6cqw;padding:.22cqw 1.3cqw;font-size:2.35cqw;line-height:1.3}
+#paper-score time {color:#1c1c18;background:#f4e7b0;font:bold 3cqw monospace;border:.35cqw solid}

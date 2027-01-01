@@ -52,7 +52,7 @@ export function drawBeveledTile(
   w: number,
   h: number,
   color: string,
-  accent: string,
+  _accent: string,
   opts: { flash?: number; scale?: number; radius?: number } = {},
 ): void {
   const scale = opts.scale ?? 1;
@@ -83,42 +83,25 @@ export function drawBeveledTile(
   ctx.fillStyle = shadeHex(color, 0.48);
   ctx.fill();
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(12, 16, 26, 0.78)';
+  ctx.strokeStyle = '#1C1C18';
   ctx.stroke();
 
   // Top beveled face.
   roundRectPath(ctx, tx, ty, tw, th, rad);
-  const g = ctx.createLinearGradient(tx, ty, tx + tw, ty + th);
-  g.addColorStop(0, shadeHex(accent, 0.96));
-  g.addColorStop(0.26, shadeHex(color, 1.08));
-  g.addColorStop(0.78, color);
-  g.addColorStop(1, shadeHex(color, 0.76));
-  ctx.fillStyle = g;
+  ctx.fillStyle = color;
   ctx.fill();
 
   // Crisp top-left specular bevel & bottom-right inner shade.
   ctx.save();
   roundRectPath(ctx, tx, ty, tw, th, rad);
   ctx.clip();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-  ctx.fillRect(tx, ty, tw, Math.max(2, th * 0.14));
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.fillRect(tx, ty, Math.max(2, tw * 0.12), th);
+  ctx.fillStyle = '#F4E7B0';
+  ctx.fillRect(tx, ty, tw, Math.max(2, th * 0.055));
+  ctx.fillStyle = 'rgba(255,255,255,.14)';
+  ctx.fillRect(tx, ty, Math.max(2, tw * 0.045), th);
   ctx.fillStyle = 'rgba(10, 14, 24, 0.22)';
   ctx.fillRect(tx, ty + th - Math.max(2, th * 0.12), tw, Math.max(2, th * 0.12));
 
-  // Subtle center diamond/circuit pip for tabletop tactility.
-  const cx = tx + tw / 2;
-  const cy = ty + th / 2;
-  const pr = Math.min(tw, th) * 0.15;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - pr);
-  ctx.lineTo(cx + pr, cy);
-  ctx.lineTo(cx, cy + pr);
-  ctx.lineTo(cx - pr, cy);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.fill();
   ctx.restore();
 
   // Tile ink rim + optional flip-flash highlight edge.

@@ -1,54 +1,29 @@
-import {SIGNATURE_COLORS} from '../fighters/colors';
+import {P} from '../theme/palette';
 export type VfxId='slash'|'swing'|'clash'|'shockwave'|'explosion'|'smoke';
-interface Entry {id:VfxId;src:string;frameW:number;frameH:number;frames:number;fps:number;columns:number}
-interface Sheet {entry:Entry;image:CanvasImageSource;w:number;h:number}
 interface Instance {id:VfxId;x:number;y:number;size:number;angle:number;start:number;end:number;color:string}
-const sheets=new Map<VfxId,Sheet>();
-const tinted=new Map<string,Sheet>();
-const TINT_IDS:VfxId[]=['slash','swing','clash','shockwave'];
 export const VFX_LIMIT=32;
-let load:Promise<void>|undefined;
-/** Load the six OpenVFX sheets only. Tinting happens lazily per match. */
-export function preloadVfx():Promise<void>{
-  return load??=(async()=>{
-    const base=new URL('assets/vfx/',document.baseURI);
-    const response=await fetch(new URL('manifest.json',base));if(!response.ok)throw Error('VFX manifest unavailable');
-    const manifest:Entry[]=await response.json();
-    await Promise.all(manifest.map(async entry=>{
-      const image=new Image();image.src=new URL(entry.src,base).href;await image.decode();
-      if(image.naturalWidth!==entry.columns*entry.frameW||image.naturalHeight<Math.ceil(entry.frames/entry.columns)*entry.frameH)throw Error('Invalid sprite sheet: '+entry.src);
-      sheets.set(entry.id,{entry,image,w:entry.frameW,h:entry.frameH});
-    }));
-  })();
+
+// Authored vector silhouettes stay sharp at any wave radius. Paths are
+// compiled once, independently of the number of factions in the match.
+const art = new Map<VfxId,Path2D>();
+export async function preloadVfx(){
+  if(art.size||typeof Path2D==='undefined')return;
+  art.set('slash',new Path2D('M-24 -47 Q66 -9 6 47 Q40 -4 -24 -47Z'));
+  art.set('swing',new Path2D('M-31 -43 Q72 0 -21 43 Q47 -2 -31 -43Z'));
+  art.set('clash',new Path2D('M-6 -16 L4 -46 10 -14 34 -31 17 -6 48 3 14 10 32 34 5 19 -9 46 -12 14 -39 29 -19 4 -47 -5 -16 -10 -27 -37Z'));
+  art.set('explosion',new Path2D('M-8 -18 L1 -49 12 -24 38 -38 25 -8 49 4 19 13 33 43 3 22 -19 47 -19 18 -42 22 -25 1 -48 -20 -18 -14 -23 -40Z'));
+  art.set('smoke',new Path2D('M-47 2l15 -6 -2 9Z M-23 -39l11 10 -9 4Z M23 -42l4 16 -10 -3Z M42 -6l-9 14 -5 -9Z M24 37l-11 -6 9 -5Z M-27 38l1 -14 9 6Z'));
+  const path=new Path2D();
+  for(const radius of [33,46]){path.moveTo(radius,0);path.arc(0,0,radius,0,2*Math.PI);}
+  art.set('shockwave',path);
 }
-/** Lazily tint sheets for ONLY the 2-4 active fighters in the current match.
- * Canvases are reused on the next match; tints for inactive colors are evicted. */
-export function prepareVfxTints(colors:readonly string[]):void{
-  const wanted=new Set(colors.map(c=>c.toUpperCase()));
-  for(const key of [...tinted.keys()]){
-    const separator=key.lastIndexOf('|');
-    const color=separator>=0?key.slice(separator+1):'';
-    if(!wanted.has(color))tinted.delete(key);
-  }
-  for(const id of TINT_IDS){
-    const sheet=sheets.get(id);if(!sheet)continue;
-    const {entry,image}=sheet;
-    for(const color of wanted){
-      const key=id+'|'+color;if(tinted.has(key))continue;
-      const cell=96,cv=document.createElement('canvas');
-      cv.width=entry.columns*cell;cv.height=Math.ceil(entry.frames/entry.columns)*cell;
-      const c=cv.getContext('2d')!;c.drawImage(image,0,0,cv.width,cv.height);
-      c.globalCompositeOperation='source-atop';c.globalAlpha=.56;c.fillStyle=color;c.fillRect(0,0,cv.width,cv.height);
-      tinted.set(key,{entry,image:cv,w:cell,h:cell});
-    }
-  }
+const steps=[.35,.86,1.15,.79,.37];
+const sweep=[.45,.78,1,1.08,1.12];
+const defaults=new Map<string,string>();
+export function prepareVfxTints(colors:readonly string[]){
+  defaults.clear();
+  for(const color of colors)defaults.set(color,color.toLowerCase()===P.DEEP_INK.toLowerCase()?P.GOLD:color);
 }
-/** Number of tinted sheet canvases currently alive (2-4 fighters x 4 sheets). */
-export function tintedVfxCount():number{return tinted.size;}
-/** All signature colors are still tintable on demand (kept for tooling). */
-export function allSignatureColors():string[]{return Object.values(SIGNATURE_COLORS).map(([c])=>c);}
-/** Shared 32-instance visual budget; simulation is not consulted or changed.
- * All frame selection is deterministic and each effect is one image blit. */
 export class SpriteSheetVFXPlayer {
   private pool:Instance[]=Array.from({length:VFX_LIMIT},()=>({id:'clash',x:0,y:0,size:0,angle:0,start:-1,end:-1,color:''}));
   private cursor=0;
@@ -61,12 +36,25 @@ export class SpriteSheetVFXPlayer {
   }
   draw(c:CanvasRenderingContext2D,id:VfxId,x:number,y:number,size:number,angle:number,progress:number,color='',opacity=1){
     if(this.draws>=VFX_LIMIT||progress<0||progress>=1||size<=0)return;
-    const key=id+'|'+color.toUpperCase();
-    const sheet=tinted.get(key)??sheets.get(id);if(!sheet)return;
-    const {entry,image,w,h}=sheet,frame=Math.min(entry.frames-1,Math.floor(progress*entry.frames));
-    const sx=frame%entry.columns*w,sy=Math.floor(frame/entry.columns)*h;
-    c.save();c.translate(x,y);if(angle)c.rotate(angle);c.globalAlpha*=opacity;
-    c.drawImage(image,sx,sy,w,h,-size/2,-size/2,size,size);c.restore();this.draws++;
+    const path=art.get(id);if(!path)return;
+    const frame=Math.floor(progress*5);
+    const arc=id==='slash'||id==='swing', ring=id==='shockwave';
+    const scale=size*(arc||ring||id==='smoke'?sweep:steps)[frame]/100;
+    const paint=defaults.get(color)||color||P.GOLD;
+    c.save();c.translate(x,y);c.rotate(angle+(arc?(frame-2)*.29:id==='smoke'?frame*.31:0));
+    c.scale(scale,scale);c.lineJoin='round';c.globalAlpha*=opacity;
+    if(ring){
+      c.strokeStyle=P.DEEP_INK;c.lineWidth=7.5/scale;c.stroke(path);
+      c.strokeStyle=paint;c.lineWidth=3.5/scale;c.stroke(path);
+    }else{
+      c.save();c.translate(3/scale,4/scale);c.fillStyle=P.DEEP_INK;c.fill(path);c.restore();
+      c.strokeStyle=P.DEEP_INK;c.lineWidth=5;c.stroke(path);
+      c.fillStyle=paint;c.fill(path);
+      if(id!=='smoke'){
+        c.scale(.67,.74);c.fillStyle=arc?P.WARM_PAPER:P.MOON_CREAM;c.fill(path);
+      }
+    }
+    c.restore();this.draws++;
   }
   drawPool(c:CanvasRenderingContext2D){
     for(const f of this.pool)if(this.time>=f.start&&this.time<f.end)this.draw(c,f.id,f.x,f.y,f.size,f.angle,(this.time-f.start)/(f.end-f.start),f.color);

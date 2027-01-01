@@ -4,27 +4,27 @@ import { ARENA } from '../config/layout';
 import { evolutionStage, type FighterBody } from '../physics/engine';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 import { weaponCutout } from './weaponCutoutCache';
-export const BEAT={ANTICIPATION:65,EXECUTION:85,HITSTOP:35,RECOVERY:120} as const;
+export const BEAT={ANTICIPATION:65,EXECUTION:85,RECOVERY:120} as const;
 const rad=Math.PI/180;
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const expo=(t:number)=>t>=1?1:1-2**(-10*t);
 const backIn=(t:number)=>t*t*(2.70158*t-1.70158);
 const backOut=(t:number)=>1+2.70158*(t-1)**3+1.70158*(t-1)**2;
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
-type Phase='idle'|'windup'|'strike'|'hitstop'|'recoil';
+type Phase='idle'|'windup'|'strike'|'recoil';
 export interface WeaponPose {z:number;phase:Phase;rotation:number;sx:number;sy:number;kick:number;intensity:number;scaleSnap:number}
 /** Absolute seconds drive all three beats, independent of display refresh. */
 export function weaponPose(b:FighterBody,time:number):WeaponPose {
   const active=b.actionDur>0,ms=b.actionT*1000;
-  const phase:Phase=!active?'idle':ms<65?'windup':ms<150?'strike':ms<185?'hitstop':'recoil';
+  const phase:Phase=!active?'idle':ms<65?'windup':ms<150?'strike':'recoil';
   const w=phase==='windup'?backIn(clamp(ms/65)):1;
-  const x=phase==='strike'?expo(clamp((ms-65)/85)):phase==='hitstop'||phase==='recoil'?1:0;
-  const r=phase==='recoil'?backOut(clamp((ms-185)/120)):0;
+  const x=phase==='strike'?expo(clamp((ms-65)/85)):phase==='recoil'?1:0;
+  const r=phase==='recoil'?backOut(clamp((ms-150)/120)):0;
   const cruise=4+Math.sin(time*4)*1.2;
   const swing=phase==='idle'?0:phase==='windup'?-35*w:phase==='recoil'?115*(1-r):lerp(-35,115,x);
   const press=phase==='idle'?0:phase==='windup'?0:phase==='recoil'?1-r:x;
   const charge=phase==='windup'?w:phase==='strike'?1-x:0;
-  const z=phase==='idle'?cruise:phase==='windup'?lerp(4,12,w):phase==='strike'?12*(1-x):phase==='hitstop'?0:cruise*r;
+  const z=phase==='idle'?cruise:phase==='windup'?lerp(4,12,w):phase==='strike'?12*(1-x):cruise*r;
   const id=b.isMini?'clone':b.emblem;
   const aim=(active||b.aimTimer>0?b.weaponAngle:b.heading)+Math.PI/2;
   let rotation=aim,kick=0;
@@ -63,20 +63,28 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
   // Anchor the grip in its idle position; the blade rotates around that grip.
   const px=(cut?.pivotX??.5)*size,py=(cut?.pivotY??.5)*size;
   const ox=px-size/2,oy=py-size/2;
-  const pivotX=x+Math.cos(aim+Math.PI/2)*ox-Math.sin(aim+Math.PI/2)*oy;
-  const pivotY=y+Math.sin(aim+Math.PI/2)*ox+Math.cos(aim+Math.PI/2)*oy;
+  let pivotX=x+Math.cos(aim+Math.PI/2)*ox-Math.sin(aim+Math.PI/2)*oy;
+  let pivotY=y+Math.sin(aim+Math.PI/2)*ox+Math.cos(aim+Math.PI/2)*oy;
+  // Clamp the transformed bounds, including the grip, lift and shadow.
+  const cos=Math.cos(p.rotation),sin=Math.sin(p.rotation);
+  const ax=p.sx*p.scaleSnap,ay=p.sy*p.scaleSnap;
+  const hx=size*.5*(Math.abs(cos*ax)+Math.abs(sin*ay));
+  const hy=size*.5*(Math.abs(sin*ax)+Math.abs(cos*ay));
+  const cx=cos*ox*ax-sin*oy*ay,cy=sin*ox*ax+cos*oy*ay;
+  pivotX=Math.max(ARENA.x+hx,Math.min(ARENA.x+ARENA.w-hx-4,pivotX-cx))+cx;
+  pivotY=Math.max(ARENA.y+hy+p.z,Math.min(ARENA.y+ARENA.h-hy-6,pivotY-cy))+cy;
   function piece(image:CanvasImageSource,dx:number,dy:number,opacity:number){
     c.save();c.translate(pivotX+dx,pivotY+dy);c.rotate(p.rotation);c.scale(p.sx*p.scaleSnap,p.sy*p.scaleSnap);
     c.globalAlpha*=opacity;c.drawImage(image,-px,-py,size,size);c.restore();
   }
-  // Surge aura: pre-made OpenVFX shockwave flipbook (no coded arcs).
+  // Surge aura: stepped vector shockwave (no coded arcs).
   if(vfx&&!b.isMini&&b.surge>.01){
     vfx.draw(c,'shockwave',vx,vy-p.z,size*1.3,time*1.6,(time*1.3)%1,b.color,Math.min(1,b.surge));
   }
   if(vfx&&!b.isMini&&(id==='sword'||id==='vampire'||id==='dagger')&&p.phase!=='idle'&&p.phase!=='windup'){
     vfx.draw(c,'swing',pivotX,pivotY-p.z,size*1.65,p.rotation-Math.PI/2,Math.max(0,Math.min(.999,(b.actionT-.065)/.35)),b.color);
   }
-  if(cut)piece(cut.shadow,4,6+p.z*.8,.38);
+  if(cut)piece(cut.shadow,4,6,1);
   if(!b.isMini&&id==='dagger'&&p.intensity>0){
     c.save();c.globalAlpha=.2*p.intensity;
     for(let i=1;i<=2;i++){const old=b.trail[Math.max(0,b.trail.length-i-1)];if(old)piece(sprite,old.x-b.x,old.y-b.y-p.z,.65/i);}
