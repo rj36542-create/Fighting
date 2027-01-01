@@ -70,5 +70,6 @@ for(const arch of archs){
   const e=make('sword'),b=e.getPrimary(0)!,x=intern(e),t=e.territory;
   b.baseSpeed=5000;
   for(let i=0;i<180;i++){x.updateBody(b,1/60);x.flushPendingClaims();if(!b.alive||e.finished)break;assert(t.passable(cellAt(b.x,b.y),b.side));}
-  assert(b.baseSpeed>5000);console.log('PASS uncapped high-speed swept rebounds grow beyond the former ceiling');
+  assert.equal(b.baseSpeed,5000);assert.equal(e.impactMultiplier(b),2);
+  assert(e.movementSpeed(b)>=10000);console.log('PASS swept rebounds at 10,000 px/s with no speed ceiling or stacking');
 }

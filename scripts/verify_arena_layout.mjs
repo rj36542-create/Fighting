@@ -17,7 +17,11 @@ try{
   await page.waitForSelector('.fb-name',{timeout:60000});
   const shots=await page.evaluate(async()=>{
     const {ARENA_GRID:G,VIEW}=await import('/src/config/layout.ts');
-    const {P,mix}=await import('/src/theme/palette.ts');
+    const {P,mix,lightness}=await import('/src/theme/palette.ts');
+    const {drawBeveledTile}=await import('/src/render25d/territoryTiles.ts');
+    const ref=document.createElement('canvas');ref.width=ref.height=G.cellSize;const rc=ref.getContext('2d');
+    const faces=new Map();
+    function expectedPixel(base,locked){const k=base+locked;if(faces.has(k))return faces.get(k);rc.clearRect(0,0,G.cellSize,G.cellSize);rc.fillStyle='#24150d';rc.fillRect(0,0,G.cellSize,G.cellSize);drawBeveledTile(rc,0,0,G.cellSize,G.cellSize-4,base,lightness(base,.14));if(locked){rc.fillStyle=base;rc.fillRect(8,8,G.cellSize-16,G.cellSize-18);}const px=Array.from(rc.getImageData(Math.floor(G.cellSize/2),Math.floor(G.cellSize/2),1,1).data).slice(0,3);faces.set(k,px);return px;}
     const {CELLS,cellAt}=await import('/src/physics/boardGeometry.ts');
     const {Director}=await import('/src/director/timeline.ts');
     const {getFighter}=await import('/src/fighters/registry.ts');
@@ -36,7 +40,7 @@ try{
       return drawImage.call(this,source,...rest);
     };
     const shots=[];
-    const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+    
     const cacheCtx=grid.boardCache.getContext('2d');
     // Reference paint uses the same grid, but no world FX. Check the entire
     // source cache at all 468 cell centers, including both outermost rows.
@@ -44,8 +48,8 @@ try{
       const {data}=cacheCtx.getImageData(0,0,G.boardW,G.boardH);
       for(let i=0;i<t.total;i++){
         const c=CELLS[i].center,x=Math.floor(c.x-G.boardX),y=Math.floor(c.y-G.boardY);
-        const at=(y*G.boardW+x)*4,expected=rgb(t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]]);
-        check(expected.every((v,j)=>Math.abs(v-data[at+j])<=24),
+        const at=(y*G.boardW+x)*4,expected=expectedPixel(t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]],!!t.locked[i]);
+        check(expected.every((v,j)=>Math.abs(v-data[at+j])<=2),
           'wrong cache cell '+i+' at '+x+','+y+' expected '+expected+' got '+data.slice(at,at+3));
       }
     };
@@ -108,7 +112,11 @@ try{
   await assetsPage.waitForSelector('.fb-name',{timeout:60000});
   const decoded=await assetsPage.evaluate(async()=>{
     const {ARENA_GRID:G,VIEW}=await import('/src/config/layout.ts');
-    const {P,mix}=await import('/src/theme/palette.ts');
+    const {P,mix,lightness}=await import('/src/theme/palette.ts');
+    const {drawBeveledTile}=await import('/src/render25d/territoryTiles.ts');
+    const ref=document.createElement('canvas');ref.width=ref.height=G.cellSize;const rc=ref.getContext('2d');
+    const faces=new Map();
+    function expectedPixel(base,locked){const k=base+locked;if(faces.has(k))return faces.get(k);rc.clearRect(0,0,G.cellSize,G.cellSize);rc.fillStyle='#24150d';rc.fillRect(0,0,G.cellSize,G.cellSize);drawBeveledTile(rc,0,0,G.cellSize,G.cellSize-4,base,lightness(base,.14));if(locked){rc.fillStyle=base;rc.fillRect(8,8,G.cellSize-16,G.cellSize-18);}const px=Array.from(rc.getImageData(Math.floor(G.cellSize/2),Math.floor(G.cellSize/2),1,1).data).slice(0,3);faces.set(k,px);return px;}
     const {BoardCache}=await import('/src/render25d/tileAtlas.ts');
     const {MatchEngine}=await import('/src/physics/engine.ts');
     const {getFighter}=await import('/src/fighters/registry.ts');

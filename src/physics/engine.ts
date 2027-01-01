@@ -48,7 +48,7 @@ export const REBOUND_MAX_DEG = 58;
 /** Minimum |vx| and |vy| share of total speed after every bounce (anti-flat drift). */
 export const MIN_AXIS_FLOOR = .34;
 /** Sub-step length as a fraction of the smaller tile edge. */
-export const SUBSTEP_TILE = .45;
+export const SUBSTEP_TILE = .4;
 /** Crisp readable launch speed band for every fighter (~250-270 px/s). */
 export const BASE_LAUNCH_SPEED = 260;
 /** Gradual additive speed ramp: +3.5 px/s per second, smooth, from t = 25.0s. */

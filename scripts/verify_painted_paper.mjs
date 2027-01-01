@@ -17,7 +17,11 @@ try{
    const {Director}=await import('/src/director/timeline.ts');
    const {getFighter}=await import('/src/fighters/registry.ts');
    const {defaultLeaderboard}=await import('/src/state/leaderboard.ts');
-   const {P,mix}=await import('/src/theme/palette.ts');
+   const {P,mix,lightness}=await import('/src/theme/palette.ts');
+    const {drawBeveledTile}=await import('/src/render25d/territoryTiles.ts');
+    const ref=document.createElement('canvas');ref.width=ref.height=G.cellSize;const rc=ref.getContext('2d');
+    const faces=new Map();
+    function expectedPixel(base,locked){const k=base+locked;if(faces.has(k))return faces.get(k);rc.clearRect(0,0,G.cellSize,G.cellSize);rc.fillStyle='#24150d';rc.fillRect(0,0,G.cellSize,G.cellSize);drawBeveledTile(rc,0,0,G.cellSize,G.cellSize-4,base,lightness(base,.14));if(locked){rc.fillStyle=base;rc.fillRect(8,8,G.cellSize-16,G.cellSize-18);}const px=Array.from(rc.getImageData(Math.floor(G.cellSize/2),Math.floor(G.cellSize/2),1,1).data).slice(0,3);faces.set(k,px);return px;}
    const d=new Director({defA:getFighter(a),defB:getFighter(b),seed:456,chaos:'standard',leaderboard:defaultLeaderboard()});
    const canvas=document.querySelector('#stage'),ctx=canvas.getContext('2d'),e=d.engine,t=e.territory,grid=d.renderer.grid;
    const rows=[],shots=[];let blits=0,peak=0,leaks=0,nonFinite=0,frames=0;
@@ -25,16 +29,17 @@ try{
    ctx.drawImage=function(source,...args){if(source===grid.boardCache){blits++;assertGrid(args);}return original.call(this,source,...args);};
    function assertGrid(args){if(args.join(',')!==[G.boardX,G.boardY,G.boardW,G.boardH].join(','))throw Error('wrong board destination');}
    function shot(label){
-     blits=0;d.render(ctx);const first=blits,dirty=grid.redraws;
+     blits=0;d.render(ctx);const first=blits,dirty=grid.redraws,frontlines=grid.frontlineRebuilds;
      blits=0;d.render(ctx);
-     if(first!==1||blits!==1||grid.redraws!==0)throw Error('board cache regression');
+     if(first!==1||blits!==1||grid.redraws!==0||grid.frontlineRebuilds!==frontlines)throw Error('board cache regression');
      if(canvas.width>585||ctx.getContextAttributes().alpha)throw Error('DPR/alpha regression');
      if(G.cellSize!==G.cellW||G.cellW!==G.cellH)throw Error('non-square cells');
      const c=grid.boardCache.getContext('2d'),data=c.getImageData(0,0,G.boardW,G.boardH).data;
      for(let i=0;i<t.total;i++){
        const p=CELLS[i].center,at=(Math.floor(p.y-G.boardY)*G.boardW+Math.floor(p.x-G.boardX))*4;
-       const wanted=t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]];
-       if(![1,3,5].every((j,k)=>Math.abs(parseInt(wanted.slice(j,j+2),16)-data[at+k])<=25))throw Error('cache cell mismatch '+i);
+       const base=t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]];
+       const wanted=expectedPixel(base,!!t.locked[i]);
+       if(!wanted.every((v,k)=>Math.abs(v-data[at+k])<=2))throw Error('cache cell mismatch '+i);
      }
      rows.push({label,time:e.time,phase:d.phase,dirty,staticRedraws:grid.redraws,blits,surge:e.arenaSurge?.kind??null,locked:t.lockedCounts.reduce((x,y)=>x+y,0)});
      shots.push({label,data:canvas.toDataURL('image/png').split(',')[1]});
