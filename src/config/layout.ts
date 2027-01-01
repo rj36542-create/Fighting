@@ -7,8 +7,29 @@ export const VIEW = { W: 1080, H: 1920, FPS: 60, DT: 1 / 60 } as const;
 /** Fixed physics timestep (1/60 s). */
 export const DT = 1 / 60;
 
-/** Playable arena rectangle in logical pixels. */
-export const ARENA = { x: 27, y: 225, w: 1026, h: 1482 } as const;
+/**
+ * Single logical grid for the simulation, board cache and world projection.
+ * Resizing the viewport changes only the canvas transform; the match's
+ * collision coordinates and cell identities remain invariant.
+ */
+export interface ArenaGridLayout {
+  readonly boardX: number; readonly boardY: number;
+  readonly boardW: number; readonly boardH: number;
+  readonly cols: number; readonly rows: number;
+  readonly cellW: number; readonly cellH: number;
+}
+const cols = 18, rows = 26;
+const cell = Math.min(1026 / cols, 1482 / rows);
+export const ARENA_GRID: ArenaGridLayout = Object.freeze({
+  boardX: (VIEW.W - cols * cell) / 2, boardY: 225,
+  boardW: cols * cell, boardH: rows * cell,
+  cols, rows, cellW: cell, cellH: cell,
+});
+/** Compatibility bounds, derived from the grid (never an independent rect). */
+export const ARENA = Object.freeze({
+  x: ARENA_GRID.boardX, y: ARENA_GRID.boardY,
+  w: ARENA_GRID.boardW, h: ARENA_GRID.boardH,
+});
 
 /** Shorts / Reels safe zone: keep captions above bottom 22% and left of right 14%. */
 export const SAFE = {

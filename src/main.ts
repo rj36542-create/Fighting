@@ -44,7 +44,7 @@ async function main(): Promise<void> {
   await precacheArtSprites();
   // Upgrade A: restyle all 14 weapon PNGs into matte papercraft cutouts (ink outline + cream border).
   await precacheWeaponCutouts();
-  bakeTiles();
+  await bakeTiles();
   const root = document.getElementById('app');
   if (!root) throw new Error('#app container is missing');
   const params = new URLSearchParams(window.location.search);

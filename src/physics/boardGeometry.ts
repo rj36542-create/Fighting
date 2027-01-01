@@ -1,10 +1,10 @@
-import { ARENA } from '../config/layout';
+import { ARENA, ARENA_GRID } from '../config/layout';
 
 /** Regular four-connected square lattice, shared by physics and rendering. */
-export const GRID_COLS = 18;
-export const GRID_ROWS = 26;
-export const CELL_W = ARENA.w / GRID_COLS;
-export const CELL_H = ARENA.h / GRID_ROWS;
+export const GRID_COLS = ARENA_GRID.cols;
+export const GRID_ROWS = ARENA_GRID.rows;
+export const CELL_W = ARENA_GRID.cellW;
+export const CELL_H = ARENA_GRID.cellH;
 export interface Point { x: number; y: number }
 export interface CellEdge { a: Point; b: Point; neighbor: number; nx: number; ny: number }
 export interface Cell { center: Point; edges: CellEdge[]; neighbors: number[] }
