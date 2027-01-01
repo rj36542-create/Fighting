@@ -17,6 +17,7 @@ try{
   await page.waitForSelector('.fb-name',{timeout:60000});
   const shots=await page.evaluate(async()=>{
     const {ARENA_GRID:G,VIEW}=await import('/src/config/layout.ts');
+    const {P,mix}=await import('/src/theme/palette.ts');
     const {CELLS,cellAt}=await import('/src/physics/boardGeometry.ts');
     const {Director}=await import('/src/director/timeline.ts');
     const {getFighter}=await import('/src/fighters/registry.ts');
@@ -43,7 +44,7 @@ try{
       const {data}=cacheCtx.getImageData(0,0,G.boardW,G.boardH);
       for(let i=0;i<t.total;i++){
         const c=CELLS[i].center,x=Math.floor(c.x-G.boardX),y=Math.floor(c.y-G.boardY);
-        const at=(y*G.boardW+x)*4,expected=rgb(t.locked[i]?e.sideTiles[t.owners[i]]:e.sideColors[t.owners[i]]);
+        const at=(y*G.boardW+x)*4,expected=rgb(t.locked[i]?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]]);
         check(expected.every((v,j)=>Math.abs(v-data[at+j])<=24),
           'wrong cache cell '+i+' at '+x+','+y+' expected '+expected+' got '+data.slice(at,at+3));
       }
@@ -107,6 +108,7 @@ try{
   await assetsPage.waitForSelector('.fb-name',{timeout:60000});
   const decoded=await assetsPage.evaluate(async()=>{
     const {ARENA_GRID:G,VIEW}=await import('/src/config/layout.ts');
+    const {P,mix}=await import('/src/theme/palette.ts');
     const {BoardCache}=await import('/src/render25d/tileAtlas.ts');
     const {MatchEngine}=await import('/src/physics/engine.ts');
     const {getFighter}=await import('/src/fighters/registry.ts');
@@ -120,7 +122,7 @@ try{
     const cache=grid.boardCache.getContext('2d');
     for(let i=0;i<4;i++){
       const {data}=cache.getImageData(Math.floor((i+.5)*G.cellW),Math.floor(G.cellH/2),1,1);
-      const color=(i===1?e.sideTiles:e.sideColors)[t.owners[i]];
+      const color=i===1?mix(e.sideTiles[t.owners[i]],P.DEEP_INK,.58):e.sideColors[t.owners[i]];
       const shade=[128,160,210,255][i];
       const expected=[1,3,5].map(j=>Math.round(parseInt(color.slice(j,j+2),16)*shade/255));
       pixels.push({i,actual:[...data.slice(0,3)],expected});

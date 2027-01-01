@@ -1,4 +1,4 @@
-import { P, alpha as paintAlpha } from '../theme/palette';
+import { P } from '../theme/palette';
 import {CELLS,cellAt} from '../physics/boardGeometry';
 import {BoardCache} from './tileAtlas';
 import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
@@ -90,7 +90,7 @@ export class WorldRenderer {
     // 2. Square Territory Grid clipped to the arena floor.
     this.drawTerritoryGrid(ctx, engine);
     if(engine.arenaSurge?.kind==='neon_blackout'){
-      ctx.save();ctx.fillStyle=paintAlpha(P.DEEP_INK,.29);ctx.fillRect(outer.x,outer.y,outer.w,outer.h);ctx.restore();
+      ctx.save();ctx.strokeStyle=P.ROOF_RUST;ctx.lineWidth=12;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=3;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.restore();
       this.grid.frontline(ctx);
     }
     this.drawTrails(ctx, engine, engine.time);

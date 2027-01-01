@@ -608,9 +608,9 @@ export class HudRenderer {
     ctx.translate(635,164);ctx.rotate(p.rotation);ctx.scale(scale,scale);ctx.globalAlpha=clamp(p.alpha,0,1);
     drawCard(ctx,-w/2,-h/2,w,h,7,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:3,shadowColor:P.DEEP_INK,shadowY:4});
     // Red ink stripe and tape, with a dark title on cream for phone legibility.
-    ctx.fillStyle=P.ROOF_RUST;ctx.fillRect(-w/2+12,-h/2+5,w-24,4);
+    ctx.fillStyle=P.ROOF_RUST;ctx.fillRect(-w/2+12,-h/2+4,42,4);ctx.fillRect(w/2-54,-h/2+4,42,4);
     for(const side of [-1,1])drawTape(ctx,side*(w/2-17),-h/2+5,39,12,side*.24,P.WARM_PAPER);
-    drawText(ctx,title, -46,-1,{size:41-10*c,role:'display',weight:800,fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:w-155,minSize:25});
+    drawText(ctx,title, -46,-1,{size:35-7*c,role:'display',weight:400,fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:w-155,minSize:25});
     drawText(ctx,Math.max(0,remain).toFixed(1)+'s',w/2-55,-1,{size:29-5*c,role:'mono',weight:800,fill:P.ROOF_RUST,strokeWidth:0,shadow:null});
     ctx.fillStyle=P.ROOF_RUST;ctx.fillRect(-w/2+14,h/2-7,(w-28)*clamp(remain/(warning?1.5:5),0,1),3);
     ctx.restore();
@@ -918,7 +918,7 @@ export class HudRenderer {
 
     // W–L only, including compact rows.
     const rightX=x+w-22;
-    drawText(ctx,`${row.wins}W–${row.losses}L`,rightX,cy,{size:compact?29:32,role:'mono',weight:800,fill:PALETTE.paper,align:'right',strokeWidth:0,shadow:null});
+    drawText(ctx,`${row.wins}W–${row.losses}L`,rightX,cy,{size:compact?29:32,role:'mono',weight:800,fill:P.DEEP_INK,align:'right',strokeWidth:0,shadow:null});
     // +RANK UP badge for the winner.
     if (isWinner && o.summary.rankUp && t >= 1.62) {
       const local = t - 1.62;
