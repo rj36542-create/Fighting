@@ -1,0 +1,27 @@
+{
+  "id": "smoke.bomb",
+  "theme": "toon",
+  "element": null,
+  "timing": "sustained",
+  "loop": true,
+  "columns": 6,
+  "rows": 5,
+  "frames": 30,
+  "frameWidth": 192,
+  "frameHeight": 192,
+  "fps": 15,
+  "durationSeconds": 2,
+  "pivot": {
+    "x": 96,
+    "y": 122.98412698412699
+  },
+  "pixelsPerUnit": 31.746031746031747,
+  "order": "row-major",
+  "alpha": "straight",
+  "sha256": "3874cb9490c5aa5726dbd5598f2256fc39619fca99633f985cae3984fd960ed2",
+  "image": "smoke.bomb.toon.png",
+  "revision": "12004078869722a1",
+  "license": "Zlib",
+  "source": "https://openvfx.ai/registry/effects/smoke.bomb.json",
+  "signals": []
+}

@@ -1,0 +1,27 @@
+{
+  "id": "impact.hit-spark",
+  "theme": "toon",
+  "element": "holy",
+  "timing": "once",
+  "loop": false,
+  "columns": 3,
+  "rows": 3,
+  "frames": 8,
+  "frameWidth": 192,
+  "frameHeight": 192,
+  "fps": 16,
+  "durationSeconds": 0.5,
+  "pivot": {
+    "x": 96,
+    "y": 96
+  },
+  "pixelsPerUnit": 52.287581699346404,
+  "order": "row-major",
+  "alpha": "straight",
+  "sha256": "a8eb0ee121ce8a409bb9c76bf2b0c768554c946db42be7b2f9a0cbf323ffe6c4",
+  "image": "impact.hit-spark.toon.png",
+  "revision": "12004078869722a1",
+  "license": "Zlib",
+  "source": "https://openvfx.ai/registry/effects/impact.hit-spark.json",
+  "signals": []
+}

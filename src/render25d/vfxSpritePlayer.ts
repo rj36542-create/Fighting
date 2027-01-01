@@ -1,11 +1,11 @@
 import {SIGNATURE_COLORS} from '../fighters/colors';
-export type VfxId='slash'|'clash'|'shockwave'|'explosion'|'smoke';
+export type VfxId='slash'|'swing'|'clash'|'shockwave'|'explosion'|'smoke';
 interface Entry {id:VfxId;src:string;frameW:number;frameH:number;frames:number;fps:number;columns:number}
 interface Sheet {entry:Entry;image:CanvasImageSource;w:number;h:number}
 interface Instance {id:VfxId;x:number;y:number;size:number;angle:number;start:number;end:number;color:string}
 const sheets=new Map<VfxId,Sheet>();
 const tinted=new Map<string,Sheet>();
-const TINT_IDS:VfxId[]=['slash','clash','shockwave'];
+const TINT_IDS:VfxId[]=['slash','swing','clash','shockwave'];
 export const VFX_LIMIT=32;
 let load:Promise<void>|undefined;
 export function preloadVfx():Promise<void>{

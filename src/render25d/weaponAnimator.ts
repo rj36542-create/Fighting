@@ -66,7 +66,7 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
     }c.restore();
   }
   if(vfx&&!b.isMini&&(id==='sword'||id==='vampire'||id==='dagger')&&p.phase!=='idle'&&p.phase!=='windup'){
-    vfx.draw(c,'slash',pivotX,pivotY-p.z,size*1.65,p.rotation-Math.PI/2,Math.max(0,Math.min(.999,(b.actionT-.065)/.35)),b.color);
+    vfx.draw(c,'swing',pivotX,pivotY-p.z,size*1.65,p.rotation-Math.PI/2,Math.max(0,Math.min(.999,(b.actionT-.065)/.35)),b.color);
   }
   if(cut)piece(cut.shadow,4,6+p.z*.8,.38);
   if(!b.isMini&&id==='dagger'&&p.intensity>0){

@@ -1,0 +1,27 @@
+{
+  "id": "explosion.shockwave",
+  "theme": "toon",
+  "element": null,
+  "timing": "once",
+  "loop": false,
+  "columns": 4,
+  "rows": 3,
+  "frames": 12,
+  "frameWidth": 192,
+  "frameHeight": 192,
+  "fps": 15,
+  "durationSeconds": 0.8,
+  "pivot": {
+    "x": 96,
+    "y": 96
+  },
+  "pixelsPerUnit": 15.594541910331383,
+  "order": "row-major",
+  "alpha": "straight",
+  "sha256": "5b9b92da6a9becfec01822eb8ef0ebc2acd21d18df6363feaf97f34f4109a0ae",
+  "image": "explosion.shockwave.toon.png",
+  "revision": "12004078869722a1",
+  "license": "Zlib",
+  "source": "https://openvfx.ai/registry/effects/explosion.shockwave.json",
+  "signals": []
+}

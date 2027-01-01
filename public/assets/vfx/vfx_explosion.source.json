@@ -1,0 +1,27 @@
+{
+  "id": "explosion.blast",
+  "theme": "toon",
+  "element": "fire",
+  "timing": "once",
+  "loop": false,
+  "columns": 5,
+  "rows": 4,
+  "frames": 17,
+  "frameWidth": 192,
+  "frameHeight": 192,
+  "fps": 14.782608695652176,
+  "durationSeconds": 1.15,
+  "pivot": {
+    "x": 96,
+    "y": 96
+  },
+  "pixelsPerUnit": 25.396825396825395,
+  "order": "row-major",
+  "alpha": "straight",
+  "sha256": "ab98c06da85f93101f8677a657f0c9b3968faa40b18ede5dc5ae09f4697aa007",
+  "image": "explosion.blast.toon.png",
+  "revision": "12004078869722a1",
+  "license": "Zlib",
+  "source": "https://openvfx.ai/registry/effects/explosion.blast.json",
+  "signals": []
+}
