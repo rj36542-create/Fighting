@@ -113,7 +113,7 @@ function withAlpha(hex: string, alpha: number): string {
 /** Light tint of the signature color, keeping muted colors readable on the dark HUD. */
 function hudInk(hex:string):string{
   const n=parseInt(hex.replace('#',''),16);
-  const tint=(c:number)=>Math.round(c*.58+255*.42);
+  const tint=(c:number)=>Math.round(c*.82+255*.18);
   return `rgb(${tint((n>>16)&255)},${tint((n>>8)&255)},${tint(n&255)})`;
 }
 function ink(alpha = 1): string {
@@ -579,90 +579,114 @@ export class HudRenderer {
 
   private drawFightHud(ctx: CanvasRenderingContext2D, s: HudState): void {
     const e=s.engine,t=e.territory,colors=e.sideColors;
-    const margin=28,width=1024,columns=width/e.sideCount;
-    // Fixed logical bands shared by live canvas and export. The board starts
-    // at y=225; this card never occupies the surge strip or the arena.
-    drawCard(ctx,margin,10,width,108,15,{fill:P.DEEP_INK,stroke:P.DEEP_INK,strokeWidth:4,shadowColor:P.DEEP_INK,shadowY:4});
+    const W=VIEW.W,HUD_H=203;
+    // Full-bleed warm wood header background (top-to-bottom warm wood).
+    const wood=ctx.createLinearGradient(0,0,0,HUD_H);
+    wood.addColorStop(0,'#8A5A32');wood.addColorStop(.45,'#6E4424');wood.addColorStop(1,'#4A2A14');
+    ctx.fillStyle=wood;ctx.fillRect(0,0,W,HUD_H);
+    for(let i=0;i<5;i++){
+      const y=22+i*36;
+      ctx.fillStyle='rgba(28,16,8,0.24)';ctx.fillRect(0,y,W,2);
+      ctx.fillStyle='rgba(255,220,170,0.07)';ctx.fillRect(0,y+2,W,1.5);
+    }
+    const lip=ctx.createLinearGradient(0,HUD_H-26,0,HUD_H);
+    lip.addColorStop(0,'rgba(20,12,6,0)');lip.addColorStop(1,'rgba(20,12,6,0.55)');
+    ctx.fillStyle=lip;ctx.fillRect(0,HUD_H-26,W,26);
+    ctx.fillStyle=P.DEEP_INK;ctx.fillRect(0,HUD_H-5,W,5);
+    ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(0,HUD_H-8,W,2);
+
+    const pad=26,colW=(W-pad*2)/e.sideCount;
     for(let side=0;side<e.sideCount;side++){
-      const def=e.defs[side],b=e.getPrimary(side),left=margin+side*columns,cx=left+columns/2;
+      const def=e.defs[side],b=e.getPrimary(side),left=pad+side*colW,cx=left+colW/2;
       const stage=evolutionStage(b?.evolutionHits??0),buff=e.desperationActive(side);
-      if(side){ctx.fillStyle=P.DEEP_INK;ctx.fillRect(left,24,2,68);}
-      drawFighterBadge(ctx,left+33,31,18,colors[side],def.accent,{emblem:e.liveArchetype(side)});
-      drawText(ctx,def.name,left+57,31,{size:e.sideCount>2?29:34,role:'display',align:'left',fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:columns-83,minSize:16});
-      // Short plain-English power hook right-aligned on the name row, clear of the big % readout.
-      if(columns>=380){
-        drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),left+columns-8,31,{size:14,role:'mono',weight:800,fill:withAlpha(colors[side],0.95),align:'right',strokeWidth:0,shadow:null,maxWidth:columns/2-95,minSize:10});
+      if(side){ctx.fillStyle='rgba(28,20,12,0.55)';ctx.fillRect(left,12,3,126);}
+      drawFighterBadge(ctx,left+22,34,19,colors[side],def.accent,{emblem:e.liveArchetype(side)});
+      drawText(ctx,def.name,left+50,34,{size:e.sideCount>2?27:35,role:'display',align:'left',fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:6,shadow:null,maxWidth:colW-92,minSize:16});
+      if(colW>=380){
+        drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),left+colW-6,34,{size:15,role:'mono',weight:800,fill:colors[side],stroke:P.DEEP_INK,strokeWidth:4,align:'right',shadow:null,maxWidth:colW*.5-70,minSize:10});
       }
       for(let i=0;i<stage;i++){
-        ctx.fillStyle=colors[side];ctx.beginPath();ctx.arc(left+columns-16-i*8,48,2.7,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=P.GOLD;ctx.beginPath();ctx.arc(left+colW-14-i*10,52,4,0,Math.PI*2);ctx.fill();
+        ctx.lineWidth=1.6;ctx.strokeStyle=P.DEEP_INK;ctx.stroke();
       }
       const value=Math.round(t.pct(side))+'%';
       if(e.finalReveal&&e.finalCountStarted!==null){
         const avg=e.averageCells[side]*clamp((e.time-e.finalCountStarted-3)/1.05,0,1);
-        drawText(ctx,t.counts[side]+' + '+avg.toFixed(1),cx,72,{size:33,role:'mono',weight:800,fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:columns-20,minSize:14});
+        drawText(ctx,t.counts[side]+' + '+avg.toFixed(1),cx,102,{size:40,role:'mono',weight:800,fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:7,shadow:null,maxWidth:colW-24,minSize:16});
       }else{
-        const valueX=cx-(buff?28:0),used=drawText(ctx,value,valueX,73,{size:e.sideCount>2?53:65,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-(buff?69:12)});
-        if(buff){const x=Math.min(left+columns-51,valueX+measureText(ctx,value,{size:used,role:'display'})/2+9);drawCard(ctx,x-5,59,48,28,7,{fill:P.NIGHT_TEAL_DEEP,stroke:P.MOON_CREAM,strokeWidth:2,shadowY:0});
-          drawText(ctx,'2×',x+19,73,{size:22,role:'mono',weight:800,fill:P.MOON_CREAM,strokeWidth:0,shadow:null});}
+        drawText(ctx,value,cx,102,{size:e.sideCount>2?62:90,role:'display',fill:hudInk(colors[side]),stroke:P.DEEP_INK,strokeWidth:9,shadow:{dx:0,dy:5,color:'rgba(20,12,6,0.55)'},maxWidth:colW-(buff?74:18),minSize:30});
+        if(buff){
+          const bx=left+colW-42;
+          drawCard(ctx,bx-24,88,52,32,8,{fill:P.NIGHT_TEAL_DEEP,stroke:P.MOON_CREAM,strokeWidth:2.5,shadowY:3});
+          drawText(ctx,'2×',bx+2,104,{size:23,role:'mono',weight:800,fill:P.MOON_CREAM,strokeWidth:0,shadow:null});
+        }
       }
     }
-    const x=margin+13,y=103,w=width-26,h=10;
-    ctx.save();roundRectPath(ctx,x,y,w,h,5);ctx.clip();
-    let offset=x;
+    // Territory / health bar.
+    const bx=pad,y=148,bw=W-pad*2,bh=15;
+    ctx.save();
+    roundRectPath(ctx,bx-3,y-3,bw+6,bh+6,10);ctx.fillStyle=P.DEEP_INK;ctx.fill();
+    roundRectPath(ctx,bx,y,bw,bh,7.5);ctx.clip();
+    ctx.fillStyle='#14100C';ctx.fillRect(bx,y,bw,bh);
+    let offset=bx;
     for(let i=0;i<e.sideCount;i++){
-      const span=w*t.frac(i);ctx.fillStyle=colors[i];ctx.fillRect(offset,y,span,h);offset+=span;
-      if(i<e.sideCount-1&&span>0){ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(offset-1,y,2,h);}
+      const span=bw*t.frac(i);ctx.fillStyle=colors[i];ctx.fillRect(offset,y,span,bh);offset+=span;
+      if(i<e.sideCount-1&&span>0){ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(offset-1,y,2,bh);}
     }
+    ctx.fillStyle='rgba(255,255,255,0.20)';ctx.fillRect(bx,y,bw,3);
     ctx.restore();
+    // Timer / Final Count band.
     const label=e.finalCountStarted!==null?(e.countdown>0?'FINAL · '+e.countdown:'FINAL COUNT'):formatClock(e.time);
-    const surgeStrip=!!(e.surgeWarning||e.arenaSurge);
-    drawText(ctx,label,surgeStrip?106:540,surgeStrip?164:139,{size:23,role:'mono',weight:800,fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:400});
+    drawText(ctx,label,W/2,185,{size:e.finalCountStarted!==null?29:33,role:'mono',weight:800,fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:6,shadow:null,maxWidth:460});
   }
 
   private drawSurgeStamp(ctx: CanvasRenderingContext2D, s: HudState): void {
     const e = s.engine, warning = e.surgeWarning, active = e.arenaSurge;
     if (!warning && !active) {
       if (e.time >= DIRECTOR.OVERTIME_SECONDS && e.time < DIRECTOR.OVERTIME_SECONDS + 2.2) {
-        drawCard(ctx, 340, 158, 400, 39, 6, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowY: 4 });
-        drawText(ctx, 'LOCK-IN ACTIVE', 540, 178, { size: 27, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null });
+        drawCard(ctx, 340, 166, 400, 36, 6, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowY: 3 });
+        drawText(ctx, 'LOCK-IN ACTIVE', 540, 184, { size: 25, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null });
       }
       return;
     }
     const remain = warning ? warning.start - e.time : active!.end - e.time;
-    // Incoming surge warning: compact strip only.
+    // Incoming surge warning pill, seated in the HUD timer band.
     if (warning) {
       ctx.save();
-      ctx.translate(635, 164);
-      drawCard(ctx, -255, -18, 510, 36, 7, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowColor: P.DEEP_INK, shadowY: 4 });
-      drawText(ctx, 'SURGE INCOMING', -228, -1, { size: 26, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, align: 'left' });
-      drawText(ctx, Math.max(0, remain).toFixed(1) + 's', 230, -1, { size: 25, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null });
+      ctx.translate(540, 185);
+      drawCard(ctx, -255, -19, 510, 38, 8, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowColor: P.DEEP_INK, shadowY: 3 });
+      drawText(ctx, 'SURGE INCOMING', -225, -1, { size: 25, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, align: 'left' });
+      drawText(ctx, Math.max(0, remain).toFixed(1) + 's', 225, -1, { size: 24, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null, align: 'right' });
       ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-240, 11, 480 * clamp(remain / 1.5, 0, 1), 3);
       ctx.restore();
       return;
     }
-    // First surge (t=30s only): bold rubber stamp slamming 1.85x -> 1.0x, unclamped.
+    // First surge (t=30s only): big physical overhead rubber-stamp slam.
+    // ~75% screen width (810px), 110px tall, -6deg tilt, drops from high above.
     if (active && e.surgeOrdinal === 1) {
       const p = stampPose(e.time - active.start);
-      // Reserve distinct bands: HUD ends at y=140; arena frame begins y=207.
-      const c = clamp(p.compact, 0, 1), w = 740 + (510 - 740) * c, h = 50 + (36 - 50) * c;
-      ctx.save(); ctx.beginPath(); ctx.rect(205, 121, 855, 86); ctx.clip();
-      ctx.translate(635, 164); ctx.rotate(p.rotation); ctx.scale(p.scale, p.scale); ctx.globalAlpha = clamp(p.alpha, 0, 1);
-      if (c < 0.5) {
-        // Splash impact ticks around the stamp (solid shapes, zero blur).
-        const burst = 1 - clamp(p.scale > 1 ? (p.scale - 1) / .85 : 0, 0, 1);
-        ctx.strokeStyle = P.WARM_PAPER; ctx.lineWidth = 6; ctx.lineCap = 'round';
-        for (let i = 0; i < 10; i++) {
-          const a = i * Math.PI / 5 + .2, r0 = 1 + burst * 60, r1 = r0 + 26 * (1 - burst * .5);
-          ctx.globalAlpha = (1 - burst) * .85; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0 * 1.6, Math.sin(a) * r0 * .5); ctx.lineTo(Math.cos(a) * r1 * 1.6, Math.sin(a) * r1 * .5); ctx.stroke();
-        }
-        ctx.globalAlpha = clamp(p.alpha, 0, 1);
+      if (p.alpha <= 0.001) return;
+      const w = 810, h = 110;
+      ctx.save();
+      ctx.translate(540, 372 + p.y);
+      ctx.rotate(p.rotation);
+      ctx.scale(p.scale, p.scale);
+      ctx.globalAlpha = clamp(p.alpha, 0, 1);
+      // Hard ink offset shadow + cardstock body.
+      drawCard(ctx, -w / 2, -h / 2, w, h, 16, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 9, shadowColor: P.DEEP_INK, shadowY: 10 });
+      // Thick double ink frame.
+      ctx.save();
+      roundRectPath(ctx, -w / 2 + 10, -h / 2 + 10, w - 20, h - 20, 10);
+      ctx.lineWidth = 4.5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
+      ctx.restore();
+      // Corner ink rivets.
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        ctx.beginPath(); ctx.arc(sx * (w / 2 - 30), sy * (h / 2 - 30), 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = P.ROOF_RUST; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
       }
-      drawCard(ctx, -w / 2, -h / 2, w, h, 7, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowColor: P.DEEP_INK, shadowY: 4 });
-      ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 12, -h / 2 + 4, 42, 4); ctx.fillRect(w / 2 - 54, -h / 2 + 4, 42, 4);
-      for (const side of [-1, 1]) drawTape(ctx, side * (w / 2 - 17), -h / 2 + 5, 39, 12, side * .24, P.WARM_PAPER);
-      drawText(ctx, SURGE_LABELS[active.kind], -46, -1, { size: 35 - 7 * c, role: 'display', weight: 400, fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 155, minSize: 25 });
-      drawText(ctx, Math.max(0, remain).toFixed(1) + 's', w / 2 - 55, -1, { size: 29 - 5 * c, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null });
-      ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 14, h / 2 - 7, (w - 28) * clamp(remain / 5, 0, 1), 3);
+      drawText(ctx, SURGE_LABELS[active.kind].toUpperCase() + '!', 0, -9, { size: 46, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 130, minSize: 32 });
+      drawText(ctx, `30s POWER ACTIVATED · ${Math.max(0, remain).toFixed(1)}s`, 0, 27, { size: 21, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null, maxWidth: w - 140, minSize: 14 });
+      ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 60, 39, (w - 120) * clamp(remain / 5, 0, 1), 4);
       ctx.restore();
       return;
     }
@@ -672,7 +696,7 @@ export class HudRenderer {
       const p = tagPose(e.time - active.start);
       if (p.alpha <= 0.001) return;
       ctx.save();
-      ctx.translate(OUTRO_GEOM.cx, 118 + p.offsetY);
+      ctx.translate(OUTRO_GEOM.cx, 203 + p.offsetY);
       ctx.rotate(p.rotation);
       ctx.globalAlpha = clamp(p.alpha, 0, 1);
       // Two short pins/strings attached to the HUD bar bottom edge.
@@ -684,13 +708,12 @@ export class HudRenderer {
         ctx.beginPath(); ctx.arc(x, -20, 7, 0, Math.PI * 2); ctx.fillStyle = P.GOLD; ctx.fill();
         ctx.lineWidth = 3; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
       }
-      const w = 780, h = 58;
+      const w = 800, h = 62;
       drawCard(ctx, -w / 2, 4, w, h, 10, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3.5, shadowColor: P.DEEP_INK, shadowY: 5 });
       for (const side of [-1, 1]) drawTape(ctx, side * (w / 2 - 22), 8, 44, 14, side * .24, P.GOLD);
       ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 18, 12, 44, 4); ctx.fillRect(w / 2 - 62, 12, 44, 4);
-      const label = `30s POWER ACTIVATED · ${SURGE_LABELS[active.kind].toUpperCase()}`;
-      drawText(ctx, label, -w / 2 + 40, 28, { size: 24, role: 'mono', weight: 800, fill: P.DEEP_INK, strokeWidth: 0, shadow: null, align: 'left', maxWidth: w - 200, minSize: 16 });
-      drawText(ctx, Math.max(0, remain).toFixed(1) + 's', w / 2 - 44, 28, { size: 24, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null });
+      const label = `30s POWER ACTIVATED · ${SURGE_LABELS[active.kind].toUpperCase()} · ${Math.max(0, remain).toFixed(1)}s`;
+      drawText(ctx, label, 0, 34, { size: 25, role: 'mono', weight: 800, fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 90, minSize: 16 });
       ctx.fillStyle = P.ROOF_RUST; ctx.fillRect(-w / 2 + 16, 56, (w - 32) * clamp(remain / 5, 0, 1), 3);
       ctx.restore();
     }
@@ -699,18 +722,7 @@ export class HudRenderer {
   private drawKo(ctx: CanvasRenderingContext2D, s: HudState): void {
     const o = s.outro;
     if (!o) return;
-    // True KO only: 0.0s -> 0.6s clean 2-frame white-gold paper flash (no blur)
-    // over the OpenVFX explosion/clash splash spawned by the director at KO.
-    if (s.koFinale && s.koT < 0.2) {
-      const flash = s.koT >= 0.04 && s.koT < 0.09 ? 0.85 : s.koT < 0.15 ? 0.45 : 0.18;
-      ctx.save();
-      ctx.globalAlpha = flash;
-      ctx.fillStyle = P.MOON_CREAM;
-      ctx.fillRect(0, 0, VIEW.W, VIEW.H);
-      ctx.globalAlpha = flash * 0.8;
-      starburst(ctx, OUTRO_GEOM.cx, 640, 520, 300, 16, P.GOLD, P.GOLD, 0, s.koT * 4);
-      ctx.restore();
-    }
+    // No full-screen flash wash: the OpenVFX splash plays clean on the board.
     if (s.koT < 0.5) return;
     if (!s.koFinale) {
       // Final Count timeout / win with tiles left: distinct plain result card.

@@ -59,13 +59,15 @@ export const MIN_AXIS_FLOOR = .34;
 export const SUBSTEP_TILE = .35;
 /** Crisp readable launch speed band for every fighter (~250-270 px/s). */
 export const BASE_LAUNCH_SPEED = 260;
-/** Gradual additive speed ramp: +3.5 px/s per second, smooth, from t = 25.0s. */
-export const SPEED_RAMP_START = 25.0;
-export const SPEED_RAMP_PER_SECOND = 3.5;
-/** Non-stacking 2× speed burst refreshed on physical impact or attack. */
+/** Progressive additive speed ramp. Starts at t = 22.0s (+3 px/s²), then
+ * steps up sharply after 0:30 (+5), 1:00 (+5) and 1:20 (+2). Uncapped. */
+export const SPEED_RAMP_START = 22.0;
+export const SPEED_RAMP_PER_SECOND = 3.0;
+/** Non-stacking 2× speed burst refreshed on physical impact or attack.
+ * Holds full 2× for the first 0.30s, then eases back to 1× by 0.60s. */
 export const IMPACT_SPEED_MULTIPLIER = 2;
-export const IMPACT_BURST_SECONDS = .45;
-const IMPACT_RECOVERY_SECONDS = .12;
+export const IMPACT_BURST_SECONDS = .6;
+const IMPACT_RECOVERY_SECONDS = .30;
 export const LAVA_STEP_SECONDS = 8;
 export const LAVA_STEP_PX = 24;
 export const LAVA_STEP_CAP = 220;
@@ -1048,7 +1050,9 @@ export class MatchEngine {
    * hits refresh the burst, not its multiplier; uncapped power is unchanged. */
   impactMultiplier(b:FighterBody):number {
     const left=b.impactBurstUntil-this.time;
-    return 1+(IMPACT_SPEED_MULTIPLIER-1)*Math.max(0,Math.min(1,left/IMPACT_RECOVERY_SECONDS));
+    if(left<=0)return 1;
+    // Full 2× while more than IMPACT_RECOVERY_SECONDS remain, then linear ease.
+    return 1+(IMPACT_SPEED_MULTIPLIER-1)*Math.min(1,left/IMPACT_RECOVERY_SECONDS);
   }
   private triggerImpact(b:FighterBody):void {
     b.impactBurstUntil=this.time+IMPACT_BURST_SECONDS;
@@ -1086,10 +1090,11 @@ export class MatchEngine {
     }
     this.time += DT;
     this.frame++;
-    // Gradual additive speed ramp: smooth +3.5 px/s per second from t = 25s.
+    // Progressive additive speed ramp: +3 px/s² from t = 22s, then steeper
+    // ledger steps after 0:30 (+5), 1:00 (+5) and 1:20 (+2). No upper cap.
     if (this.time > SPEED_RAMP_START) {
       const rampDt = Math.min(DT, this.time - SPEED_RAMP_START);
-      const ramp = SPEED_RAMP_PER_SECOND + (this.time > 30 ? 2.5 : 0) + (this.time > 45 ? 3 : 0);
+      const ramp = SPEED_RAMP_PER_SECOND + (this.time > 30 ? 5 : 0) + (this.time > 60 ? 5 : 0) + (this.time > 80 ? 2 : 0);
       for (const b of this.bodies) if (b.alive) b.baseSpeed += ramp * rampDt;
     }
     const dt = DT;

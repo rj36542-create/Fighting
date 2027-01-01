@@ -1,11 +1,10 @@
-import { P } from '../theme/palette';
 import {chainPitch} from '../audio/crispSynthEngine';
 import { SfxEngine, type SfxType } from '../audio/sfxEngine';
 import { DT, DIRECTOR } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
 import { getFighter } from '../fighters/registry';
 import { type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
-import { MatchEngine, SURGE_LABELS, isKnockoutFinish, type ArenaSurgeKind, type EngineEvent, type MatchSummary } from '../physics/engine';
+import { MatchEngine, isKnockoutFinish, type EngineEvent, type MatchSummary } from '../physics/engine';
 import { clamp, Rng } from '../physics/rng';
 import { PhysicsCards } from '../render25d/physicsCards';
 import { WorldRenderer } from '../render25d/worldRenderer';
@@ -104,12 +103,12 @@ export class Director {
   private readonly rankA: number | null;
   private readonly rankB: number | null;
   private readonly ranksBefore: Record<string, number>;
-  private bannerSeq = 0;
 
   // Cue bookkeeping (deterministic, frame-based).
   private introCues = new Set<string>();
   private outroCues = new Set<string>();
   private microZoomT = 0;
+  private stampImpactAt = -1;
   private lastHitSfxAt = -10;
   private lastScaleSfxAt = -10;
   private lastSwapSfxAt = -10;
@@ -284,11 +283,6 @@ export class Director {
     return clamp(((x ?? 540) - 540) / 540, -1, 1) * 0.65;
   }
 
-  private addBanner(kind: string, title: string, subtitle: string | undefined, color: string, duration: number): void {
-    // The one combat announcement is a bounded upper-strip surge stamp.
-    this.banners=[{id:++this.bannerSeq,kind,title,subtitle,color,startT:this.timelineT,duration}];
-  }
-
   private setMicro(sec: number): void {
     this.microZoomT = Math.max(this.microZoomT, sec);
   }
@@ -386,6 +380,10 @@ export class Director {
     const zoomBias = 0.08 * clamp(this.microZoomT / 0.28, 0, 1);
     this.renderer.updateCamera(this.engine, dt, { zoomBias });
     this.renderer.juice.update(dt);
+    if (this.stampImpactAt>0&&this.timelineT>=this.stampImpactAt){
+      this.stampImpactAt=-1;
+      this.renderer.juice.addShake(1.0);
+    }
 
     if (this.engine.finished) this.beginKo();
   }
@@ -650,7 +648,14 @@ export class Director {
   }
 
   private bannerForEvent(ev: EngineEvent): void {
-    if(ev.type==='surge_start')this.addBanner('surge_start',SURGE_LABELS[ev.value as ArenaSurgeKind],undefined,P.LIGHT_AQUA,1.2);
+    if(ev.type==='surge_start'){
+      // No flat banner strip: the 30s stamp / later hanging tag is the surge callout.
+      if(this.engine.surgeOrdinal===1){
+        const at=this.timelineT+0.16;
+        this.stampImpactAt=at;
+        if(this.renderer.vfx){this.renderer.vfx.spawn('smoke',300,412,120,0,at,.55);}
+      }
+    }
     if(ev.type==='sudden_death')this.setMicro(.55);
   }
 
@@ -690,14 +695,13 @@ export class Director {
     const loser = this.engine.loserBody;
     const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
     if (this.koFinale) {
-      // True Knockout (0 tiles left): OpenVFX explosion + clash splash, paper flash,
+      // True Knockout (0 tiles left): OpenVFX explosion + clash splash,
       // pool shards, heavy CC0 knockout SFX.
       if (loser) {
         this.renderer.juice.shatter(loser, 22);
         this.renderer.vfx.spawn('explosion', loser.x, loser.y, 350, 0, this.timelineT, .5);
         this.renderer.vfx.spawn('clash', loser.x, loser.y, 300, 0, this.timelineT, .38);
         this.renderer.vfx.spawn('explosion', loser.x, loser.y, 240, 0, this.timelineT + .12, .6);
-        this.renderer.juice.addFlash(0.55);
         this.renderer.juice.addShake(1.6);
       }
       this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 72);

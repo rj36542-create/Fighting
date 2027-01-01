@@ -1,10 +1,9 @@
 import { P, alpha as paintAlpha } from '../theme/palette';
 import { gsap } from 'gsap';
-import { cacheVideo, nativeVideo, recordVideo, recordNativeVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
+import { nativeVideo, recordVideo, recordNativeVideo, saveGallery, shareVideo, videoError, type CachedVideo } from './videoExport';
 import { POWER_LABELS } from '../fighters/powerLabels';
 import { SfxEngine } from '../audio/sfxEngine';
 import { FramePacer, FrameProfiler } from './framePacer';
-import { LiveMatchRecorder } from '../export/liveMatchRecorder';
 import { DT } from '../config/layout';
 import { ensureFontsLoaded } from '../config/typography';
 import { Director, type DirectorResult } from '../director/timeline';
@@ -100,11 +99,10 @@ export class App {
   private raf = 0;
   private pacer=new FramePacer();
   private profiler=new FrameProfiler();
-  private liveRecorder=new LiveMatchRecorder();
-  private liveClip?:Promise<Blob|null>;
-  private btnRec?:HTMLButtonElement;
   private perfLabel?:HTMLElement;
   private perfAt=0;
+  private perfSimAt=0;
+  private perfWallAt=0;
   /** Live FPS + frame-time corner readout. Default OFF, persisted in Settings. */
   private showFps=false;
   private muted = false;
@@ -119,7 +117,12 @@ export class App {
   constructor(root: HTMLElement) {
     this.canvas = h('canvas', { id: 'stage', width: 1080, height: 1920, 'aria-label': 'Arena Chaos battle stage' });
     const resizeBattle=()=>{
-      const dpr=Math.min(window.devicePixelRatio || 1, 1.5);
+      // Android WebView / Capacitor / touch devices: strictly DPR 1.0.
+      // A 390pt-wide phone then fills 390x694 logical pixels instead of
+      // 585x1040 (2.25x fewer fragment writes per frame). Desktop keeps 1.5.
+      const cap=window as unknown as {Capacitor?:{isNativePlatform?:()=>boolean}};
+      const mobile=/Android/i.test(navigator.userAgent)||!!cap.Capacitor?.isNativePlatform?.()||matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints||0)>0;
+      const dpr=mobile?1:Math.min(window.devicePixelRatio || 1, 1.5);
       const width=Math.min(innerWidth,innerHeight*9/16);
       this.canvas.width=Math.floor(width*dpr);this.canvas.height=Math.floor(width*16/9*dpr);
     };
@@ -975,7 +978,6 @@ export class App {
     this.mode = 'match';
     this.paused = false;
     this.pacer.reset();
-    void this.liveRecorder.stop();this.liveRecorder=new LiveMatchRecorder();this.liveClip=undefined;
     this.profiler=new FrameProfiler();
     this.hideMenus();
     this.director = new Director({
@@ -1012,6 +1014,7 @@ export class App {
           koAt,
           winnerSide: this.director.engine.winnerSide,
         };
+        (window as unknown as { __QA_DIRECTOR__?: unknown }).__QA_DIRECTOR__ = this.director;
       }
       this.qaFastForward = 0;
     }
@@ -1032,7 +1035,6 @@ export class App {
   background(hidden:boolean){
     if(this.hidden===hidden)return;
     this.hidden=hidden;this.pacer.reset();
-    if(hidden)this.liveRecorder.pause();else if(!this.paused)this.liveRecorder.resume();
     this.sfx.background(hidden);
     cancelAnimationFrame(this.raf);
     if(!hidden&&this.mode==='match'&&this.director)this.raf=requestAnimationFrame(this.tick);
@@ -1042,32 +1044,25 @@ export class App {
     if(this.hidden||this.mode!=='match'||!this.director||this.director.phase==='finished')return;
     this.raf=requestAnimationFrame(this.tick);
     const steps=this.pacer.advance(ts);
-    if(this.paused||!steps)return;
+    if(this.paused)return;
     const started=performance.now();
     for(let i=0;i<steps&&this.director.phase!==('finished' as string);i++)this.director.stepFrame(DT);
     const simMs=performance.now()-started,renderAt=performance.now();
+    // Always present the current frame, even on a 0-step tick.
     this.ctx.setTransform(1,0,0,1,0,0);this.director.render(this.ctx);
     const boardMs=this.director.renderer.boardMs,vfxMs=Math.max(0,performance.now()-renderAt-boardMs);
-    const recorderMs=this.liveRecorder.submit(ts);
-    this.profiler.record(ts,simMs,boardMs,vfxMs,recorderMs,performance.now()-started);
+    const simT=this.director.timelineT;
+    const wallDt=(ts-this.perfWallAt)/1000,simDt=simT-this.perfSimAt;
+    const simSpeed=wallDt>0.05?simDt/wallDt:1;
+    this.profiler.record(ts,simMs,boardMs,vfxMs,performance.now()-started,simSpeed);
     if(this.perfLabel&&ts>=this.perfAt){
-      this.perfAt=ts+500;const p=this.profiler.latest;
-      this.perfLabel.textContent=`${p.fps.toFixed(0)} FPS · ${p.totalMs.toFixed(1)} ms`;
+      const p=this.profiler.latest;
+      const speed=wallDt>0.05?simDt/wallDt:p.simSpeed;
+      this.perfAt=ts+500;this.perfWallAt=ts;this.perfSimAt=simT;
+      this.perfLabel.textContent=`${p.fps.toFixed(0)} FPS · ${speed.toFixed(2)}×`;
     }
     this.updateControls();
-  };
-
-  private toggleRecording():void {
-    if(this.liveRecorder.active){
-      this.liveClip=this.liveRecorder.stop();this.btnRec?.setAttribute('aria-pressed','false');
-      this.toast('Live clip captured. Save after the match.');return;
-    }
-    try{
-      this.liveRecorder=new LiveMatchRecorder();
-      this.liveRecorder.start(this.canvas,this.sfx);
-      this.btnRec?.setAttribute('aria-pressed','true');this.toast('Recording live at 30 FPS');
-    }catch(e){this.toast(videoError(e));}
-  }
+  }; 
 
   private showControls(): void {
     clear(this.controls);
@@ -1083,18 +1078,17 @@ export class App {
       },
       svgIcon(ICONS.pause, '0 0 24 24', 18),
     );
-    this.btnRec=h('button',{class:'rec-fab',type:'button','aria-pressed':'false',title:'Record live at 30 FPS','aria-label':'Toggle live recording',onClick:()=>this.toggleRecording()},'REC');
-    this.controls.append(this.btnRec,this.btnPause);
+    this.controls.append(this.btnPause);
     this.perfLabel=undefined;
     this.syncPerfLabel();
     this.controls.classList.remove('hidden');
   }
 
-  /** Settings toggle: live FPS + frame-time corner readout, default OFF. */
+  /** Settings toggle: live FPS + sim speed corner readout, default OFF. */
   private syncPerfLabel(): void {
     if (this.showFps) {
       if (!this.perfLabel) {
-        this.perfLabel = h('span', { class: 'frame-perf' }, '-- FPS · -- ms');
+        this.perfLabel = h('span', { class: 'frame-perf' }, '-- FPS · --×');
         this.controls.prepend(this.perfLabel);
       }
     } else if (this.perfLabel) {
@@ -1118,10 +1112,10 @@ export class App {
     if (this.director?.phase === 'finished') return;
     this.paused = !this.paused;
     if (this.paused) {
-      this.liveRecorder.pause();this.showPauseModal();
+      this.showPauseModal();
     } else {
       clear(this.modalRoot);
-      this.pacer.reset();this.liveRecorder.resume();
+      this.pacer.reset();
     }
   }
 
@@ -1139,7 +1133,7 @@ export class App {
       },
       soundLabel(),
     );
-    const fpsLabel = (): string => (this.showFps ? 'FPS COUNTER: ON' : 'FPS COUNTER: OFF');
+    const fpsLabel = (): string => (this.showFps ? 'FPS + SIM SPEED: ON' : 'FPS + SIM SPEED: OFF');
     const fpsBtn = h(
       'button',
       {
@@ -1170,7 +1164,7 @@ export class App {
             type: 'button',
             onClick: () => {
               this.paused = false;
-              this.pacer.reset();this.liveRecorder.resume();
+              this.pacer.reset();
               clear(this.modalRoot);
             },
           },
@@ -1196,7 +1190,6 @@ export class App {
 
   private quitMatch(): void {
     this.exportCancelled = true;
-    void this.liveRecorder.stop();this.liveClip=undefined;
     cancelAnimationFrame(this.raf);
     if (this.resultTimer !== null) {
       window.clearTimeout(this.resultTimer);
@@ -1211,7 +1204,6 @@ export class App {
   }
 
   private onMatchComplete(res: DirectorResult): void {
-    if(this.liveRecorder.active){const capture=this.liveRecorder;this.liveClip=new Promise(resolve=>setTimeout(()=>void capture.stop().then(resolve),80));}
     this.leaderboard = normalizeLeaderboard(res.leaderboardAfter);
     saveLeaderboardToStorage(this.leaderboard);
     this.controls.classList.add('hidden');
@@ -1242,16 +1234,9 @@ export class App {
     const update=(message:string)=>{status.textContent=message;};
     let cached:CachedVideo|undefined;
     const opts=this.director?.opts;
-    const exportVideo=async(share:boolean,live=false)=>{
+    const exportVideo=async(share:boolean)=>{
       this.exportCancelled=false;videoBtn.disabled=true;shareBtn.disabled=true;
       try{
-        if(live&&this.liveClip){
-          const blob=await this.liveClip;
-          if(!blob)throw new Error('Live clip unavailable. Use full replay export instead.');
-          if(nativeVideo){const clip=await cacheVideo(blob,res.matchId+'-clip',update);if(share)await shareVideo(clip);else await saveGallery(clip);update('LIVE CLIP SAVED');}
-          else{const url=URL.createObjectURL(blob);this.downloadUrl(url,res.matchId+'-clip.'+(blob.type==='video/mp4'?'mp4':'webm'));setTimeout(()=>URL.revokeObjectURL(url),10000);update('LIVE CLIP DOWNLOADED');}
-          return;
-        }
         if(!cached){
           const replayOptions={
             defA:getFighter(res.script.meta.fighterA as string)??getStarterFallback(),
@@ -1274,7 +1259,6 @@ export class App {
     };
     videoBtn.addEventListener('click',()=>void exportVideo(false));
     shareBtn.addEventListener('click',()=>void exportVideo(true));
-    const clipBtn=this.liveClip?h('button',{class:'btn btn-ghost',type:'button',onClick:()=>void exportVideo(false,true)},'SAVE LIVE CLIP'):null;
 
     const modal = h(
       'div',
@@ -1292,7 +1276,7 @@ export class App {
           h('span', { class: 'pill' }, `${res.summary.duration.toFixed(1)}s`),
         ),
         h('div', { class: 'section-label' }, 'RECORD & SAVE'),
-        h('div', { class: 'export-actions video-actions' }, videoBtn, ...(nativeVideo?[shareBtn]:[]),...(clipBtn?[clipBtn]:[])),
+        h('div', { class: 'export-actions video-actions' }, videoBtn, ...(nativeVideo?[shareBtn]:[])),
         status,
         h(
           'div',

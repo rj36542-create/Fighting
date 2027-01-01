@@ -22,8 +22,8 @@ export interface ClaimOpts {
   ignoreArmor?: boolean;
 }
 
-/** Inward Lock-In hold after t=75s, in seconds. Constant: no late-match shortcut. */
-export const LOCK_HOLD_SECONDS = 4.0;
+/** Inward Lock-In hold after t=80s, in seconds. Constant: no late-match shortcut. */
+export const LOCK_HOLD_SECONDS = 8.0;
 
 /**
  * Territory-Lock 18x26 square conquest board (468 cells). Supports 1v1 (top/bottom split)
@@ -66,6 +66,7 @@ export class TerritoryGrid {
   readonly cutKind=new Uint8Array(this.total);
   readonly cutDue=new Float64Array(this.total).fill(-1);
   private nextLockWave=0;
+  private nextLockScan=0;
   private nextPoolId = 1;
 
   constructor(_trackFlips = true) {
@@ -79,7 +80,7 @@ export class TerritoryGrid {
 
   reset(sideCount = this.sideCount): void {
     this.sideCount = sideCount;
-    this.locked.fill(0); this.heldSince.fill(0); this.previousOwner.fill(-1); this.changedAt.fill(-Infinity); this.cutSince.fill(-1); this.cutBy.fill(-1); this.cutKind.fill(0); this.cutDue.fill(-1); this.nextLockWave=0;
+    this.locked.fill(0); this.heldSince.fill(0); this.previousOwner.fill(-1); this.changedAt.fill(-Infinity); this.cutSince.fill(-1); this.cutBy.fill(-1); this.cutKind.fill(0); this.cutDue.fill(-1); this.nextLockWave=0; this.nextLockScan=0;
     this.lockedCounts = [0, 0, 0, 0]; this.lockActive = false; this.time = 0; this.flipsThisStep = 0;
     const c = Array<number>(sideCount).fill(0);
     const cx = this.cols / 2;
@@ -377,10 +378,12 @@ export class TerritoryGrid {
   /** Edge-first layers. Snapshot eligibility so an entire board cannot
    * become a solid wall in one tick. Engine vetoes unsafe occupied/cutoff cells. */
   updateLocks(time: number, canLock:(idx:number)=>boolean=()=>true): number {
-    if(!this.lockActive || time+1e-7<this.nextLockWave)return 0;
+    // Hard 4 Hz ceiling on lock scans, on top of the 8s ring hold.
+    if(!this.lockActive || time+1e-7<this.nextLockWave || time+1e-7<this.nextLockScan)return 0;
     this.nextLockWave=time+LOCK_HOLD_SECONDS;
+    this.nextLockScan=time+.25;
     const eligible:number[]=[];
-    // Lock-In hold is a constant 4.0s at every point of the match.
+    // Lock-In hold is a constant 8.0s per inward ring at every point of the match.
     const hold = LOCK_HOLD_SECONDS;
     for(let i=0;i<this.total;i++){
       if(this.locked[i] || this.cutKind[i] || time-this.heldSince[i]<hold-1e-7)continue;

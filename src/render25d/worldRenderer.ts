@@ -5,13 +5,12 @@ import {BoardCache} from './tileAtlas';
 import { drawChains,orbitSprites,victorySweep } from './depthRenderer';
 import { ARENA, ARENA_GRID, VIEW } from '../config/layout';
 import type { ArenaTheme } from '../fighters/types';
-import { BASE_LAUNCH_SPEED, isKnockoutFinish, type MatchEngine } from '../physics/engine';
+import { isKnockoutFinish, type MatchEngine } from '../physics/engine';
 import { clamp } from '../physics/rng';
 import { ArenaArt } from './arenas';
 import { CAMERA_CENTER, Camera } from './camera';
 import { JuiceSystem } from './juice';
 import { drawBeam, drawCrate, drawFighter, drawPillar, drawProjectile } from './spriteStack';
-import { rgbaHex } from './territoryTiles';
 import { drawText } from './text';
 import { getCachedSprite, spriteUrl } from './spriteCache';
 
@@ -83,18 +82,18 @@ export class WorldRenderer {
     // origin, and the frame cannot shake upward into the HUD/stamp strip.
     // Intro and knockout retain their cinematic camera movement.
     // A stable projection keeps the frame, tiles and safe zones pixel-aligned.
-    this.arenaArt.drawBackground(ctx);
+    // ONE full-screen blit: wood frame + board + frontline composite.
+    this.drawTerritoryGrid(ctx, engine);
+    this.boardMs=performance.now()-started;
 
     // Strict arena clip: no sprite, FX or juice can leak outside the board frame.
     const {boardX,boardY,boardW,boardH}=ARENA_GRID;
+    ctx.save();
     ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
     const outer = engine.arena;
-
-    // 2. Square Territory Grid clipped to the arena floor.
-    this.drawTerritoryGrid(ctx, engine);
-    this.boardMs=performance.now()-started;
     if(engine.arenaSurge?.kind==='meteor_burst'){
-      ctx.save();ctx.strokeStyle=P.ROOF_RUST;ctx.lineWidth=12;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=3;ctx.strokeRect(outer.x+6,outer.y+6,outer.w-12,outer.h-12);ctx.restore();
+      const u=(time*.7)%1;
+      this.vfx.draw(ctx,'shockwave',outer.x+outer.w/2,outer.y+outer.h/2,outer.w*1.35,0,u,P.BURNT_ORANGE,Math.sin(Math.PI*u)*.85);
     }
     this.vfx.drawPool(ctx);
     this.drawTrails(ctx, engine, engine.time);
@@ -123,24 +122,11 @@ export class WorldRenderer {
     // 6. Directional telegraph lines & fighter bodies, sorted by y depth.
     const bodies=this.visible; bodies.length=0; for(const b of engine.bodies)if(b.alive)bodies.push(b);bodies.sort(byHeight);
     for (const b of bodies) this.drawTelegraph(ctx, b, time);
-    // Tier-up radial ring on each fighter (replaces the giant POWER DOUBLED banner).
+    // Tier-up burst: pre-made OpenVFX shockwave flipbook (no coded rings).
     for (const b of bodies) {
       if (b.tierPulse <= 0) continue;
       const u = clamp(1 - b.tierPulse / 0.4,0,1);
-      const r = b.radius * b.sizeMult * (1.1 + u * 1.9);
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - u) * 0.9;
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = 10 * (1 - u * 0.6);
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = P.WARM_PAPER;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, r * 0.82, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      this.vfx.draw(ctx,'shockwave',b.x,b.y,b.radius*(4+u*6),0,u,b.color,Math.max(0,1-u)*.9);
     }
     orbitSprites(ctx,engine);
     // 7. Projectiles (arrows, homing boomerangs).
@@ -164,15 +150,7 @@ export class WorldRenderer {
       if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48*(1+.45*Math.max(0,1-b.actionT/.18)),role:'display',weight:400,fill:P.WARM_PAPER,stroke:P.NIGHT_TEAL_DEEP,strokeWidth:7,shadow:{dx:0,dy:3,color:P.LIGHT_AQUA}});
     }
 
-
-
     ctx.restore();
-
-    // 10. Screen-space flash.
-    ctx.save();
-    ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
-    ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
-    if(!engine.finished)this.juice.drawScreen(ctx, W, H);
     ctx.restore();
   }
 
@@ -182,48 +160,32 @@ export class WorldRenderer {
       ctx.save();const r=22+3*Math.sin(time*12);
       ctx.fillStyle=P.GOLD;ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=3;ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.stroke();
-      ctx.strokeStyle=P.GOLD;ctx.lineWidth=4;ctx.beginPath();ctx.arc(o.x,o.y,r+8,-Math.PI/2,-Math.PI/2+Math.PI*2*clamp((o.expires-e.time)/5,0,1));ctx.stroke();
       ctx.restore();
+      const left=clamp((o.expires-e.time)/5,0,1);
+      this.vfx.draw(ctx,'shockwave',o.x,o.y,120+40*(1-left),0,1-left,P.GOLD,.8);
     }
     if(e.overdriveSide!==null)for(const b of e.bodies){
       if(!b.alive||b.side!==e.overdriveSide||b.role!=='primary')continue;
-      ctx.save();ctx.strokeStyle=P.MOON_CREAM;ctx.lineWidth=4;ctx.setLineDash([11,9]);ctx.lineDashOffset=-time*48;
-      ctx.beginPath();ctx.arc(b.x,b.y,b.radius*1.5+5*Math.sin(time*8),0,Math.PI*2);ctx.stroke();ctx.restore();
+      const u=(time*.9+b.uid*.17)%1;
+      this.vfx.draw(ctx,'shockwave',b.x,b.y,b.radius*6.5,0,u,b.color,Math.sin(Math.PI*u)*.8);
     }
   }
 
   /** Crisp fading 2-segment straight-line bounce trail behind each carrier puck
    * center (current position -> latest wall vertex -> previous vertex), with tiny
    * spark dots on the bounce vertices. Own tiles are never painted. */
+  /** Short local motion smear + bounce dust, pre-made flipbooks only.
+   * No coded straight-line trails (zero spiderweb). */
   private drawTrails(ctx: CanvasRenderingContext2D, engine: MatchEngine, time: number): void {
-    ctx.save();
-    ctx.beginPath();ctx.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);ctx.clip();
-    ctx.lineCap='round';ctx.lineJoin='round';
     for(const b of engine.bodies){
-      if(!b.alive||b.trail.length<1)continue;
-      const vertices=b.trail.slice(-2);
-      const pts=[{x:b.x,y:b.y},...vertices.slice().reverse()];
-      const boost=(b.arenaBoost??1)*(b.surgeActive?2:1)*engine.impactMultiplier(b);
-      const grow=clamp(b.baseSpeed/BASE_LAUNCH_SPEED,1,2.4);
-      const bright=1+(grow-1)*.55;
-      ctx.strokeStyle=b.color;
-      for(let i=0;i<pts.length-1;i++){
-        const a=pts[i],c=pts[i+1];
-        const born=vertices[Math.max(0,vertices.length-1-i)]?.t??time;
-        const alpha=Math.max(0,1-(time-born)/.55);
-        if(alpha<=.02)continue;
-        ctx.globalAlpha=Math.min(1,alpha*(boost>1.05?.9:.62)*bright);
-        ctx.lineWidth=2.5+alpha*(5+Math.min(6,Math.log1p(b.baseSpeed/400)*1.6))*Math.min(1.8,boost*bright);
-        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(c.x,c.y);ctx.stroke();
-      }
-      ctx.fillStyle=P.WARM_PAPER;
-      for(const v of vertices){
-        const a=Math.max(0,1-(time-v.t)/.55);
-        if(a<=.02)continue;
-        ctx.globalAlpha=a*.9;ctx.beginPath();ctx.arc(v.x,v.y,3.2,0,Math.PI*2);ctx.fill();
-      }
+      if(!b.alive||!b.trail.length)continue;
+      const v=b.trail[b.trail.length-1];
+      const age=clamp((time-v.t)/.4,0,1);
+      if(age<1)this.vfx.draw(ctx,'smoke',v.x,v.y,70+b.radius*1.4,0,age,'',(1-age)*.5);
+      const tailLen=Math.min(72,b.baseSpeed*.15);
+      this.vfx.draw(ctx,'swing',b.x-Math.cos(b.heading)*tailLen*.45,b.y-Math.sin(b.heading)*tailLen*.45,
+        86+tailLen*1.3,b.heading,(time*2.6+b.uid*.13)%1,b.color,b.surgeActive?.5:.28);
     }
-    ctx.restore();
   }
 
   /** Animated summons: flapping blood bats, streaking arrows, ribbon-trailed glaives, blood orbs. */
@@ -243,8 +205,6 @@ export class WorldRenderer {
         const dir = s.angle + Math.sin(time*19+s.uid)*.12;
         const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
         ctx.save();
-        ctx.strokeStyle=s.hijacked?P.MAGNET:P.VAMPIRE;ctx.lineWidth=3;
-        ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-Math.cos(s.angle)*18,s.y-Math.sin(s.angle)*18);ctx.stroke();
         ctx.globalCompositeOperation='source-over';ctx.translate(s.x,s.y);ctx.rotate(dir+Math.PI/2);
         ctx.scale(sc * flap, sc);
         if(s.mega>1||s.hijacked){}
@@ -269,21 +229,8 @@ export class WorldRenderer {
       }else if(f.kind==='spark'||f.kind==='hijack'||f.kind==='split'||f.kind==='clashStar'){
         this.vfx.draw(ctx,'clash',f.x,f.y,Math.max(68,95*f.size),f.angle||0,u,f.color);
       }else if(f.kind==='imprint'){
-        // Fading board imprint: scorch/crease mark on captured tiles (1.5s).
-        ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
-        ctx.globalAlpha=(1-u)*.18;ctx.fillStyle=f.color;ctx.strokeStyle=P.DEEP_INK;ctx.lineCap='round';
-        if(f.accent===P.BADGE_RED){
-          // Sword slash crease.
-          ctx.lineWidth=7*(1-u*.6);ctx.beginPath();ctx.moveTo(-26*f.size,10*f.size);ctx.lineTo(26*f.size,-10*f.size);ctx.stroke();
-          ctx.lineWidth=3*(1-u*.6);ctx.beginPath();ctx.moveTo(-16*f.size,14*f.size);ctx.lineTo(18*f.size,-2*f.size);ctx.stroke();
-        }else{
-          // Hammer crater / Pulsar wave rings.
-          const r=20*f.size;
-          ctx.beginPath();ctx.ellipse(0,0,r,r*.82,0,0,Math.PI*2);ctx.fill();
-          ctx.lineWidth=3.5*(1-u*.5);ctx.beginPath();ctx.ellipse(0,0,r*1.15,r*.95,0,0,Math.PI*2);ctx.stroke();
-          for(let k=0;k<6;k++){const a=k*Math.PI/3+.3;ctx.beginPath();ctx.moveTo(Math.cos(a)*r*.5,Math.sin(a)*r*.42);ctx.lineTo(Math.cos(a)*r*1.45,Math.sin(a)*r*1.2);ctx.stroke();}
-        }
-        ctx.restore();
+        // Fading board imprint: pre-made OpenVFX sheet, tinted by fighter color.
+        this.vfx.draw(ctx,f.accent===P.BADGE_RED?'slash':'shockwave',f.x,f.y,96*f.size,f.angle||0,u,f.color,.55*(1-u));
       }else if(f.kind==='savedRipple'||f.kind==='evoRing'){
         this.vfx.draw(ctx,'shockwave',f.x,f.y,190*f.size,0,u,f.color);
       }else if(f.kind==='hijackSnap'){
@@ -295,9 +242,14 @@ export class WorldRenderer {
   }
 
   private drawTerritoryGrid(ctx: CanvasRenderingContext2D, engine: MatchEngine): void {
-    this.grid.draw(ctx,engine);
+    // Single full-screen composite blit (wood frame + board + frontline).
+    this.grid.drawScene(ctx,engine,this.arenaArt);
     // True KO only (0 tiles left): Final Count keeps the real final board.
-    if(engine.finished&&isKnockoutFinish(engine)&&this.koAge>=.6)victorySweep(ctx,engine,this.koAge-.6);
+    if(engine.finished&&isKnockoutFinish(engine)&&this.koAge>=.6){
+      const {boardX,boardY,boardW,boardH}=ARENA_GRID;
+      ctx.save();ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
+      victorySweep(ctx,engine,this.koAge-.6);ctx.restore();
+    }
   }
 
   private drawTelegraph(
@@ -310,12 +262,8 @@ export class WorldRenderer {
 
     ctx.save();
     if (b.overclockTimer > 0) {
-      const pulse = 0.55 + 0.45 * Math.sin(time * 16);
-      ctx.strokeStyle = rgbaHex(P.DAGGER, 0.42 + pulse * 0.35);
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius + 13 + pulse * 4, 0, Math.PI * 2);
-      ctx.stroke();
+      const u = (time * 1.6) % 1;
+      this.vfx.draw(ctx, 'shockwave', b.x, b.y, b.radius * 4.2, 0, u, P.DAGGER, Math.sin(Math.PI * u) * 0.9);
     }
 
     const strength = Math.max(b.telegraphRatio, b.aiLocked ? 0.85 : 0);

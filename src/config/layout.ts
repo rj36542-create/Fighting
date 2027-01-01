@@ -50,9 +50,9 @@ export const DIRECTOR = {
   OUTRO_SECONDS: 3.8,
   LEADERBOARD_ENTER_SECONDS: 0.42,
   COMMENT_BAIT_SECONDS: 1.45,
-  /** Lock-In begins at t=75s; Final Count begins at t=110s. */
-  OVERTIME_SECONDS: 75,
-  SUDDEN_DEATH_SECONDS: 110,
+  /** Lock-In begins at t=80s (1:20); Final Count begins at t=145s (2:25). */
+  OVERTIME_SECONDS: 80,
+  SUDDEN_DEATH_SECONDS: 145,
 } as const;
 
 export const ARENA_SURGE = { INTERVAL:30, DURATION:5, WARNING:1.5, FADE:0.25 } as const;

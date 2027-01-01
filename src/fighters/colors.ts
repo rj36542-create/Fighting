@@ -11,10 +11,11 @@ export function matchPalette(defs: {id:string;color:string}[]): {colors:string[]
   const colors:string[]=[],tiles:string[]=[];
   for(const d of defs){
     const count=seen.get(d.id)??0;seen.set(d.id,count+1);
-    const [base,tile]=SIGNATURE_COLORS[d.id]??[d.color,variant(d.color,-.7)];
+    const [base]=SIGNATURE_COLORS[d.id]??[d.color,variant(d.color,-.7)];
     const adjustment=[0,.39,-.35,.67][count]??0;
     colors.push(variant(base,adjustment).toUpperCase());
-    tiles.push(variant(tile,adjustment*.55).toUpperCase());
+    // Rich V1 block palette: full-saturation base (no muddy lip-shadow mix).
+    tiles.push(variant(base,adjustment).toUpperCase());
   }
   return {colors,tiles};
 }

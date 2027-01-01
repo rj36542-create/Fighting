@@ -641,16 +641,6 @@ export class JuiceSystem {
       ctx.restore();
     }
   }
-
-  drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    if (this.flash > 0.004) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.5, this.flash);
-      ctx.fillStyle = this.flashColor;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
-  }
 }
 
 export { easeOutQuad };

@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+const name = process.argv[2], ff = Number(process.argv[3]);
+mkdirSync('exports/qa', { recursive: true });
+const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+page.on('pageerror', (e) => console.log('PAGEERROR', name, e.message));
+await page.goto(`http://127.0.0.1:3022/?mode=director&a=sword&b=dagger&chaos=standard&seed=25&ff=${ff}&pause=1&qa=1`);
+await page.waitForFunction(() => !!window.__QA__, null, { timeout: 30000 });
+await page.waitForTimeout(400);
+const qa = await page.evaluate(() => JSON.parse(JSON.stringify(window.__QA__)));
+await page.screenshot({ path: `exports/qa/${name}.png` });
+console.log(name, ff, JSON.stringify(qa));
+await browser.close();

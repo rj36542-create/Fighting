@@ -20,3 +20,5 @@ android/app/src/main/assets/public/
 
 # Local agent skills (not part of the app)
 .agents/
+
+exports/qa/
