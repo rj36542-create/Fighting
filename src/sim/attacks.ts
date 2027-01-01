@@ -17,7 +17,7 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
   const enemy=(id:number)=>t.owners[id]!==side&&!t.locked[id];
   const push=(id:number,d:number,delay:number,color=b.color,tag:string=kind)=>e.chains.queue.push(id,side,now+delay,d,color,tag);
   const wave=(reach:number,width:number,duration:number,tag:string=kind)=>{
-    const w={...origin,side,kind:tag,start:e.time,angle,reach,width,duration};
+    const w:import("./geometricMath").Wave={...origin,side,kind:tag,start:e.time,angle,reach,width,duration};
     e.chains.waves.push(w);return w;
   };
   const pulse=(rings:number,wait:number,ms:number,color:string,tag:string)=>{
@@ -45,18 +45,21 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
       const w=wave(reach,unit*1.35*boost,reach*.00045+.16);
       crescent(t,w,(id,d)=>push(id,Math.floor(d/unit),d*.45,P.BADGE_RED));
       // Fading slash imprint on the cut tiles.
-      e.spawnFx({kind:'imprint',x:origin.x,y:origin.y,side,angle,life:1.5,size:1.1,color:P.DEEP_INK,accent:P.BADGE_RED});
+      e.spawnFx({kind:'imprint',x:origin.x,y:origin.y,side,angle,life:1.4,size:1.1,color:P.DEEP_INK,accent:P.BADGE_RED});
       break;
     }
     case 'shield':{
       const reach=(3+2*tier)*f;
-      for(const {id,d} of zipper(t,start,side,reach,angle))push(id,d,d*24,P.LIGHT_AQUA);
+      const path=zipper(t,start,side,reach,angle);
+      for(const {id,d} of path)push(id,d,d*24,P.LIGHT_AQUA);
+      wave(reach*unit,unit,(path.length*24+110)/1000).cells=path.map(v=>v.id);
       break;
     }
     case 'wildcard':{
       kit.wildRoll=e.rollWildcard(10+5*Math.floor(h/5),f);
       const cells=bfs(start,enemy,kit.wildRoll);
       for(const {id,d} of cells)push(id,d,d*28,P.WARM_PAPER);
+      wave((1+(cells.at(-1)?.d??0))*unit,unit,((cells.at(-1)?.d??0)*28+140)/1000);
       break;
     }
     case 'hammer':{
@@ -64,7 +67,7 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
       pulse(rings,0,30,P.GOLD,'hammer');
       if(h%4===0){
         pulse(rings+2*f,120,30,P.MOON_CREAM,'pulsar');
-        e.spawnFx({kind:'imprint',x:origin.x,y:origin.y,side,angle,life:1.5,size:1.5,color:P.DEEP_INK,accent:P.MOON_CREAM});
+        e.spawnFx({kind:'imprint',x:origin.x,y:origin.y,side,angle,life:1.4,size:1.5,color:P.DEEP_INK,accent:P.MOON_CREAM});
       }
       break;
     }
@@ -102,7 +105,7 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
     for(const r of e.chains.rays){
       if(r.side===m.side||r.flash>0||Math.hypot(m.x-r.x,m.y-r.y)>m.kit.magnetRadius)continue;
       r.side=m.side;r.vx*=-1;r.vy*=-1;r.flash=.25;r.last=-1;r.vertices.length=0;r.vertices.push({x:r.x,y:r.y});m.kit.hijacks+=r.weight;
-      if(!snapped){snapped=true;e.spawnFx({kind:'hijackSnap',x:r.x,y:r.y,side:m.side,life:.3,size:1,color:m.color,accent:P.DAGGER});}
+      if(!snapped){snapped=true;e.spawnFx({kind:'hijackSnap',x:r.x,y:r.y,side:m.side,life:.15,size:1,color:m.color,accent:P.DAGGER});}
     }
     if(snapped)e.addHitstop(35);
   }

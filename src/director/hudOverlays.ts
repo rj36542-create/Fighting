@@ -7,7 +7,7 @@ import { PALETTE } from '../theme/palette';
 import { getFighter } from '../fighters/registry';
 import type { ChaosRuleDef, FighterDef } from '../fighters/types';
 import type { MatchEngine } from '../physics/engine';
-import { clamp, easeInOutCubic, easeOutBack, easeOutCubic, lerp } from '../physics/rng';
+import { clamp, easeOutCubic, lerp } from '../physics/rng';
 import type { Camera } from '../render25d/camera';
 import type { PhysicsCards } from '../render25d/physicsCards';
 import { drawFighterBadge } from '../render25d/spriteStack';
@@ -319,28 +319,27 @@ export class HudRenderer {
 
   private drawIntroChrome(ctx: CanvasRenderingContext2D, s: HudState, exit: number): void {
     // exit in [0,1): 0 = fully on stage, 1 = gone.
-    const exitE = exit > 0 ? easeInOutCubic(clamp(exit, 0, 1)) : 0;
+    const exitE = exit > 0 ? clamp(exit,0,1)**3 : 0;
     const t = s.introT;
 
     // 1. Top banner slam (0.0s).
     if (t >= 0) {
-      const drop = clamp(t / 0.34, 0, 1);
-      const y = lerp(-170, 150, easeOutBack(drop, 1.35)) - exitE * 420;
+      const drop = clamp(t / 0.28, 0, 1);
+      const y = 150-48*(1-springEase(drop)) - exitE * 420;
       const rot = -0.022 + (1 - drop) * 0.1;
       ctx.save();
       ctx.translate(OUTRO_GEOM.cx, y);
-      ctx.rotate(rot);
+      ctx.rotate(rot);ctx.scale(.9+.1*springEase(drop),.9+.1*springEase(drop));
       ctx.globalAlpha = 1 - exitE * 0.9;
-      drawCard(ctx, -420, -62, 840, 124, 22, { fill: PALETTE.panel, stroke: PALETTE.gold, strokeWidth: 6, shadowColor: P.DEEP_INK, shadowY: 10 });
+      drawCard(ctx, -420, -62, 840, 124, 22, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 6, shadowColor: P.DEEP_INK, shadowY: 10 });
       drawTape(ctx, -380, -56, 96, 28, -0.32, P.WARM_PAPER);
       drawTape(ctx, 380, -56, 96, 28, 0.3, P.WARM_PAPER);
       drawText(ctx, 'CHOOSE WHO WILL WIN', 0, 2, {
         size: 74,
         role: 'display',
-        fill: P.GOLD,
-        stroke: PALETTE.ink,
-        strokeWidth: 11,
-        shadow: { dx: 0, dy: 5, color: PALETTE.ink },
+        fill: P.DEEP_INK,
+        strokeWidth: 0,
+        shadow: null,
         maxWidth: 770,
         minSize: 44,
       });
@@ -377,23 +376,23 @@ export class HudRenderer {
     const cardY = 322;
     const cardW = 468;
     const cardH = 356;
-    const leftLocal = t - 0.5;
-    const rightLocal = t - 0.62;
+    const leftLocal=t;
+    const rightLocal=t;
     if (leftLocal > 0) {
-      const p = springSlide(leftLocal, 0.42);
-      const x = 44 + (1 - p) * -600 - exitE * 700;
+      const p = springSlide(leftLocal,.28);
+      const x = 44 + (1 - p) * -515 - exitE * 700;
       this.drawChallengerCard(ctx, x, cardY, cardW, cardH, {...s.defA,color:s.engine.sideColors[0]}, s.rankA, 'left', lerp(-0.16, -0.03, clamp(p, 0, 1)), 1 - exitE);
     }
     if (rightLocal > 0) {
-      const p = springSlide(rightLocal, 0.42);
-      const x = 568 + (1 - p) * 620 + exitE * 700;
+      const p = springSlide(rightLocal,.28);
+      const x = 568 + (1 - p) * 515 + exitE * 700;
       this.drawChallengerCard(ctx, x, cardY, cardW, cardH, {...s.defB,color:s.engine.sideColors[1]}, s.rankB, 'right', lerp(0.16, 0.03, clamp(p, 0, 1)), 1 - exitE);
     }
 
     // VS badge sits in the 56px gap between both cards, centered at x=540.
-    const vsT = t - 0.96;
+    const vsT=t-.28;
     if (vsT > 0) {
-      const pop = springPop(vsT, 0.26);
+      const pop=2-springEase(clamp(vsT/.27,0,1));
       ctx.save();
       ctx.globalAlpha = clamp(vsT / 0.1, 0, 1) * (1 - exitE);
       ctx.translate(540, 500 - exitE * 300);
@@ -413,13 +412,13 @@ export class HudRenderer {
 
     }
     // 3. PICK NOW! 3... 2... 1... FIGHT! (1.25s → 4.0s, 0.75s beats).
-    const pickT = t - .65;
+    const pickT=t-.55;
     if (pickT > 0) {
       const pop = springPop(pickT, 0.28);
-      const beat = Math.floor(pickT / .5); // 0: 3..., 1: 2..., 2: 1..., 3: FIGHT!
+      const beat = Math.min(3,Math.floor(pickT/.35)); // 0: 3..., 1: 2..., 2: 1..., 3: FIGHT!
       const numStr = beat <= 0 ? '3...' : beat === 1 ? '2...' : beat === 2 ? '1...' : 'FIGHT!';
-      const sinceChange = pickT - beat * .5;
-      const bump = 1 + 0.12 * Math.exp(-sinceChange * 9) * (sinceChange > 0.001 ? 1 : 0);
+      const sinceChange = pickT-beat*.35;
+      const bump = 1+.18*(1-springEase(clamp(sinceChange/.14,0,1)));
       ctx.save();
       ctx.globalAlpha = clamp(pickT / 0.08, 0, 1) * (1 - exitE);
       ctx.translate(OUTRO_GEOM.cx, (s.engine.sideCount>2?925:806) + exitE * 360);
@@ -445,7 +444,7 @@ export class HudRenderer {
   }
 
   private drawIntro(ctx: CanvasRenderingContext2D, s: HudState): void {
-    this.drawIntroChrome(ctx, s, 0);
+    if(s.introT<2.21)this.drawIntroChrome(ctx,s,clamp((s.introT-1.95)/.26,0,1));
   }
 
   private drawChallengerCard(
@@ -552,31 +551,31 @@ export class HudRenderer {
     const margin=28,width=1024,columns=width/e.sideCount;
     // Fixed logical bands shared by live canvas and export. The board starts
     // at y=225; this card never occupies the surge strip or the arena.
-    drawCard(ctx,margin,10,width,126,15,{fill:P.DEEP_INK,stroke:P.DEEP_INK,strokeWidth:4,shadowColor:P.DEEP_INK,shadowY:4});
+    drawCard(ctx,margin,10,width,108,15,{fill:P.DEEP_INK,stroke:P.DEEP_INK,strokeWidth:4,shadowColor:P.DEEP_INK,shadowY:4});
     for(let side=0;side<e.sideCount;side++){
       const def=e.defs[side],b=e.getPrimary(side),left=margin+side*columns,cx=left+columns/2;
       const stage=evolutionStage(b?.evolutionHits??0),buff=e.desperationActive(side);
-      if(side){ctx.fillStyle=P.DEEP_INK;ctx.fillRect(left,24,2,77);}
-      drawFighterBadge(ctx,left+33,36,18,colors[side],def.accent,{emblem:e.liveArchetype(side)});
-      drawText(ctx,def.name,left+57,36,{size:e.sideCount>2?29:34,role:'display',align:'left',fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:columns-83,minSize:16});
+      if(side){ctx.fillStyle=P.DEEP_INK;ctx.fillRect(left,24,2,68);}
+      drawFighterBadge(ctx,left+33,31,18,colors[side],def.accent,{emblem:e.liveArchetype(side)});
+      drawText(ctx,def.name,left+57,31,{size:e.sideCount>2?29:34,role:'display',align:'left',fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:columns-83,minSize:16});
       // Short plain-English power hook right-aligned on the name row, clear of the big % readout.
       if(columns>=380){
-        drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),left+columns-8,35,{size:14,role:'mono',weight:800,fill:withAlpha(colors[side],0.95),align:'right',strokeWidth:0,shadow:null,maxWidth:columns/2-95,minSize:10});
+        drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),left+columns-8,31,{size:14,role:'mono',weight:800,fill:withAlpha(colors[side],0.95),align:'right',strokeWidth:0,shadow:null,maxWidth:columns/2-95,minSize:10});
       }
       for(let i=0;i<stage;i++){
-        ctx.fillStyle=colors[side];ctx.beginPath();ctx.arc(left+columns-16-i*8,53,2.7,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=colors[side];ctx.beginPath();ctx.arc(left+columns-16-i*8,48,2.7,0,Math.PI*2);ctx.fill();
       }
       const value=Math.round(t.pct(side))+'%';
       if(e.finalReveal&&e.finalCountStarted!==null){
         const avg=e.averageCells[side]*clamp((e.time-e.finalCountStarted-3)/1.05,0,1);
-        drawText(ctx,t.counts[side]+' + '+avg.toFixed(1),cx,81,{size:33,role:'mono',weight:800,fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:columns-20,minSize:14});
+        drawText(ctx,t.counts[side]+' + '+avg.toFixed(1),cx,72,{size:33,role:'mono',weight:800,fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:columns-20,minSize:14});
       }else{
-        const valueX=cx-(buff?28:0),used=drawText(ctx,value,valueX,82,{size:e.sideCount>2?53:65,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-(buff?69:12)});
-        if(buff){const x=Math.min(left+columns-51,valueX+measureText(ctx,value,{size:used,role:'display'})/2+9);drawCard(ctx,x-5,69,48,28,7,{fill:P.NIGHT_TEAL_DEEP,stroke:P.MOON_CREAM,strokeWidth:2,shadowY:0});
-          drawText(ctx,'2×',x+19,83,{size:22,role:'mono',weight:800,fill:P.MOON_CREAM,strokeWidth:0,shadow:null});}
+        const valueX=cx-(buff?28:0),used=drawText(ctx,value,valueX,73,{size:e.sideCount>2?53:65,role:'display',fill:hudInk(colors[side]),strokeWidth:0,shadow:null,maxWidth:columns-(buff?69:12)});
+        if(buff){const x=Math.min(left+columns-51,valueX+measureText(ctx,value,{size:used,role:'display'})/2+9);drawCard(ctx,x-5,59,48,28,7,{fill:P.NIGHT_TEAL_DEEP,stroke:P.MOON_CREAM,strokeWidth:2,shadowY:0});
+          drawText(ctx,'2×',x+19,73,{size:22,role:'mono',weight:800,fill:P.MOON_CREAM,strokeWidth:0,shadow:null});}
       }
     }
-    const x=margin+13,y=117,w=width-26,h=10;
+    const x=margin+13,y=103,w=width-26,h=10;
     ctx.save();roundRectPath(ctx,x,y,w,h,5);ctx.clip();
     let offset=x;
     for(let i=0;i<e.sideCount;i++){
@@ -586,22 +585,28 @@ export class HudRenderer {
     ctx.restore();
     const label=e.finalCountStarted!==null?(e.countdown>0?'FINAL · '+e.countdown:'FINAL COUNT'):formatClock(e.time);
     const surgeStrip=!!(e.surgeWarning||e.arenaSurge);
-    drawText(ctx,label,surgeStrip?106:540,surgeStrip?173:153,{size:23,role:'mono',weight:800,fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:400});
+    drawText(ctx,label,surgeStrip?106:540,surgeStrip?164:139,{size:23,role:'mono',weight:800,fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:400});
   }
 
   private drawSurgeStamp(ctx:CanvasRenderingContext2D,s:HudState):void {
     const e=s.engine,warning=e.surgeWarning,active=e.arenaSurge;
-    if(!warning&&!active)return;
+    if(!warning&&!active){
+      if(e.time>=55&&e.time<57.2){
+        drawCard(ctx,340,158,400,39,6,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:3,shadowY:4});
+        drawText(ctx,'LOCK-IN ACTIVE',540,178,{size:27,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null});
+      }
+      return;
+    }
     const remain=warning?warning.start-e.time:active!.end-e.time;
     const title=warning?'SURGE INCOMING':SURGE_LABELS[active!.kind];
     const p=warning?{alpha:1,scale:1,rotation:0,compact:1}:stampPose(e.time-active!.start);
     // Reserve distinct bands: HUD ends at y=140; frame begins y=207.
     // The timer moves to a dedicated left slot while the stamp is visible.
-    const c=clamp(p.compact,0,1),w=765+(510-765)*c,h=49+(36-49)*c;
-    const scale=Math.min(1.035,p.scale);
-    ctx.save();ctx.beginPath();ctx.rect(205,140,855,65);ctx.clip();
-    ctx.translate(635,171);ctx.rotate(p.rotation);ctx.scale(scale,scale);ctx.globalAlpha=clamp(p.alpha,0,1);
-    drawCard(ctx,-w/2,-h/2,w,h,7,{fill:P.MOON_CREAM,stroke:P.DEEP_INK,strokeWidth:4,shadowColor:P.DEEP_INK,shadowY:4});
+    const c=clamp(p.compact,0,1),w=740+(510-740)*c,h=50+(36-50)*c;
+    const scale=Math.min(1.02,p.scale);
+    ctx.save();ctx.beginPath();ctx.rect(205,121,855,86);ctx.clip();
+    ctx.translate(635,164);ctx.rotate(p.rotation);ctx.scale(scale,scale);ctx.globalAlpha=clamp(p.alpha,0,1);
+    drawCard(ctx,-w/2,-h/2,w,h,7,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:3,shadowColor:P.DEEP_INK,shadowY:4});
     // Red ink stripe and tape, with a dark title on cream for phone legibility.
     ctx.fillStyle=P.ROOF_RUST;ctx.fillRect(-w/2+12,-h/2+5,w-24,4);
     for(const side of [-1,1])drawTape(ctx,side*(w/2-17),-h/2+5,39,12,side*.24,P.WARM_PAPER);
@@ -614,22 +619,23 @@ export class HudRenderer {
   private drawKo(ctx: CanvasRenderingContext2D, s: HudState): void {
     const o = s.outro;
     if (!o) return;
-    if(s.koT<.45)return;
-    const t = s.koT-.45;
+    if(s.koT<.95)return;
+    const t=s.koT-.95;
     ctx.save();
     // Dark-neon champion banner, with the actual victory condition.
-    const pop=clamp(springEase(clamp(t/.32,0,1)),0,1.1),color=o.winnerDef.color;
+    const pop=1+.5*(1-springEase(clamp(t/.5,0,1))),color=o.winnerDef.color;
     const reason=s.engine.finishReason==='lock'?'HALF BOARD LOCKED':s.engine.finishReason==='count'?'FINAL COUNT WINNER':s.engine.winnerSide!==null&&s.engine.territory.counts[s.engine.winnerSide]===s.engine.territory.total?'100% TERRITORY CONQUERED':'LAST CORE STANDING';
     ctx.save();ctx.globalAlpha=Math.min(1,pop);ctx.translate(OUTRO_GEOM.cx,830+(1-pop)*30);
     ctx.scale(pop,pop);
-    drawCard(ctx,-445,-177,890,340,30,{fill:P.NIGHT_TEAL_DEEP,stroke:P.DEEP_INK,strokeWidth:7,shadowColor:P.DEEP_INK,shadowY:12});
+    drawCard(ctx,-445,-177,890,340,30,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:3,shadowColor:P.DEEP_INK,shadowY:4});
 
-    ctx.fillStyle=color;ctx.fillRect(-416,-150,832,8);
+    drawTape(ctx,-395,-170,100,28,-.25,P.MOON_CREAM);drawTape(ctx,395,-170,100,28,.25,P.MOON_CREAM);
+    ctx.fillStyle=P.GOLD;ctx.fillRect(-416,-150,832,8);
     ctx.fillStyle=P.WARM_PAPER;ctx.fillRect(-416,138,832,4);
-    drawText(ctx,reason,0,-125,{size:28,role:'mono',weight:800,fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:830});
-    drawText(ctx,'VICTORY',0,-47,{size:100,role:'display',fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:810});
+    drawText(ctx,reason,0,-125,{size:28,role:'mono',weight:800,fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:830});
+    drawText(ctx,'VICTORY',0,-47,{size:100,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:810});
     drawFighterBadge(ctx,-320,65,48,color,o.winnerDef.accent,{emblem:o.winnerDef.archetype});
-    drawText(ctx,o.winnerDef.name,45,55,{size:58,role:'display',fill:P.WARM_PAPER,strokeWidth:0,shadow:null,maxWidth:650});
+    drawText(ctx,o.winnerDef.name,45,55,{size:58,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:650});
     drawText(ctx,o.winnerDef.title.toUpperCase(),45,111,{size:23,role:'mono',weight:800,fill:color,strokeWidth:0,shadow:null,maxWidth:650});
     ctx.restore();
 
@@ -670,7 +676,7 @@ export class HudRenderer {
 
     // Scrim over the world.
     ctx.save();
-    const scrim = P.NIGHT_TEAL_DEEP;ctx.fillStyle = scrim;
+    const scrim = P.NIGHT_TEAL;ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, VIEW.W, VIEW.H);
     ctx.restore();
 
@@ -832,7 +838,6 @@ export class HudRenderer {
     compact = false,
   ): void {
     const isWinner = row.id === o.summary.winnerId;
-    const isLoser = row.id === o.summary.loserId;
     const before = o.rowsBefore.find((r) => r.id === row.id);
     const delta = row.wins - (before?.wins ?? 0);
     const y = cy - h / 2;
@@ -843,7 +848,7 @@ export class HudRenderer {
     const plateH = compact ? h - 12 : h - 4;
     const plateY = compact ? y + 6 : y + 2;
     roundRectPath(ctx, x, plateY, w, plateH, 18);
-    ctx.fillStyle = isWinner ? P.NIGHT_TEAL_DEEP : isLoser ? P.NIGHT_TEAL_DEEP : P.NIGHT_TEAL_DEEP;
+    ctx.fillStyle = P.WARM_PAPER;
     ctx.fill();
     ctx.lineWidth = isWinner ? 4 : 2;
     ctx.strokeStyle = isWinner ? PALETTE.gold : P.DEEP_INK;
@@ -885,16 +890,15 @@ export class HudRenderer {
     const nameSize = drawText(ctx, row.name, nameX, cy - 11, {
       size: compact ? 36 : 38,
       role: 'display',
-      fill: PALETTE.paper,
-      stroke: PALETTE.ink,
-      strokeWidth: 6,
-      shadow: { dx: 0, dy: 3, color: PALETTE.ink },
+      fill: P.DEEP_INK,
+      strokeWidth: 0,
+      shadow: null,
       align: 'left',
       maxWidth: 330,
       minSize: 22,
     });
     if (!compact) {
-      drawText(ctx, row.tag || `STREAK ${row.streak}`, nameX, cy + 24, { size: 21, role: 'ui', weight: 600, fill: withAlpha(PALETTE.paper, 0.62), align: 'left', strokeWidth: 0, shadow: null });
+      drawText(ctx, row.tag || `STREAK ${row.streak}`, nameX, cy + 24, { size: 21, role: 'ui', weight: 600, fill: withAlpha(P.DEEP_INK, 0.8), align: 'left', strokeWidth: 0, shadow: null });
     }
     // Streak flame chip.
     if (row.streak >= 2) {

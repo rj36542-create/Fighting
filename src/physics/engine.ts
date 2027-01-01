@@ -903,6 +903,7 @@ export class MatchEngine {
   /* ------------------------------ FX ------------------------------- */
 
   private addFx(part: Partial<EngineFx> & { kind: FxKind; x: number; y: number }): void {
+    if(part.kind==='imprint'){let count=0,old=-1;for(let i=0;i<this.fx.length;i++)if(this.fx[i].kind==='imprint'){if(old<0)old=i;count++;}if(count>=16){this.fxPool.push(this.fx.splice(old,1)[0]);}}
     if(part.kind==='spark'){
       const sparks=this.fx.filter(f=>f.kind==='spark');
       if(sparks.length>=2){const old=sparks[0];this.fx.splice(this.fx.indexOf(old),1);this.fxPool.push(old);}
@@ -1044,7 +1045,7 @@ export class MatchEngine {
       this.desperationUntil[side]=this.time+DESPERATION_SECONDS;
       if(this.clutchSide===null){this.clutchSide=side;this.clutchTime=this.time;this.clutchHp=this.territory.pct(side);}
       if(this.lastStandSide===null&&side<2){this.lastStandSide=side as 0|1;this.lastStandTime=this.time;}
-      this.addFx({kind:'clutchBurst',x:core.x,y:core.y,side,life:.45,size:1.7,color:core.color,accent:P.GOLD});
+      this.addFx({kind:'clutchBurst',x:core.x,y:core.y,side,life:.16,size:1.7,color:core.color,accent:P.GOLD});
       this.emit({type:'last_stand',side,uid:core.uid,x:core.x,y:core.y});
       this.emit({type:'clutch',side,uid:core.uid,x:core.x,y:core.y,value:String(DESPERATION_SECONDS)});
     }
@@ -1281,7 +1282,7 @@ export class MatchEngine {
     b.x=sx/pick.length;b.y=sy/pick.length;
     b.heading=Math.atan2(ARENA.y+ARENA.h/2-b.y,ARENA.x+ARENA.w/2-b.x);
     const c=CELLS[pick[0]].center;
-    this.addFx({kind:'savedRipple',x:c.x,y:c.y,side,life:.5,size:2.2,color:P.WARM_PAPER,accent:P.GOLD});
+    this.addFx({kind:'savedRipple',x:c.x,y:c.y,side,life:.22,size:2.2,color:P.WARM_PAPER,accent:P.GOLD});
     this.addFx({kind:'ring',x:b.x,y:b.y,side,life:.35,size:1.6,color:b.color,accent:P.WARM_PAPER});
     return true;
   }
@@ -1428,7 +1429,7 @@ export class MatchEngine {
         for(const n of main)if(t.cutKind[n]){if(t.cutKind[n]===2){saved++;t.reconnectTimers[n]=.34;}t.clearCut(n);}
         if(saved){
           // White-gold SAVED pulse ripple rushing across the rescued tiles.
-          this.addFx({kind:'savedRipple',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.5,size:2.4,value:saved,color:P.WARM_PAPER,accent:P.GOLD});
+          this.addFx({kind:'savedRipple',x:CELLS[idx].center.x,y:CELLS[idx].center.y,side,life:.22,size:2.4,value:saved,color:P.WARM_PAPER,accent:P.GOLD});
           this.emit({type:'supply_reconnect',side,damage:saved,x:CELLS[idx].center.x,y:CELLS[idx].center.y});
         }
       }
@@ -1463,7 +1464,7 @@ export class MatchEngine {
         t.clearCut(i);
       }
       if(saved&&core){
-        this.addFx({kind:'savedRipple',x:core.x,y:core.y,side,life:.5,size:2.4,value:saved,color:P.WARM_PAPER,accent:P.GOLD});
+        this.addFx({kind:'savedRipple',x:core.x,y:core.y,side,life:.22,size:2.4,value:saved,color:P.WARM_PAPER,accent:P.GOLD});
         this.emit({type:'supply_reconnect',side,damage:saved,x:core.x,y:core.y});
       }
       for(let idx=0;idx<t.total;idx++){
@@ -1724,7 +1725,7 @@ export class MatchEngine {
         const ix = (a.x + c.x) / 2, iy = (a.y + c.y) / 2;
         this.addHitstop(HITSTOP_CLASH_MS);
         // Sharp 4-point comic-ink star burst + white shock ring at the impact point.
-        this.addFx({ kind: 'clashStar', x: ix, y: iy, side: a.side, angle: Math.atan2(ny, nx), life: 0.32, size: 1.35, color: P.WARM_PAPER, accent: P.GOLD });
+        this.addFx({ kind: 'clashStar', x: ix, y: iy, side: a.side, angle: Math.atan2(ny, nx), life: 0.18, size: 1.35, color: P.WARM_PAPER, accent: P.GOLD });
         this.addFx({ kind: 'ring', x: ix, y: iy, side: a.side, life: 0.26, size: 1.5, color: P.WARM_PAPER, accent: P.GOLD });
         this.emit({ type: 'clash', side: a.side, otherSide: c.side, uid: a.uid, x: ix, y: iy, damage: (this.hits[a.side] ?? 0) + (this.hits[c.side] ?? 0) });
       }
@@ -1735,7 +1736,7 @@ export class MatchEngine {
     if (b.role !== 'primary') {this.emit({type:'wall_bounce',side:b.side,uid:b.uid,x:b.x,y:b.y});return;}
     const arch = this.effectiveArchetype(b);
     if (arch === 'bow') {
-      b.actionKind='draw';b.actionT=0;b.actionDur=.24;
+      b.actionKind='draw';b.actionT=0;b.actionDur=.305;
       b.kit.bounces++;
       this.fireVolley(b);
     }
@@ -1754,7 +1755,7 @@ export class MatchEngine {
       for(const {id,d} of bfs(br*t.cols+bc,i=>t.owners[i]!==b.side&&!t.locked[i],weight))
         this.chains.queue.push(id,b.side,this.time*1000+d*24,d,b.color,'clone');
       this.hits[b.side]=(this.hits[b.side]??0)+1;
-      b.actionKind='pulse';b.actionT=0;b.actionDur=.2;
+      b.actionKind='pulse';b.actionT=0;b.actionDur=.305;
       this.emit({type:'hit',side:b.side,uid:b.uid,x:p.x,y:p.y,kind:'melee'});
       if(--b.durability<=0)this.popBody(b);
       return;
@@ -1783,14 +1784,14 @@ export class MatchEngine {
     const stage=evolutionStage(b.evolutionHits);
     if(stage>oldStage){
       this.emit({type:'evolution',side,uid:b.uid,x:b.x,y:b.y,value:String(stage),label:EVOLUTION_STAGES[stage]});
-      b.tierPulse=.4;
+      b.tierPulse=.32;
       // 0.35s upward cardstock aura ring on the weapon itself.
-      this.addFx({kind:'evoRing',x:b.x,y:b.y,side,angle:b.weaponAngle,life:.35,size:1.5+stage*.22,value:stage,color:b.color,accent:P.WARM_PAPER});
+      this.addFx({kind:'evoRing',x:b.x,y:b.y,side,angle:b.weaponAngle,life:.32,size:1.5+stage*.22,value:stage,color:b.color,accent:P.WARM_PAPER});
       if(stage===3)this.addHitstop(HITSTOP_EVOLUTION_MS);
     }
     this.noteHit(side,b);
     const pose:Partial<Record<Archetype,string>>={hammer:'slam',sword:'lunge',clone:'pulse',vampire:'slash',shield:'bash',bow:'draw',laser:'recoil',boomerang:'fling',poison:'bite',dagger:'flurry'};
-    b.actionKind=pose[arch]??'pulse';b.actionT=0;b.actionDur=arch==='hammer'?.34:.27;
+    b.actionKind=pose[arch]??'pulse';b.actionT=0;b.actionDur=.305;
     if(arch==='bow'){kit.bounces++;this.fireVolley(b);return;}
     if(arch==='vampire'){
       if(kit.hitCount%3===0)kit.batCount++;
@@ -1801,7 +1802,7 @@ export class MatchEngine {
       this.addHitstop(HITSTOP_HAMMER_MS);
       this.addFx({kind:'crack',x:ix,y:iy,side,angle:ang,life:.38,size:1.2,color:b.color,accent:P.GOLD});
       // Fading crater imprint on the captured tiles.
-      this.addFx({kind:'imprint',x:ix,y:iy,side,angle:ang,life:1.5,size:1.25,color:P.DEEP_INK,accent:P.GOLD});
+      this.addFx({kind:'imprint',x:ix,y:iy,side,angle:ang,life:1.4,size:1.25,color:P.DEEP_INK,accent:P.GOLD});
     }
     const projectile=arch==='laser'||arch==='boomerang';
     this.emit({type:projectile?'shoot':'hit',side,uid:b.uid,x:ix,y:iy,kind:arch==='hammer'?'slam':projectile?arch:'melee',heavy:arch==='hammer'});
@@ -2140,7 +2141,7 @@ export class MatchEngine {
     magnet.kit.hijacks+=s.mega;
     this.addFx({ kind: 'hijack', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: P.DAGGER, accent: P.MOON_CREAM });
     // Electric polarity-swap ring snap + 35ms freeze.
-    this.addFx({ kind: 'hijackSnap', x: s.x, y: s.y, side: magnet.side, life: 0.3, size: 1, color: magnet.color, accent: P.DAGGER });
+    this.addFx({ kind: 'hijackSnap', x: s.x, y: s.y, side: magnet.side, life: 0.15, size: 1, color: magnet.color, accent: P.DAGGER });
     this.addHitstop(HITSTOP_HIJACK_MS);
     this.emit({ type: 'reflect', side: magnet.side, otherSide: oldSide, uid: magnet.uid, x: s.x, y: s.y, kind: s.kind });
     const speed=Math.hypot(s.vx,s.vy)||520;

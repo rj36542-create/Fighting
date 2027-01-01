@@ -79,7 +79,7 @@ export class WorldRenderer {
     // Lock the live tabletop projection: all layers use the same arena
     // origin, and the frame cannot shake upward into the HUD/stamp strip.
     // Intro and knockout retain their cinematic camera movement.
-    if(engine.time===0||engine.finished)this.camera.apply(ctx);
+    // A stable projection keeps the frame, tiles and safe zones pixel-aligned.
     this.arenaArt.drawBackground(ctx);
 
     // Strict arena clip: no sprite, FX or juice can leak outside the board frame.
@@ -156,8 +156,8 @@ export class WorldRenderer {
     for (const b of bodies) {
       // The weapon pivot belongs to the simulation point. The arena clip
       // trims edge-reaching blades and trails without shifting their anchor.
-      drawFighter(ctx,b,time);
-      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48,role:'display',weight:800,fill:P.WARM_PAPER,stroke:P.NIGHT_TEAL_DEEP,strokeWidth:7,shadow:{dx:0,dy:3,color:P.LIGHT_AQUA}});
+      drawFighter(ctx,b,time,engine.time===0?time:undefined);
+      if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:48*(1+.45*Math.max(0,1-b.actionT/.18)),role:'display',weight:400,fill:P.WARM_PAPER,stroke:P.NIGHT_TEAL_DEEP,strokeWidth:7,shadow:{dx:0,dy:3,color:P.LIGHT_AQUA}});
     }
 
 
@@ -225,13 +225,13 @@ export class WorldRenderer {
       const tile=cellAt(s.x,s.y);
       if(tile>=0&&this.batBuckets[tile+s.side*CELLS.length]++>=2)continue;
       if (s.kind === 'bat') {
-        const spr = getCachedSprite(spriteUrl('projectiles', 'bat'));
+        const spr = getCachedSprite(spriteUrl('weapons','vampire_bat'));
         if (!spr) continue;
-        const flap = 0.55 + 0.45 * Math.abs(Math.sin(time * 24));
+        const flap = 0.45 + 0.55 * Math.abs(Math.sin(time * 24));
         const dir = s.angle + Math.sin(time*19+s.uid)*.12;
         const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
         ctx.save();
-        ctx.strokeStyle=s.hijacked?P.LIGHT_AQUA:P.BADGE_RED;ctx.lineWidth=3;
+        ctx.strokeStyle=s.hijacked?P.MAGNET:P.VAMPIRE;ctx.lineWidth=3;
         ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x-Math.cos(s.angle)*18,s.y-Math.sin(s.angle)*18);ctx.stroke();
         ctx.globalCompositeOperation='source-over';ctx.translate(s.x,s.y);ctx.rotate(dir+Math.PI/2);
         ctx.scale(sc * flap, sc);
@@ -269,7 +269,7 @@ export class WorldRenderer {
       }else if(f.kind==='imprint'){
         // Fading board imprint: scorch/crease mark on captured tiles (1.5s).
         ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
-        ctx.globalAlpha=(1-u)*.42;ctx.fillStyle=f.color;ctx.strokeStyle=f.accent;ctx.lineCap='round';
+        ctx.globalAlpha=(1-u)*.18;ctx.fillStyle=f.color;ctx.strokeStyle=P.DEEP_INK;ctx.lineCap='round';
         if(f.accent===P.BADGE_RED){
           // Sword slash crease.
           ctx.lineWidth=7*(1-u*.6);ctx.beginPath();ctx.moveTo(-26*f.size,10*f.size);ctx.lineTo(26*f.size,-10*f.size);ctx.stroke();
@@ -285,7 +285,7 @@ export class WorldRenderer {
       }else if(f.kind==='clashStar'){
         // Sharp 4-point comic-ink star burst with cream edge at the impact point.
         ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
-        const R=(20+u*30)*f.size,rin=R*.26;
+        const R=44*f.size*(u<.4?.3+.95*u/.4:1.25*(1-u)/.6),rin=R*.26;
         ctx.globalAlpha=Math.min(1,(1-u)*1.4);
         ctx.beginPath();
         for(let k=0;k<8;k++){const a=k*Math.PI/4,rr=k%2?rin:R;const px=Math.cos(a)*rr,py=Math.sin(a)*rr;if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
@@ -333,7 +333,7 @@ export class WorldRenderer {
 
   private drawTerritoryGrid(ctx: CanvasRenderingContext2D, engine: MatchEngine): void {
     this.grid.draw(ctx,engine);
-    if(engine.finished)victorySweep(ctx,engine,this.koAge);
+    if(engine.finished&&this.koAge>=.45)victorySweep(ctx,engine,this.koAge-.45);
   }
 
   private drawTelegraph(

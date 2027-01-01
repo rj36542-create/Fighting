@@ -1,3 +1,4 @@
+import {paperGrainPattern} from './paper';
 import { P } from '../theme/palette';
 import { FONT } from '../config/typography';
 
@@ -166,7 +167,7 @@ export function drawCard(
 ): void {
   const sw = opts.strokeWidth ?? 5;
   const sx = opts.shadowX ?? (opts.shadowY===0?0:4);
-  const sy = opts.shadowY===0?0:6;
+  const sy = opts.shadowY===0?0:4;
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
   if (sy !== 0 || sx !== 0) {
@@ -177,6 +178,7 @@ export function drawCard(
   roundRectPath(ctx, x, y, w, h, r);
   ctx.fillStyle = opts.fill;
   ctx.fill();
+  if(opts.fill===P.WARM_PAPER){ctx.save();ctx.clip();const grain=paperGrainPattern(ctx);if(grain){ctx.globalAlpha*=.05;ctx.fillStyle=grain;ctx.fillRect(x,y,w,h);}ctx.restore();}
   if (sw > 0) {
     ctx.lineWidth = sw;
     ctx.strokeStyle = opts.stroke ?? P.DEEP_INK;

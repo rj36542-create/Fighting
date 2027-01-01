@@ -24,7 +24,7 @@ export function slab(c:C){
   c.restore();
 }
 function stroke(c:C,color:string,width:number){
-  c.strokeStyle=color;c.lineWidth=width;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=width*.32;c.stroke();
+  c.strokeStyle=P.DEEP_INK;c.lineWidth=width+3;c.stroke();c.strokeStyle=color;c.lineWidth=width;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=width*.32;c.stroke();
 }
 const waveCount=new Uint8Array(4);
 const visibleRays:MatchEngine["chains"]["rays"]=[];
@@ -47,15 +47,20 @@ export function drawChains(c:C,e:MatchEngine){
         c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);
         c.strokeStyle=paintAlpha(P.BADGE_RED,0.2667);c.lineWidth=width*2.5;c.stroke();stroke(c,P.BADGE_RED,width);
       }
+    }else if(w.kind==='shield'&&w.cells){
+      const count=Math.min(w.cells.length,Math.floor(age/.024)+1);
+      c.beginPath();for(let j=Math.max(0,count-8);j<count;j++){
+        const pos=CELLS[w.cells[j]].center;if(j===Math.max(0,count-8))c.moveTo(pos.x,pos.y);else c.lineTo(pos.x,pos.y);
+      }stroke(c,P.LIGHT_AQUA,9);
     }else if(w.kind==='magnet'){
       for(let j=0;j<4;j++){
         c.beginPath();c.moveTo(w.x,w.y);
         for(let q=1;q<=9;q++){const a=j*Math.PI/2+u*4+Math.sin(q*41+age*80)*.14;const r=w.reach*(1-u)*q/9;c.lineTo(w.x+r*Math.cos(a),w.y+r*Math.sin(a));}
-        stroke(c,j%2?P.BADGE_RED:P.DAGGER,3);
+        stroke(c,j%2?P.BADGE_RED:P.MAGNET,4);
       }
     }else{
       const delay=w.kind==='poison'?.35:w.kind==='pulsar'?.12:0;
-      const radius=age<delay?13+4*Math.sin(age*40):Math.max(2,(age-delay)/(w.kind==='poison'?.028:.03)*e.territory.tileW);
+      const radius=age<delay?13+4*Math.sin(age*40):Math.min(w.reach+e.territory.tileW,Math.max(2,(age-delay)/(w.kind==='poison'||w.kind==='wildcard'?.028:.03)*e.territory.tileW));
       if(w.kind==='hammer'||w.kind==='pulsar'){
         // Layered die-cut shockwave. Keep a substantial ribbon thickness
         // while fading; no hairline wire circles or real-time blur.
@@ -68,7 +73,7 @@ export function drawChains(c:C,e:MatchEngine){
         c.strokeStyle=P.MOON_CREAM;c.lineWidth=width*.38;c.stroke();
       }else{
         c.beginPath();c.arc(w.x,w.y,radius,0,Math.PI*2);
-        stroke(c,w.kind==='poison'?P.CLONE:P.GOLD,5);
+        if(w.kind==='poison'&&age<delay){c.fillStyle=P.POISON;c.fill();}stroke(c,w.kind==='poison'?P.POISON:w.kind==='wildcard'?P.WILDCARD:P.GOLD,5);
       }
     }
     c.restore();
@@ -93,7 +98,7 @@ export function drawChains(c:C,e:MatchEngine){
     for(let i=0;i<rays.length;i+=step){
       const r=rays[i];c.save();
       c.fillStyle=P.WARM_PAPER;
-      for(let j=Math.max(1,r.vertices.length-2);j<r.vertices.length;j++){const v=r.vertices[j];c.fillRect(v.x-4,v.y-4,8,8);}c.translate(r.x,r.y);c.shadowColor=r.flash?P.LIGHT_AQUA:color;
+      for(let j=Math.max(1,r.vertices.length-2);j<r.vertices.length;j++){const v=r.vertices[j];c.beginPath();c.moveTo(v.x,v.y-6);c.lineTo(v.x+6,v.y);c.lineTo(v.x,v.y+6);c.lineTo(v.x-6,v.y);c.closePath();c.fill();}c.translate(r.x,r.y);
       const sprite=r.kind==='laser'||r.kind==='reversed'?null:getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
       if(sprite){
         const size=r.kind==='shard'?36:47;
@@ -111,7 +116,7 @@ export function orbitSprites(c:C,e:MatchEngine){
     const sprite=getCachedSprite(spriteUrl('weapons','boomerang'));if(!sprite)continue;
     for(let i=0;i<n;i+=Math.ceil(n/45)){
       const a=orbit(i,n,e.time);c.save();c.translate(b.x+34*Math.cos(a),b.y+34*Math.sin(a));
-      c.rotate(a+e.time*9);c.shadowColor=P.GOLD;c.drawImage(sprite,-15,-15,30,30);c.restore();
+      c.rotate(a+e.time*9);c.drawImage(sprite,-15,-15,30,30);c.restore();
     }
   }
 }

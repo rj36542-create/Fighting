@@ -82,7 +82,7 @@ export interface Ray extends Point {
   speed:number;weight:number;kind:RayKind;side:number;vx:number;vy:number;remaining:number;bounces:number;
   vertices:Point[];step:number;last:number;flash:number;age:number;
 }
-export interface Wave extends Point {kind:string;side:number;start:number;angle:number;reach:number;width:number;duration:number}
+export interface Wave extends Point {kind:string;side:number;start:number;angle:number;reach:number;width:number;duration:number;cells?:number[]}
 export function crescentPoint(w:Wave,dist:number,q:number){
   // Quadratic Bezier in local coordinates, with a forward control point.
   const lateral=(2*q-1)*w.width;

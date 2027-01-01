@@ -43,8 +43,8 @@ export function drawContactShadow(ctx: CanvasRenderingContext2D, x: number, y: n
   ctx.restore();
 }
 
-export function drawWeapon(ctx:CanvasRenderingContext2D,body:FighterBody,time:number):void {
-  drawAnimatedWeapon(ctx,body,time);
+export function drawWeapon(ctx:CanvasRenderingContext2D,body:FighterBody,time:number,introT?:number):void {
+  drawAnimatedWeapon(ctx,body,time,introT);
 }
 
 /* Fighters: cached 2.5D SVG token + weapon + shield/status FX         */
@@ -73,8 +73,8 @@ export function drawFighterBadge(
   void accent;
 }
 
-export function drawFighter(ctx:CanvasRenderingContext2D,body:FighterBody,time:number):void {
-  if(body.alive)drawAnimatedWeapon(ctx,body,time);
+export function drawFighter(ctx:CanvasRenderingContext2D,body:FighterBody,time:number,introT?:number):void {
+  if(body.alive)drawAnimatedWeapon(ctx,body,time,introT);
 }
 
 /* Projectiles, beams, pillars, crate                                  */
