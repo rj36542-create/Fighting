@@ -1,4 +1,4 @@
-import { P, alpha as paintAlpha } from '../theme/palette';
+import { P, mix, alpha as paintAlpha } from '../theme/palette';
 import {SIGNATURE_COLORS} from '../fighters/colors';
 import {ARENA_GRID as G} from '../config/layout';
 import {CELLS} from '../physics/boardGeometry';
@@ -14,8 +14,8 @@ const Face= {
   LOCKED_WALL:TileFace.LOCKED_WALL,
 };
 const cream=P.WARM_PAPER, ink=P.DEEP_INK;
-const S=G.cellW,H=G.cellH,W=G.cols;
-const LIP=4.5,RIM=1.5;
+const S=G.cellSize,H=G.cellSize,W=G.cols;
+const LIP=2.5,RIM=1.5;
 const atlas=new Map<string,HTMLCanvasElement>();
 const templates=new Map<TileFace,HTMLImageElement>();
 let boot:Promise<void>|undefined;
@@ -53,30 +53,31 @@ function sheet(color:string,dark:string){
   const key=color+'|'+dark,cached=atlas.get(key);if(cached)return cached;
   const cv=document.createElement('canvas');cv.width=S*5;cv.height=H;
   const c=cv.getContext('2d')!;
+  const fortress=mix(dark,P.DEEP_INK,.58);
   function box(x:number,y:number,w:number,h:number,r:number,fill:string){
     c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();
   }
   for(let k=0;k<5;k++){
     c.save();c.translate(k*S,0);
     c.fillStyle=ink;c.fillRect(0,0,S,H);
-    box(.65,.65,S-1.3,H-1.3,3.5,dark);
-    box(.65,.65,S-1.3,H-LIP,3.5,paintAlpha(P.WARM_PAPER,0.5843));
-    box(RIM,RIM,S-2.4,H-LIP-RIM,2.8,k===Face.LOCKED_WALL?dark:color);
+    box(.75,.75,S-1.5,H-1.5,3.5,dark);
+    box(.75,.75,S-1.5,H-LIP,3.5,P.MOON_CREAM);
+    box(RIM+.75,RIM+.75,S-3.0,H-LIP-RIM-1.5,2.8,k===Face.LOCKED_WALL?fortress:color);
     c.save();c.clip();const g=paperGrainPattern(c);
     if(g){c.globalAlpha=.05;c.fillStyle=g;c.fillRect(0,0,S,H);}c.restore();
 
     const template=templates.get(k===Face.FLIP_FLASH?Face.NORMAL:k);
     if(template){
-      c.drawImage(makeTinted(template,k===Face.LOCKED_WALL?dark:color),0,0);
+      c.drawImage(makeTinted(template,k===Face.LOCKED_WALL?fortress:color),0,0);
     }
     if(k===Face.ARMORED&&!template){
       c.strokeStyle=P.LIGHT_AQUA;c.lineWidth=1.7;c.strokeRect(6,6,S-12,H-14);
-      c.fillStyle=P.WARM_PAPER;
+      c.fillStyle=P.DEEP_INK;
       for(const x of [8,S-11])for(const y of [8,H-14])c.fillRect(x,y,3,3);
     }else if(k===Face.LOCKED_WALL&&!template){
       // Recessed dark cardstock plate with a lit bevel and four inset bolts.
       box(4,4,S-8,H-10,3,paintAlpha(P.DEEP_INK,0.5333));
-      box(6,6,S-12,H-14,2.5,dark);
+      box(6,6,S-12,H-14,2.5,fortress);
       c.strokeStyle=paintAlpha(P.WARM_PAPER,0.2667);c.lineWidth=1.5;c.beginPath();
       c.moveTo(7,H-10);c.lineTo(7,7);c.lineTo(S-7,7);c.stroke();
       c.strokeStyle=paintAlpha(P.DEEP_INK,0.6667);c.beginPath();
@@ -117,6 +118,8 @@ export class BoardCache {
   private keys=new Int16Array(CELLS.length).fill(-1);
   private outlines=new Path2D();
   private flashes=new Uint16Array(28);
+  private lockAt=new Float32Array(CELLS.length).fill(-1);
+  private cutPaths=[new Path2D(),new Path2D()];
   private layer:C;
   private match?:MatchEngine;
   private tiles:HTMLCanvasElement[]=[];
@@ -133,7 +136,7 @@ export class BoardCache {
   draw(c:C,e:MatchEngine){
     const t=e.territory;
     if(this.match!==e){
-      this.match=e;this.keys.fill(-1);
+      this.match=e;this.keys.fill(-1);this.lockAt.fill(-1);
       this.tiles=e.sideColors.map((color,i)=>sheet(color,e.sideTiles[i]));
     }
     let changed=false;this.activePops=0;
@@ -141,12 +144,13 @@ export class BoardCache {
       const face=t.locked[i]?Face.LOCKED_WALL:t.cutSince[i]>=0?Face.UNSTABLE_CUT:t.armor[i]>1?Face.ARMORED:Face.NORMAL;
       const key=t.owners[i]*5+face;
       if(key!==this.keys[i]){
+        if(this.keys[i]>=0&&face===Face.LOCKED_WALL&&this.keys[i]%5!==Face.LOCKED_WALL)this.lockAt[i]=e.time;
         if(Math.floor(this.keys[i]/5)!==t.owners[i])changed=true;
         this.dirtyCells.add(i);this.keys[i]=key;
       }
       // Locked faces are permanent: never cover them with a transient
       // capture animation. Reconnection uses the same tile-centered flash.
-      if(!t.locked[i]&&(t.flipTimers[i]>0||t.reconnectTimers[i]>.23)&&this.activePops<28)
+      if(((!t.locked[i]&&(t.flipTimers[i]>0||t.reconnectTimers[i]>0))||(this.lockAt[i]>=0&&e.time-this.lockAt[i]<.14))&&this.activePops<28)
         this.flashes[this.activePops++]=i;
     }
     this.redraws=this.dirtyCells.size;
@@ -166,16 +170,28 @@ export class BoardCache {
     }
     c.save();c.beginPath();c.rect(G.boardX,G.boardY,G.boardW,G.boardH);c.clip();
     c.drawImage(this.boardCache,G.boardX,G.boardY,G.boardW,G.boardH);this.blits++;
+    // Only two batched cut paths; pulsing does not invalidate the board cache.
+    if(t.cutSince.some(v=>v>=0)){
+      this.cutPaths[0]=new Path2D();this.cutPaths[1]=new Path2D();
+      for(let i=0;i<t.total;i++)if(t.cutSince[i]>=0&&!t.locked[i]){
+        const p=CELLS[i].center;
+        this.cutPaths[e.time-t.cutSince[i]>=2.2?1:0].rect(p.x-S/2+3,p.y-H/2+3,S-6,H-6);
+      }
+      c.save();c.setLineDash([5,4]);c.lineWidth=2.5;
+      for(let k=0;k<2;k++){c.strokeStyle=P.BADGE_RED;c.globalAlpha=.4+.6*(.5+.5*Math.sin(e.time*Math.PI*2*(k?8:4)));c.stroke(this.cutPaths[k]);}
+      c.restore();
+    }
     for(let k=0;k<this.activePops;k++){
       const i=this.flashes[k],p=CELLS[i].center;
-      const f=Math.min(1,Math.max(t.flipTimers[i]/FLIP_TIME,(t.reconnectTimers[i]-.23)/.11));
-      // Small filled slap-pop at the real cell, never a detached square.
-      const scale=1+.08*f*f,w=S*scale,h=H*scale,x=p.x-w/2,y=p.y-h/2;
-      c.save();c.globalAlpha=f*.38;c.fillStyle=P.DEEP_INK;c.fillRect(x+2,y+2,w,h);c.restore();
+      const locking=t.locked[i]!==0;
+      const f=Math.min(1,locking?1-(e.time-this.lockAt[i])/.14:Math.max(t.flipTimers[i]/FLIP_TIME,t.reconnectTimers[i]/.22));
+      const scale=1+(locking?.15:.13)*f*f,w=S*scale,h=H*scale,x=p.x-w/2,y=p.y-h/2;
+      c.save();c.globalAlpha=f*.5;c.fillStyle=P.DEEP_INK;c.fillRect(x+2,y+2,w,h);c.restore();
       c.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S,0,S,H,x,y,w,h);
-      c.save();c.globalAlpha=.45*f;c.fillStyle=cream;c.fillRect(x+2,y+2,w-4,h-LIP);c.restore();
+      if(!locking){c.save();c.globalAlpha=.72*f;c.strokeStyle=P.MOON_CREAM;c.lineWidth=2.5;c.strokeRect(x+2,y+2,w-4,h-4);c.restore();}
+
     }
-    c.save();c.translate(2,3);c.lineWidth=4;c.strokeStyle=paintAlpha(P.DEEP_INK,0.3961);c.stroke(this.outlines);c.restore();
+    c.save();c.translate(2,2);c.lineWidth=3;c.strokeStyle=P.DEEP_INK;c.stroke(this.outlines);c.restore();
     this.frontline(c);c.restore();
   }
 }

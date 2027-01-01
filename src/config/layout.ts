@@ -16,6 +16,7 @@ export interface ArenaGridLayout {
   readonly boardX: number; readonly boardY: number;
   readonly boardW: number; readonly boardH: number;
   readonly cols: number; readonly rows: number;
+  readonly cellSize: number;
   readonly cellW: number; readonly cellH: number;
 }
 const cols = 18, rows = 26;
@@ -23,7 +24,7 @@ const cell = Math.min(1026 / cols, 1482 / rows);
 export const ARENA_GRID: ArenaGridLayout = Object.freeze({
   boardX: (VIEW.W - cols * cell) / 2, boardY: 225,
   boardW: cols * cell, boardH: rows * cell,
-  cols, rows, cellW: cell, cellH: cell,
+  cols, rows, cellSize:cell, cellW: cell, cellH: cell,
 });
 /** Compatibility bounds, derived from the grid (never an independent rect). */
 export const ARENA = Object.freeze({
