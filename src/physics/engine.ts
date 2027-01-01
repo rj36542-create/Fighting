@@ -195,6 +195,12 @@ export interface FighterBody {
   aimTimer: number;
   borderCooldown: number;
   snapBoost: number;
+  /** Seconds since this fighter last touched an enemy border or clashed. */
+  ownTerritoryAge: number;
+  /** Incremented per outer/friendly wall bounce (stress-test metric). */
+  wallHits: number;
+  /** Incremented per enemy-border hit / clash (stress-test metric). */
+  borderHits: number;
   actionKind: string;
   actionT: number;
   actionDur: number;
@@ -477,6 +483,10 @@ export interface MatchSummary {
   sub15ComebackSides: [boolean, boolean];
   clutchWinner: boolean;
   wallSlams: [number, number];
+  /** Outer/friendly wall bounces per side (primary fighter). */
+  wallHits: number[];
+  /** Enemy-border hits + clashes per side (primary fighter). */
+  borderHits: number[];
   parries: number;
   clonesSpawned: number;
   swaps: number;
@@ -759,6 +769,9 @@ export class MatchEngine {
       aimTimer: 0,
       borderCooldown: 0,
       snapBoost: 0,
+      ownTerritoryAge: 0,
+      wallHits: 0,
+      borderHits: 0,
       actionKind: '',
       actionT: 0,
       actionDur: 0,
@@ -1618,6 +1631,7 @@ export class MatchEngine {
     b.tierPulse=Math.max(0,b.tierPulse-dt);
     b.aimTimer=Math.max(0,b.aimTimer-dt);
     b.snapBoost=Math.max(0,b.snapBoost-dt);
+    if(b.role==='primary')b.ownTerritoryAge+=dt;
     if(b.actionDur>0 && (b.actionT+=dt)>=b.actionDur){b.actionDur=0;b.actionKind='';}
     this.updateArenaBoost(b,dt);
     b.surgeActive=this.desperationActive(b.side);
@@ -1630,7 +1644,11 @@ export class MatchEngine {
     // for the burst rather than immediately steering into the same wall.
     st.timer-=dt;
     if(st.timer<=0)this.pickTarget(b);
-    if(b.snapBoost===0){
+    // A reflected wall rebound commits to a straight burst toward enemy
+    // territory. Only fall back to AI steering if that straight line would
+    // immediately clip an impassable (locked) face, so a fighter can never
+    // get pinned in a corner with a stale heading.
+    if(b.snapBoost===0||this.lineBlocked(b)){
       const desired=Math.atan2(st.targetY-b.y,st.targetX-b.x);
       const turn=b.isMini?4.2:b.emblem==='dagger'?3.2:b.emblem==='hammer'?1.25:b.emblem==='shield'?2.5:b.emblem==='bow'?1.15:2.1;
       b.heading=wrapAngle(b.heading+clamp(wrapAngle(desired-b.heading),-turn*dt,turn*dt));
@@ -1697,6 +1715,24 @@ export class MatchEngine {
     this.minSpeedSeen=Math.min(this.minSpeedSeen,speed);
   }
 
+  /** True when a straight segment of `tiles` tiles along `heading` stays inside passable cells. */
+  private clearLine(b: FighterBody, heading: number, tiles: number): boolean {
+    const t = this.territory, step = Math.min(t.tileW, t.tileH) * tiles;
+    const ex = b.x + Math.cos(heading) * step, ey = b.y + Math.sin(heading) * step;
+    let ok = true, first = true;
+    traceCells(b.x, b.y, ex, ey, (idx, _e, u) => {
+      if (first) { first = false; return true; }
+      if (idx < 0 || !t.passable(idx, b.side)) { ok = false; return false; }
+      return u <= 1;
+    });
+    return ok;
+  }
+
+  /** True when the committed straight heading would hit an impassable (locked) face within ~1.6 tiles. */
+  private lineBlocked(b: FighterBody): boolean {
+    return !this.clearLine(b, b.heading, 1.6);
+  }
+
   /** Never let a fighter ride flat along a wall or drift with near-zero X or Y speed. */
   private enforceAxisFloors(heading: number): number {
     const x=Math.cos(heading),y=Math.sin(heading);
@@ -1719,6 +1755,7 @@ export class MatchEngine {
         const last = Math.max(this.clashCooldown.get(a.uid) ?? -1, this.clashCooldown.get(c.uid) ?? -1);
         if (this.time - last < 0.4) continue;
         this.clashCooldown.set(a.uid, this.time); this.clashCooldown.set(c.uid, this.time);
+        a.ownTerritoryAge=0; c.ownTerritoryAge=0; a.borderHits++; c.borderHits++;
         const nx = dx / d, ny = dy / d, overlap = (min - d) * 0.5 + 0.5;
         const ax = a.x - nx * overlap, ay = a.y - ny * overlap;
         const cx = c.x + nx * overlap, cy = c.y + ny * overlap;
@@ -1743,27 +1780,66 @@ export class MatchEngine {
     }
   }
 
-  /** Outer arena wall bounce: 2x burst already armed, frontline-biased rebound, wall spark.
-   * No fighter fires a weapon attack on the outer wall. */
+  /** Outer arena wall (or friendly locked wall) bounce: the fighter redirects
+   * straight toward the nearest exposed enemy frontline cluster, with a small
+   * natural ±8–14° spread. No fighter fires a weapon attack on the outer wall. */
   private onWallBounce(b:FighterBody,inward:number):void {
     const t=this.territory;
-    if(b.role==='primary'&&t.ownerAtPoint(b.x,b.y)===b.side){
-      const reflected=wrapAngle(b.heading-inward);
-      const target=wrapAngle(nearestFront(t,b,b.side,true)-inward);
-      const vertical=Math.abs(Math.cos(inward))>.5;
-      const contact=vertical?(b.y-ARENA.y)/ARENA.h:(b.x-ARENA.x)/ARENA.w;
-      const corner=Math.min(contact,1-contact)*(vertical?ARENA.h:ARENA.w)<1.35*t.tileW;
-      // Keep a bevel escape near corners. Else steer the tangent only when
-      // the front clearly lies on the opposite side of the reflected path.
-      if(!corner){
-        const toward=Math.abs(target)<Math.PI/2&&Math.abs(target)>.38;
-        const sign=Math.sign((toward?target:reflected)||1);
-        const deg=.65*Math.abs(reflected)*180/Math.PI+.35*(38+20*contact);
-        b.heading=wrapAngle(inward+sign*clamp(deg,REBOUND_MIN_DEG,REBOUND_MAX_DEG)*Math.PI/180);
+    if(b.role==='primary'){
+      b.wallHits++;
+      if(t.ownerAtPoint(b.x,b.y)===b.side){
+        // Anti-empty-space guarantee: after >0.75s inside own territory
+        // without touching an enemy border or clashing, bias hard into the
+        // largest enemy frontline segment.
+        const hunt=b.ownTerritoryAge>0.75;
+        let tx:number,ty:number;
+        if(hunt){
+          const target=t.findBorderTarget(b.side,b.x,b.y,b.heading);
+          tx=target.x;ty=target.y;
+        }else{
+          // Nearest active enemy frontline tile (touches at least one own tile),
+          // preferring the side of the wall the fighter is bouncing off.
+          const reflected=wrapAngle(b.heading-inward);
+          const fallback=nearestFront(t,b,b.side,true);
+          let best=Infinity,bx=b.x+Math.cos(fallback)*t.tileW*3,by=b.y+Math.sin(fallback)*t.tileW*3;
+          for(let i=0;i<t.total;i++){
+            const o=t.owners[i];
+            if(o===b.side||o>=t.sideCount||t.locked[i])continue;
+            let edge=false;
+            for(const e of CELLS[i].edges){if(e.neighbor>=0&&t.owners[e.neighbor]===b.side){edge=true;break;}}
+            if(!edge)continue;
+            const c=CELLS[i].center,d=Math.hypot(c.x-b.x,c.y-b.y);
+            const aim=Math.abs(wrapAngle(Math.atan2(c.y-b.y,c.x-b.x)-reflected));
+            const score=d+aim*t.tileW*0.9;
+            if(score<best){best=score;bx=c.x;by=c.y;}
+          }
+          tx=bx;ty=by;
+        }
+        const toTarget=Math.atan2(ty-b.y,tx-b.x);
+        // Natural spread: ±8° normally, ±14° after camping >0.75s.
+        const spread=(hunt?14:8)*Math.PI/180;
+        const jitter=this.rng.range(-spread,spread);
+        // The redirect must have a clear path: if locked/cut walls sit between
+        // the fighter and that target, scan nearby angles (starting with the
+        // same natural jitter) so a corner can never pin the fighter forever.
+        let chosen=wrapAngle(toTarget+jitter), clear=this.clearLine(b,chosen,2.4);
+        for(let k=1;k<=22&&!clear;k++){
+          for(const sgn of (k===1?[jitter<0?-1:1,-(jitter<0?-1:1)]:[1,-1])){
+            const cand=wrapAngle(toTarget+sgn*k*8*Math.PI/180);
+            if(this.clearLine(b,cand,2.4)){chosen=cand;clear=true;break;}
+          }
+        }
+        if(clear){
+          b.heading=chosen;
+          b.angle=b.heading;
+          b.aimTimer=0.12;b.weaponAngle=b.heading;
+          b.ownTerritoryAge=0;
+        }else{
+          // Entire fan blocked (deep locked pocket): hand control back to the
+          // steering AI toward the current reachable pocket edge.
+          b.snapBoost=0;
+        }
       }
-      b.angle=b.heading;
-    }
-    if (b.role === 'primary') {
       this.addFx({ kind: 'spark', x: b.x, y: b.y, side: b.side, life: 0.22, size: 1.05, color: P.WARM_PAPER, accent: b.color });
     }
     this.emit({ type: 'wall_bounce', side: b.side, uid: b.uid, x: b.x, y: b.y });
@@ -1772,6 +1848,7 @@ export class MatchEngine {
   private onBorderHit(b: FighterBody, bc: number, br: number, ang: number): void {
     const t=this.territory;
     const p=CELLS[br*t.cols+bc].center;
+    b.ownTerritoryAge=0; b.borderHits++;
     b.weaponAngle=ang; b.aimTimer=0.24;
     this.arenaImpact(b,p.x,p.y);
     if(b.role==='clone'){
@@ -2352,6 +2429,8 @@ export class MatchEngine {
       sub15ComebackSides: [false, false],
       clutchWinner: false,
       wallSlams: [this.hits[0] ?? 0, this.hits[1] ?? 0],
+      wallHits: this.defs.map((_,i)=>this.getPrimary(i)?.wallHits??0),
+      borderHits: this.defs.map((_,i)=>this.getPrimary(i)?.borderHits??0),
       parries: 0,
       clonesSpawned: this.clonesSpawned,
       swaps: this.swapCount,
