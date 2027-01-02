@@ -1,3 +1,4 @@
+import { targets, impact, contact, scoreAt, between } from '../director/finish';
 import {drawAdditionalHeads} from './tinyStamp';
 import {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
@@ -174,9 +175,8 @@ export class WorldRenderer {
 
     // 9. World-space juice (rings, shards, sparks, floating numbers).
     this.juice.drawWorld(ctx,this.vfx);
-    const kAge=this.koAge;
-
-    for (const b of bodies) {
+    if(engine.finished)this.drawFinish(ctx,engine,time);
+    else for (const b of bodies) {
       // Only the intro adds a count-in transform. Combat uses the legacy animator directly.
       const beat=engine.time===0&&time>=3.6&&time<5;
       if(beat){
@@ -189,88 +189,47 @@ export class WorldRenderer {
       if(beat)ctx.restore();
       if(b.kit.wildIs&&b.kit.wildBadgeT>0)this.drawWildBadge(ctx,b);
     }
-    for(const sliceLoser of engine.countLosers){
-      if (kAge < 0.14) {
-        // Cut beat: body still whole under the slash line.
-        sliceLoser.alive = true;
-        drawFighter(ctx, sliceLoser, time, undefined, this.vfx);
-        sliceLoser.alive = false;
-      }
-      this.drawSlice(ctx, engine, sliceLoser, time, kAge);
-    }
-    if (engine.finished && isKnockoutFinish(engine) && engine.loserBody && kAge<1/60) {
-      this.drawKoFlash(ctx, engine.loserBody.x, engine.loserBody.y, engine.loserBody.radius, kAge, engine.winnerBody?.accent ?? P.GOLD);
-    }
-
     ctx.restore();
     ctx.restore();
     ctx.restore();
   }
 
-  /** Final 3-2-1 slice: 0-0.14s razor cut line, 0.14-0.65s two clipped halves slide + cut edge. */
-  private drawSlice(ctx:CanvasRenderingContext2D,e:MatchEngine,loser:MatchEngine['bodies'][number],time:number,kAge:number):void{
-    if(kAge>=.4)return;
-    const angle=-0.62;
-    const dx=Math.cos(angle),dy=Math.sin(angle);
-    const nx=-dy,ny=dx;
-    const accent=e.winnerBody?.color??P.GOLD;
-    const px=loser.x,py=loser.y;
-    const reach=Math.max(loser.radius*3.6,120);
-    ctx.save();
-    ctx.lineCap='round';
-    if(kAge<0.14){
-      // The Cut: opaque white core, thick ink border, winner-accent streak.
-      const u=clamp(kAge/0.08,0,1);
-      const x0=px-dx*reach,x1=px+dx*reach*(0.15+0.85*u);
-      const y0=py-dy*reach,y1=py+dy*reach*(0.15+0.85*u);
-      const fall=clamp((kAge-0.1)/0.04,0,1);
-      if(fall<1){
-        ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=18;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
-        ctx.strokeStyle=accent;ctx.lineWidth=11;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
-        ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=4.5;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+  private drawFinish(ctx:CanvasRenderingContext2D,e:MatchEngine,time:number):void{
+    const winner=e.winnerBody, foes=targets(e), t=this.koAge;
+    if(!winner || !foes.length)return;
+    // Stage copies only. The scoring positions and eliminated bodies stay frozen.
+    let from={x:winner.x,y:winner.y}, pose=from;
+    for(let i=0;i<foes.length;i++){
+      const b=foes[i], hit=impact(e,i), age=t-contact(i);
+      const end={x:hit.x+170,y:hit.y-123};
+      const windup={x:hit.x-210,y:hit.y+152};
+      if(age<0){
+        const dodge={x:hit.x+175,y:hit.y+220};
+        const feint={x:hit.x-140,y:hit.y-145};
+        const pos=t<.14?between(b,dodge,t/.14):t<.29?between(dodge,feint,(t-.14)/.15)
+          :between(feint,hit,(t-.29)/(contact(i)-.33));
+        drawFighter(ctx,{...b,...pos,alive:true},time,undefined,this.vfx);
       }
-      // Impact glint at the cut midpoint.
-      if(u>=1){
-        const r=loser.radius*0.9;
-        ctx.translate(px,py);ctx.rotate(angle);
-        ctx.fillStyle=P.GOLD;ctx.beginPath();
-        for(let i=0;i<8;i++){const a=i*Math.PI/4,rr=i%2?r*.32:r;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr);}
-        ctx.closePath();ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=P.DEEP_INK;ctx.stroke();
+      if(i===0 || t>=contact(i-1)+.055){
+        const a={x:hit.x-235,y:hit.y-225}, c={x:hit.x+205,y:hit.y-90};
+        pose=age>=0?between(hit,end,age/.055):age>=-.065?between(windup,hit,(age+.065)/.065)
+          :i?between(from,windup,(age+.185)/.12)
+          :t<.14?between(from,a,t/.14):t<.28?between(a,c,(t-.14)/.14):between(c,windup,(t-.28)/.135);
       }
-    }else{
-      // Split & Shatter: clip each half, slide along the cut normal, draw crisp cut edges.
-      const split=clamp((kAge-0.14)/0.25,0,1);
-      const slide=48*(1-(1-split)*(1-split));
-      const fade=clamp((kAge-0.46)/0.19,0,1);
-      for(const sign of [-1,1]){
+      if(age>=0 && age<.13){
+        if(age<.06)this.drawKoFlash(ctx,hit.x,hit.y,b.radius,age,winner.accent);
         ctx.save();
-        ctx.beginPath();
-        ctx.translate(nx*sign*slide,ny*sign*slide);
-        const fx=px+nx*sign*2000,fy=py+ny*sign*2000;
-        ctx.moveTo(px-dx*2000,py-dy*2000);
-        ctx.lineTo(px+dx*2000,py+dy*2000);
-        ctx.lineTo(px+dx*2000+fx-px,py+dy*2000+fy-py);
-        ctx.lineTo(px-dx*2000+fx-px,py-dy*2000+fy-py);
-        ctx.closePath();ctx.clip();
-
-        loser.alive = true;
-        drawFighter(ctx,loser,time,undefined,this.vfx);
-        loser.alive = false;
-        ctx.beginPath();ctx.moveTo(px-dx*reach*.5,py-dy*reach*.5);
-        ctx.lineTo(px+dx*reach*.5,py+dy*reach*.5);
-        ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=6;ctx.stroke();
+        ctx.translate(hit.x,hit.y);ctx.rotate(-.626);
+        for(const [width,color] of [[24,P.DEEP_INK],[16,winner.color],[8,P.WARM_PAPER]] as const){
+          const h=width*(1-age/.13);
+          ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-315,0);ctx.lineTo(0,-h);
+          ctx.lineTo(315,0);ctx.lineTo(0,h);ctx.fill();
+        }
         ctx.restore();
       }
-      // Sharp cut edge between the halves (ink + cream + winner accent).
-      const alphaStep=Math.ceil((1-fade)*4)/4;
-      if(alphaStep>0){
-        const r=reach*(0.55+0.45*split);
-        ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=15*alphaStep;ctx.beginPath();ctx.moveTo(px-dx*r,py-dy*r);ctx.lineTo(px+dx*r,py+dy*r);ctx.stroke();
-        ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=7*alphaStep;ctx.beginPath();ctx.moveTo(px-dx*r,py-dy*r);ctx.lineTo(px+dx*r,py+dy*r);ctx.stroke();
-        ctx.strokeStyle=accent;ctx.lineWidth=3*alphaStep;ctx.beginPath();ctx.moveTo(px-dx*r,py-dy*r);ctx.lineTo(px+dx*r,py+dy*r);ctx.stroke();
-      }
+      from=end;
     }
-    ctx.restore();
+    drawFighter(ctx,{...winner,...pose,flashFrames:0},time,undefined,this.vfx);
   }
 
   /** Knockout Shatter: 1-frame opaque white-gold vector flash + starburst at the loser. */
@@ -453,10 +412,10 @@ export class WorldRenderer {
     // Single full-screen composite blit (wood frame + board + frontline).
     this.grid.drawScene(ctx,engine,this.arenaArt);
     // True KO only (0 tiles left): Final Count keeps the real final board.
-    if(engine.finished&&isKnockoutFinish(engine)&&this.koAge>=.6){
+    if(engine.finished&&isKnockoutFinish(engine)&&this.koAge>=scoreAt(engine)){
       const {boardX,boardY,boardW,boardH}=ARENA_GRID;
       ctx.save();ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
-      victorySweep(ctx,engine,this.koAge-.6);ctx.restore();
+      victorySweep(ctx,engine,this.koAge-scoreAt(engine));ctx.restore();
     }
   }
 

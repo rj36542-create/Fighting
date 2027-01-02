@@ -593,6 +593,7 @@ export class MatchEngine {
   winnerSide: number | null = null;
   winnerBody: FighterBody | null = null;
   readonly countLosers:FighterBody[]=[];
+  private lastEliminated: FighterBody | null = null;
   loserBody: FighterBody | null = null;
 
   sideCount: number;
@@ -1099,14 +1100,7 @@ export class MatchEngine {
     t.time = this.time;
     t.flipsThisStep = 0;
     if (this.finalCountStarted !== null) {
-      // FINAL COUNT: combat stays 100% live for 3.0s at hyper-rush speed with 3-2-1 beats.
       const age = this.time - this.finalCountStarted;
-      const next = Math.max(0, 3 - Math.floor(age + 1e-7));
-      if (next !== this.countdown) {
-        this.countdown = next;
-        if(next>0)this.emit({type:'final_countdown',value:String(next)});
-        else { this.finalReveal=true; this.emit({type:'final_count'}); }
-      }
       if(age>=FINAL_COUNT_SECONDS-1e-7){this.finishByCount();return;}
     }
     this.updateArenaSurge();
@@ -1203,8 +1197,6 @@ export class MatchEngine {
     if (this.finalCountStarted===null && (this.time >= DIRECTOR.SUDDEN_DEATH_SECONDS - 1e-7 || this.frame >= this.maxFrames)) {
       this.finalCountStarted=this.time;
       this.sawSuddenDeath=true;
-      this.countdown=3;
-      this.emit({type:'final_countdown',value:'3'});
     }
   }
 
@@ -1236,6 +1228,7 @@ export class MatchEngine {
         this.loserBody = p;
       }
     }
+    if(!timedOut && this.lastEliminated && this.lastEliminated.side!==winnerSide)this.loserBody=this.lastEliminated;
     // Preserve the actual final count and immutable locked cells.
     this.emit({type:'victory',side:winnerSide});
     t.toxicPools = [];
@@ -1243,9 +1236,7 @@ export class MatchEngine {
     for (const b of this.bodies) {
       if (b.side !== winnerSide) {
         if (b.alive && b.role !== 'clone') {
-          if(timedOut)this.countLosers.push(b);
-          this.addFx({ kind: 'split', x: b.x, y: b.y, side: b.side, life: 0.5, size: 2.2, color: b.color, accent: P.WARM_PAPER });
-          this.addFx({ kind: 'ring', x: b.x, y: b.y, side: b.side, life: 0.55, size: 2.6, color: P.WARM_PAPER, accent: b.accent });
+          this.countLosers.push(b);
           this.emit({ type: 'ko', side: b.side, uid: b.uid, x: b.x, y: b.y });
         }
         b.alive = false;
@@ -1309,6 +1300,7 @@ export class MatchEngine {
     if(!b.alive)return;
     if(b.role==='primary'&&this.paperAnchor(b))return;
     b.alive=false;
+    if(b.role==='primary')this.lastEliminated=b;
     this.addFx({kind:'split',x:b.x,y:b.y,side:b.side,life:.38,size:b.isMini?.65:2.2,color:b.color,accent:P.WARM_PAPER});
     this.addFx({kind:'ring',x:b.x,y:b.y,side:b.side,life:.35,size:b.isMini?.55:2.1,color:P.WARM_PAPER,accent:b.accent});
     this.emit({type:b.isMini?'mini_ko':'ko',side:b.side,uid:b.uid,x:b.x,y:b.y});

@@ -1,3 +1,4 @@
+import { targets, impact, contact, scoreAt } from './finish';
 import {chainPitch} from '../audio/crispSynthEngine';
 import { SfxEngine, type SfxType } from '../audio/sfxEngine';
 import { ARENA, DT, DIRECTOR, VIEW } from '../config/layout';
@@ -130,7 +131,7 @@ export class Director {
   private firstHitSeen = false;
   private crateAt: number | null = null;
   private suddenAt: number | null = null;
-  private sliceBurst = false;
+  private strikes = 0;
   private fightStartAt: number = DIRECTOR.INTRO_SECONDS;
   private koTimelineT = 0;
   /** True KO (0 tiles left) gets the explosive finale; Final Count gets a plain card. */
@@ -466,12 +467,6 @@ export class Director {
         this.playSfx('lock_start_chime',{});break;
       case 'cell_lock':
         this.playSfx('lock_click',{});break;
-      case 'final_countdown':
-        this.playSfx('countdown_tick',{pitch:1+(3-Number(ev.value??3))*.12});break;
-      case 'final_count':
-        this.playSfx('lock_start_chime',{});break;
-      case 'victory':
-        this.playSfx('victory_chord',{});break;
       case 'hit': {
         const kind = ev.kind ?? 'melee';
         const arch = ev.side!==undefined ? this.engine.liveArchetype(ev.side) : 'sword';
@@ -693,50 +688,26 @@ export class Director {
     };
 
     this.koFinale = isKnockoutFinish(this.engine);
-    const loser = this.engine.loserBody;
-    const winner = this.engine.winnerBody ?? this.engine.getPrimary(winnerSide);
-    this.sliceBurst = false;
-    if (this.koFinale) {
-      // True Knockout (0 tiles left): rigid polygonal cutout shatter with cream
-      // paper rims, one-frame white-gold flash, heavy CC0 knockout SFX.
-      if (loser) {
-        this.renderer.juice.shatter(loser, 6, { rim: true });
-        this.renderer.juice.addShake(1.35);
-      }
-      this.renderer.juice.confetti(winner?.x ?? 540, winner?.y ?? 895, 36);
-      this.playSfx('ko_shatter', { pan: this.panFor(loser?.x), gain: 1.0 });
-      this.playSfx('crowd_roar', { gain: 0.5 });
-    } else {
-      // Final Count: razor slice SFX at 0, shards burst at 0.4s (see stepKo).
-      // Other endings (lock/core wipe): bell only, no explosion/VICTORY banner.
-      if (this.engine.finishReason === 'count') {
-        this.playSfx('blade_slice', { pan: this.panFor(loser?.x), gain: 1.0 });
-      } else {
-        this.playSfx('bell_start', { gain: 0.72 });
-      }
-      this.playSfx('crowd_roar', { gain: 0.4 });
-    }
+    this.strikes=0;
+    this.playSfx('whoosh',{gain:.75});
     this.renderer.camera.posLambda = 8;
     this.renderer.camera.zoomLambda = 10;
-    this.renderer.camera.setTarget(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, Math.min(1, VIEW.W / ARENA.w) * 1.08);
   }
 
   private stepKo(dt: number): void {
     this.koT += dt;
     this.renderer.koAge=this.koT;
-    if (!this.koFinale && this.engine.finishReason === 'count' && !this.sliceBurst && this.koT >= 0.4) {
-      this.sliceBurst = true;
-      for(const loser of this.engine.countLosers){
-        this.renderer.juice.shatter(loser, 6, { rim: true });
-        this.renderer.juice.addShake(0.8);
-        this.playSfx('ko_shatter', { pan: this.panFor(loser.x), gain: 0.62, pitch: 1.12 });
-      }
+    const foes=targets(this.engine);
+    this.renderer.juice.update(dt);
+    while(this.strikes<foes.length && this.koT>=contact(this.strikes)){
+      const i=this.strikes++, point=impact(this.engine,i);
+      this.renderer.juice.shatter({...foes[i],...point},6,{rim:true});
+      this.renderer.juice.addShake(.9);
+      this.playSfx('blade_slice',{pan:this.panFor(point.x)});
+      this.playSfx('ko_shatter',{pan:this.panFor(point.x),gain:.86});
     }
-    // 0.0-0.6s obliteration impact: smooth slow-motion dip 0.20x -> 0.6x,
-    // then ease back to real-time for the board sweep and winner showcase.
-    const k=clamp(this.koT/0.6,0,1),ease=k*k*(3-2*k);
-    const ts=this.koFinale?(this.koT<0.6?0.20+0.40*ease:0.6+0.4*clamp((this.koT-0.6)/0.35,0,1)):1;
-    this.renderer.juice.update(dt*ts);
+    const reveal=scoreAt(this.engine);
+    if(this.koT>=reveal && this.koT-dt<reveal)this.playSfx('victory_chord',{});
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
   }
