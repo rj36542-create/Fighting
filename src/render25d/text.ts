@@ -163,13 +163,18 @@ export function drawCard(
   w: number,
   h: number,
   r: number,
-  opts: { fill: string; stroke?: string; strokeWidth?: number; shadowColor?: string; shadowX?: number; shadowY?: number; alpha?: number },
+  opts: { fill: string; stroke?: string; strokeWidth?: number; shadowColor?: string; air?:number; shadowX?: number; shadowY?: number; alpha?: number },
 ): void {
   const sw = CUT.line;
   ctx.save();
   ctx.globalAlpha *= opts.alpha ?? 1;
   if (opts.shadowY !== 0) {
-    const m=ctx.getTransform();ctx.save();castShadow(ctx,Math.atan2(m.b,m.a));
+    const m=ctx.getTransform();ctx.save();
+    const a=Math.atan2(m.b,m.a);
+    castShadow(ctx,a);
+    if(opts.air){
+      ctx.translate(opts.air*(10*Math.cos(a)+13*Math.sin(a)),opts.air*(13*Math.cos(a)-10*Math.sin(a)));
+    }
     roundRectPath(ctx, x, y, w, h, r);
     ctx.lineWidth=sw;ctx.stroke();ctx.restore();ctx.fillStyle=CUT.ink;
     ctx.fill();

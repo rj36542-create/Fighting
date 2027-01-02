@@ -324,22 +324,22 @@ export class Director {
       this.playSfx('card_drop_thud', { gain: 0.62, pitch: 1.32 });
     }
     // 3-2-1-FIGHT!: crisp CC0 beat clicks, rising pitch each beat.
-    if (t >= 3.6 && !this.introCues.has('count3')) {
+    if (t >= 3.71 && !this.introCues.has('count3')) {
       this.introCues.add('count3');
       this.playSfx('lock_click', { gain: 0.72, pitch: 1.0 });
       this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.0 });
     }
-    if (t >= 3.9 && !this.introCues.has('count2')) {
+    if (t >= 4.01 && !this.introCues.has('count2')) {
       this.introCues.add('count2');
       this.playSfx('lock_click', { gain: 0.76, pitch: 1.12 });
       this.playSfx('card_drop_thud', { gain: 0.3, pitch: 1.12 });
     }
-    if (t >= 4.2 && !this.introCues.has('count1')) {
+    if (t >= 4.31 && !this.introCues.has('count1')) {
       this.introCues.add('count1');
       this.playSfx('lock_click', { gain: 0.8, pitch: 1.26 });
       this.playSfx('card_drop_thud', { gain: 0.34, pitch: 1.26 });
     }
-    if (t >= 4.5 && !this.introCues.has('fight')) {
+    if (t >= 4.61 && !this.introCues.has('fight')) {
       this.introCues.add('fight');
       this.playSfx('lock_click', { gain: 0.9, pitch: 1.5 });
       this.playSfx('scale_up_chime', { gain: 0.42 });
@@ -757,14 +757,15 @@ export class Director {
       this.playSfx('whoosh', { gain: 0.5 });
     });
     for(let i=0;i<Math.min(5,this.outroData?.rowsAfter.length??0);i++){
-      this.cue('row_'+i,.49+i*.078,()=>this.playSfx('card_drop_thud',{gain:.46,pitch:.95+i*.03}));
+      this.cue('row_'+i,.49+i*.075,()=>this.playSfx('card_drop_thud',{gain:.46,pitch:.95+i*.03}));
     }
-    this.cue('strip_in', 0.5, () => {
+    this.cue('strip_in', 1.28, () => {
       this.playSfx('scale_up_chime', { gain: 0.28 });
     });
-    this.cue('next_in', 0.68, () => {
+    this.cue('next_in', 1.39, () => {
       this.playSfx('card_drop_thud', { gain: 0.36, pan: 0.25, pitch: 1.08 });
     });
+    this.cue('stamp',1.06,()=>this.playSfx('surge_stamp',{gain:.66}));
     this.cue('rank', 1.0, () => {
       const r = this.resSummary;
       if (!r) return;

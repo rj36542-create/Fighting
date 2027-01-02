@@ -1849,3 +1849,21 @@ html,body { background:#3a2113; }
 #paper-score.trio .lineup em {display:none}
 #paper-score.trio time {top:.1cqw;left:auto;right:2%;height:3.3cqw;font-size:2.6cqw}
 #paper-score.trio .lineup b {flex-direction:row}
+
+/* Plank edges continue through the safe area and result screen. */
+#ui-root, #stage-wrap.standings, .modal-screen:has(.result-panel) {
+  background-color:#A86232;
+  background-image:linear-gradient(#784021 0 2px,#CD854A 2px 3px,transparent 3px),
+    linear-gradient(90deg,transparent 23%,#874823 23% 23.5%,transparent 23.5%),
+    linear-gradient(90deg,transparent 76%,#874823 76% 76.5%,transparent 76.5%);
+  background-size:100% 56px,100% 56px,100% 56px;
+  background-position:0 0,0 0,0 56px;
+  background-repeat:repeat,no-repeat,no-repeat;
+}
+#ui-root .panel,.result-panel,#ui-root .menu-tile,#ui-root .lb-row {
+  color:#1C1C18;background:repeating-linear-gradient(90deg,#E8792B 0 18px,#fff 18px 36px) top/100% 7px no-repeat,#F4EEDB;
+  border:var(--cut-line) solid #1C1C18;box-shadow:var(--cut-shadow);
+}
+#ui-root .panel :is(.eyebrow,.panel-title,.muted),.result-panel :is(.panel-title,.eyebrow){color:#1C1C18}
+#ui-root .btn,.result-panel .btn,.result-panel .pill {background:#F4EEDB;color:#1C1C18;border:var(--cut-line) solid #1C1C18;box-shadow:var(--cut-shadow)}
+#ui-root .btn-primary,.result-panel .btn-primary,.result-panel .pill.gold {background:#F2B632}

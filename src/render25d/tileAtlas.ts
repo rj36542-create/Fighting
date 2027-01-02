@@ -107,7 +107,7 @@ function sheet(color:string,dark:string){
   atlas.set(key,cv);return cv;
 }
 
-/** Resolve optional assets, then bake all five faces for each signature color. */
+/** Resolve optional assets, then bake all six faces for each signature color. */
 export function bakeTiles():Promise<void>{
   return boot??=(async()=>{
     await Promise.all([
