@@ -1,3 +1,4 @@
+import {laserCount,pullRadius} from '../sim/pairGrowth';
 import { P } from '../theme/palette';
 import { ARENA, DT, DIRECTOR, ARENA_SURGE } from '../config/layout';
 import { getFighter } from '../fighters/registry';
@@ -846,7 +847,7 @@ export class MatchEngine {
         core = `CLEAVE ${swordDepth(kit.hitCount)}`;
         break;
       case 'laser':
-        core = `BEAMS ${1 + Math.floor(kit.hitCount / 3)}`;
+        core = `BEAMS ${laserCount(kit.hitCount)}`;
         break;
       case 'clone':
         core = `CLONES ${this.colonySize(body.side, body)}`;
@@ -2003,7 +2004,7 @@ export class MatchEngine {
     }
     if(arch==='magnet'){
       if(kit.magnetTimer<=0){
-        kit.magnetTimer=.5;kit.magnetRadius=(2.4+kit.hitCount*.18)*t.tileW*f;
+        kit.magnetTimer=.5;kit.magnetRadius=pullRadius(kit.hitCount)*t.tileW*f;
         const near=this.pickEnemyTileNear(b.x,b.y,b.side,0,4);
         if(near)this.claimEnemyNear(near.x,near.y,b.side,kit.magnetRadius,'magnet');
       }

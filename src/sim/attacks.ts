@@ -1,3 +1,4 @@
+import {armorReach,laserCount,laserWidth,laserBounces,pullRadius} from './pairGrowth';
 import { P } from '../theme/palette';
 import type {FighterBody,MatchEngine} from '../physics/engine';
 import {CELLS,cellAt} from '../physics/boardGeometry';
@@ -25,9 +26,9 @@ export function autonomousShot(e:MatchEngine,b:FighterBody,arch:string){
     return;
   }
   if(arch==='laser'){
-    const n=Math.max(1,Math.round((2+Math.floor(Math.sqrt(h)))*f));kit.laserShots++;
-    const width=(kit.tuning.beamWidth??5)+2*Math.sqrt(h);
-    for(let i=0;i<n;i++)e.chains.launch('laser',side,{x:b.x,y:b.y},fan(angle,i,n),980,2+Math.floor(Math.sqrt(h*2)),Infinity,Math.ceil((n-i)/Math.max(1,n)),width);
+    const n=Math.max(1,Math.round(laserCount(h)*f));kit.laserShots++;
+    const width=laserWidth(h,kit.tuning.beamWidth??5);
+    for(let i=0;i<n;i++)e.chains.launch('laser',side,{x:b.x,y:b.y},fan(angle,i,n),980,laserBounces(h),Infinity,Math.ceil((n-i)/Math.max(1,n)),width);
     return;
   }
   if(arch==='dagger'){
@@ -53,9 +54,9 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
   };
   switch(kind){
     case 'laser':{
-      const n=Math.max(1,Math.round((2+Math.floor(Math.sqrt(h)))*f));kit.laserShots++;
+      const n=Math.max(1,Math.round(laserCount(h)*f));kit.laserShots++;
       // 40 steps of 9 degrees are exactly one turn. Wider early beams + ricochets.
-      for(let i=0;i<n;i++)e.chains.launch('laser',side,origin,fan(angle,i,n),980,2+Math.floor(Math.sqrt(h*2)),Infinity,Math.ceil((n-i)/Math.max(1,n)),(kit.tuning.beamWidth??5)+2*Math.sqrt(h));
+      for(let i=0;i<n;i++)e.chains.launch('laser',side,origin,fan(angle,i,n),980,laserBounces(h),Infinity,Math.ceil((n-i)/Math.max(1,n)),laserWidth(h,kit.tuning.beamWidth??5));
       break;
     }
     case 'boomerang':{
@@ -76,7 +77,7 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
       break;
     }
     case 'shield':{
-      const reach=(3+2*tier)*f;
+      const reach=armorReach(h)*f;
       const path=zipper(t,start,side,reach,angle);
       for(const {id,d} of path)push(id,d,d*24,P.LIGHT_AQUA);
       wave(reach*unit,unit,(path.length*24+110)/1000).cells=path.map(v=>v.id);
@@ -109,8 +110,8 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
       break;
     }
     case 'magnet':{
-      kit.magnetTimer=.5;kit.magnetRadius=(2.4+h*.18)*unit*f;
-      const cells=bfs(start,enemy,(3+2*tier)*f);
+      kit.magnetTimer=.5;kit.magnetRadius=pullRadius(h)*unit*f;
+      const cells=bfs(start,enemy,(3+2*Math.floor(h/2))*f);
       const max=cells.at(-1)?.d??0;
       for(const {id,d} of cells)push(id,max-d,(max-d)*28,P.LIGHT_AQUA);
       wave(kit.magnetRadius,unit,.5);break;
