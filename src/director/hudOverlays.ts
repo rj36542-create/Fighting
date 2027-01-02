@@ -389,6 +389,11 @@ export class HudRenderer {
     if(Math.abs(this.seamLeft-seam)>.02){
       const ball=root.lastElementChild as HTMLElement;
       if(ball)ball.style.left=seam.toFixed(2)+'%';
+      const values=root.children[4];
+      const first=values.firstElementChild as HTMLElement;
+      const last=values.lastElementChild as HTMLElement;
+      first.style.transform=seam<17?'translateX(calc('+seam+'cqw + 1px))':'';
+      last.style.transform=seam>83?'translateX(calc(-'+(100-seam)+'cqw - 1px))':'';
       this.seamLeft=seam;
     }
     const second=Math.floor(e.time);
