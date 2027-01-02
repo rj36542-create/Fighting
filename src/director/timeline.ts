@@ -110,19 +110,18 @@ export class Director {
   private microZoomT = 0;
   private chainNote=0;
   private stampImpactAt = -1;
-  private lastHitSfxAt = -10;
+
   private lastScaleSfxAt = -10;
   private lastSwapSfxAt = -10;
   private lastLavaSfxAt = -10;
   private lastRepelSfxAt = -10;
-  private lastCloneSfxAt = -10;
-  private lastMiniSfxAt = -10;
+
   private comboCount = 0;
   private comboSide = -1;
   private lastComboAt = -10;
 
   private lastTileTickAt=-10;
-  private lastBorderPopAt=-10;
+
   private lastOrbSfxAt = -10;
   private lastShockSfxAt = -10;
 
@@ -270,14 +269,7 @@ export class Director {
     }
   }
 
-  private sfxTriggerTimes:number[]=[];
-
   private playSfx(type: SfxType, opts: { pan?: number; gain?: number; pitch?: number;chainStep?:number } = {}): void {
-    // Audio throttle: max 19 SFX triggers per rolling second (no WebAudio node thrash).
-    while(this.sfxTriggerTimes.length&&this.timelineT-this.sfxTriggerTimes[0]>=1-1e-8)this.sfxTriggerTimes.shift();
-    const featured=type==='surge_stamp'||type==='ko_shatter'||type==='surge_stinger'||type==='bell_start';
-    if(this.sfxTriggerTimes.length>=(featured?19:16))return;
-    this.sfxTriggerTimes.push(this.timelineT);
     this.sfx.play(type, { t: this.timelineT, pan: opts.pan ?? 0, gain: opts.gain, pitch: opts.pitch,chainStep:opts.chainStep });
   }
 
@@ -431,21 +423,21 @@ export class Director {
     switch (ev.type) {
       case 'border_bounce':
         // Enemy border strike: 2-layer CC0 punch (low thump + sharp strike).
-        if(t-this.lastBorderPopAt>=0.035){
-          this.lastBorderPopAt=t;
+        {
+
           this.playSfx('border_hit',{pan,pitch:1+this.fxRng.range(-.06,.06),gain:this.fxRng.range(.82,.96)});
         }
         break;
       case 'wall_bounce':
         // Outer arena wall: CC0 wood clack with pitch randomized 0.94x-1.06x.
-        if(t-this.lastBorderPopAt>=0.035){
-          this.lastBorderPopAt=t;
+        {
+
           this.playSfx('wall_bounce',{pan,pitch:1+this.fxRng.range(-.06,.06),gain:this.fxRng.range(.82,.96)});
         }
         break;
       case 'cell_flip':
         // Coalesce bursts; CC0 tile pop pitched up the pentatonic scale on chained captures.
-        if(t-this.lastTileTickAt>=.09){
+        if(t!==this.lastTileTickAt){
           this.chainNote=t-this.lastTileTickAt>.22?0:(this.chainNote+1)%8;
           this.lastTileTickAt=t;
           const step=this.chainNote;
@@ -467,7 +459,7 @@ export class Director {
       case 'knockback':
         this.playSfx('flesh_hit_pop',{pan,gain:.52});break;
       case 'supply_cut':
-        if(t-this.lastBorderPopAt>=.05){this.lastBorderPopAt=t;this.playSfx('hammer_slam',{gain:.32,pitch:.72});}break;
+        {this.playSfx('hammer_slam',{gain:.32,pitch:.72});}break;
       case 'supply_reconnect':
         this.playSfx('scale_up_chime',{gain:.55});break;
       case 'lock_start':
@@ -485,13 +477,11 @@ export class Director {
         const arch = ev.side!==undefined ? this.engine.liveArchetype(ev.side) : 'sword';
         const pv = 1 + (this.fxRng.next() - 0.5) * 0.12;
         if (kind === 'beam') {
-          if (t - this.lastHitSfxAt < 0.06) break;
-          this.lastHitSfxAt = t;
+
           this.playSfx('laser_zap', { pan, gain: 0.4, pitch: 1.2 * pv });
           break;
         }
-        if (t - this.lastHitSfxAt < 0.055) break;
-        this.lastHitSfxAt = t;
+
         // Ascending combo pitch ladder: consecutive hits from the same side climb in pitch.
         if (ev.side === this.comboSide && t - this.lastComboAt < 1.1) this.comboCount = Math.min(15, this.comboCount + 1);
         else this.comboCount = 1;
@@ -599,20 +589,21 @@ export class Director {
         this.playSfx('weapon_clash', { pan, gain: 0.44 });
         break;
       case 'shoot':
-        if (ev.kind === 'arrow') this.playSfx('arrow_shot', { pan, gain: 0.32, pitch: 1 + (this.fxRng.next() - 0.5) * 0.14 });
+        if (ev.kind === 'dagger') this.playSfx('dagger_flurry',{pan,gain:.46});
+        else if (ev.kind === 'arrow'||ev.kind==='bow') this.playSfx('arrow_shot', { pan, gain: 0.32, pitch: 1 + (this.fxRng.next() - 0.5) * 0.14 });
         else if (ev.kind === 'boomerang') this.playSfx('glaive_throw', { pan, gain: 0.4, pitch: 1 + (this.fxRng.next() - 0.5) * 0.12 });
         else if (ev.kind === 'laser') this.playSfx('laser_zap', { pan, gain: 0.42, pitch: 1.1 });
         else if (ev.kind === 'bat') this.playSfx('bat_screech', { pan, gain: 0.26, pitch: 0.9 + this.fxRng.next() * 0.25 });
         break;
       case 'clone_spawn':
-        if (t - this.lastCloneSfxAt > 0.2) {
-          this.lastCloneSfxAt = t;
+        {
+
           this.playSfx('clone_split', { pan, gain: 0.42, pitch: 1 + (this.fxRng.next() - 0.5) * 0.14 });
         }
         break;
       case 'mini_ko':
-        if (t - this.lastMiniSfxAt > 0.07) {
-          this.lastMiniSfxAt = t;
+        {
+
           this.playSfx('flesh_hit_pop', { pan, gain: 0.3, pitch: 1.1 });
         }
         break;
@@ -661,7 +652,7 @@ export class Director {
   private bannerForEvent(ev: EngineEvent): void {
     if(ev.type==='surge_start'){
       // No flat banner strip: the 30s stamp / later hanging tag is the surge callout.
-      if(this.engine.surgeOrdinal===1){
+      {
         const at=this.timelineT+0.15;
         this.stampImpactAt=at;
       }
@@ -673,7 +664,7 @@ export class Director {
 
   private beginKo(): void {
     this.phase = 'ko';
-    this.koT = 0;
+    this.koT = 0;this.renderer.koAge=0;
     this.koTimelineT = this.timelineT;
     this.microZoomT = 0;
 
@@ -735,8 +726,7 @@ export class Director {
     this.renderer.koAge=this.koT;
     if (!this.koFinale && this.engine.finishReason === 'count' && !this.sliceBurst && this.koT >= 0.4) {
       this.sliceBurst = true;
-      const loser = this.engine.loserBody;
-      if (loser) {
+      for(const loser of this.engine.countLosers){
         this.renderer.juice.shatter(loser, 6, { rim: true });
         this.renderer.juice.addShake(0.8);
         this.playSfx('ko_shatter', { pan: this.panFor(loser.x), gain: 0.62, pitch: 1.12 });
