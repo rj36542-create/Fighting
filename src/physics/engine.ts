@@ -591,6 +591,7 @@ export class MatchEngine {
   timedOut = false;
   winnerSide: number | null = null;
   winnerBody: FighterBody | null = null;
+  readonly countLosers:FighterBody[]=[];
   loserBody: FighterBody | null = null;
 
   sideCount: number;
@@ -1039,7 +1040,7 @@ export class MatchEngine {
   }
 
   private updateArenaBoost(b:FighterBody,dt:number):void {
-    const target=this.arenaSurge?.kind==='hyper_speed'?1.8:this.overdriveSide===b.side&&this.time<this.overdriveUntil-1e-7?1.8:1;
+    const target=this.arenaSurge?.kind==='hyper_speed'?2:this.overdriveSide===b.side&&this.time<this.overdriveUntil-1e-7?1.8:1;
     // Start immediately, then ease back to the unmodified base speed.
     b.arenaBoost=target!==1?target:b.arenaBoost+clamp(1-b.arenaBoost,-dt*.85/ARENA_SURGE.FADE,dt*.85/ARENA_SURGE.FADE);
   }
@@ -1105,7 +1106,7 @@ export class MatchEngine {
       if(age>=FINAL_COUNT_SECONDS-1e-7){this.finishByCount();return;}
     }
     this.updateArenaSurge();
-    if (!t.lockActive && this.time >= DIRECTOR.OVERTIME_SECONDS - 1e-7) {
+    if (this.sideCount===2 && !t.lockActive && this.time >= DIRECTOR.OVERTIME_SECONDS - 1e-7) {
       t.enableLock(this.time);
       this.escalation.overtimeTriggered = true; this.escalation.overtimeTime=DIRECTOR.OVERTIME_SECONDS;
       this.emit({type:'lock_start'});
@@ -1194,7 +1195,7 @@ export class MatchEngine {
     const avg=this.averageCells, counts=this.territory.counts;
     // Stable tiebreak: current cells, then cumulative ownership, then seed.
     const candidates=Array.from({length:this.sideCount},(_,i)=>i).filter(i=>this.primaryOf(i)!==null);
-    candidates.sort((a,b)=>(counts[b]+avg[b])-(counts[a]+avg[a]) || counts[b]-counts[a] || avg[b]-avg[a] || ((a+this.seed)%this.sideCount)-((b+this.seed)%this.sideCount));
+    candidates.sort((a,b)=>counts[b]-counts[a] || avg[b]-avg[a] || ((a+this.seed)%this.sideCount)-((b+this.seed)%this.sideCount));
     this.finishReason='count';
     this.finishMatch(candidates[0],true);
   }
@@ -1225,6 +1226,7 @@ export class MatchEngine {
     for (const b of this.bodies) {
       if (b.side !== winnerSide) {
         if (b.alive && b.role !== 'clone') {
+          if(timedOut)this.countLosers.push(b);
           this.addFx({ kind: 'split', x: b.x, y: b.y, side: b.side, life: 0.5, size: 2.2, color: b.color, accent: P.WARM_PAPER });
           this.addFx({ kind: 'ring', x: b.x, y: b.y, side: b.side, life: 0.55, size: 2.6, color: P.WARM_PAPER, accent: b.accent });
           this.emit({ type: 'ko', side: b.side, uid: b.uid, x: b.x, y: b.y });
@@ -1698,8 +1700,8 @@ export class MatchEngine {
     let ok = true, first = true;
     traceCells(b.x, b.y, ex, ey, (idx, _e, u) => {
       if (first) { first = false; return true; }
-      if (idx < 0 || !t.passable(idx, b.side)) { ok = false; return false; }
-      return u <= 1;
+      if (idx < 0 || t.locked[idx]) { ok = false; return false; }
+      return t.owners[idx]===b.side && u <= 1;
     });
     return ok;
   }
@@ -1756,9 +1758,33 @@ export class MatchEngine {
     }
   }
 
-  /** Outer arena wall (or friendly locked wall) bounce: the fighter redirects
-   * straight toward the nearest exposed enemy frontline cluster, with a small
-   * natural ±8–14° spread. No fighter fires a weapon attack on the outer wall. */
+  private readonly frontFlags = new Uint8Array(26*36);
+  private readonly frontQueue = new Uint16Array(26*36);
+
+  // Compare exposed four-connected segments by length, then by proximity.
+  private largestFront(b:FighterBody){
+    const t=this.territory, flags=this.frontFlags, queue=this.frontQueue;
+    flags.fill(0);
+    for(let i=0;i<t.total;i++){
+      if(t.locked[i]||t.owners[i]===b.side)continue;
+      for(const j of CELLS[i].neighbors)if(t.passable(j,b.side)){flags[i]=1;break;}
+    }
+    let best=-1,size=0,distance=Infinity;
+    for(let i=0;i<t.total;i++){
+      if(!flags[i])continue;
+      let n=1,nearest=i,d=Infinity;
+      queue[0]=i;flags[i]=0;
+      for(let k=0;k<n;k++){
+        const cell=CELLS[queue[k]],p=cell.center;
+        const ds=(p.x-b.x)**2+(p.y-b.y)**2;
+        if(ds<d){nearest=queue[k];d=ds;}
+        for(const j of cell.neighbors)if(flags[j]){flags[j]=0;queue[n++]=j;}
+      }
+      if(n>size||(n===size&&d<distance)){best=nearest;size=n;distance=d;}
+    }
+    return CELLS[best]?.center;
+  }
+
   private onWallBounce(b:FighterBody,inward:number):void {
     const t=this.territory;
     if(b.role==='primary'){
@@ -1770,12 +1796,12 @@ export class MatchEngine {
         const hunt=b.ownTerritoryAge>0.75;
         let tx:number,ty:number;
         if(hunt){
-          const target=t.findBorderTarget(b.side,b.x,b.y,b.heading);
+          const target=this.largestFront(b)??t.findBorderTarget(b.side,b.x,b.y,b.heading);
           tx=target.x;ty=target.y;
         }else{
           // Nearest active enemy frontline tile (touches at least one own tile),
           // preferring the side of the wall the fighter is bouncing off.
-          const reflected=wrapAngle(b.heading-inward);
+          const reflected=b.heading;
           const fallback=nearestFront(t,b,b.side,true);
           let best=Infinity,bx=b.x+Math.cos(fallback)*t.tileW*3,by=b.y+Math.sin(fallback)*t.tileW*3;
           for(let i=0;i<t.total;i++){
@@ -1792,13 +1818,13 @@ export class MatchEngine {
           tx=bx;ty=by;
         }
         const toTarget=Math.atan2(ty-b.y,tx-b.x);
-        // Natural spread: ±8° normally, ±14° after camping >0.75s.
-        const spread=(hunt?14:8)*Math.PI/180;
+        // Natural spread: ±14° normally, ±8° after camping >0.75s.
+        const spread=(hunt?8:14)*Math.PI/180;
         const jitter=this.rng.range(-spread,spread);
         // The redirect must have a clear path: if locked/cut walls sit between
         // the fighter and that target, scan nearby angles (starting with the
         // same natural jitter) so a corner can never pin the fighter forever.
-        let chosen=wrapAngle(toTarget+jitter), clear=this.clearLine(b,chosen,2.4);
+        let chosen=this.enforceAxisFloors(toTarget+jitter), clear=this.clearLine(b,chosen,2.4);
         for(let k=1;k<=22&&!clear;k++){
           for(const sgn of (k===1?[jitter<0?-1:1,-(jitter<0?-1:1)]:[1,-1])){
             const cand=wrapAngle(toTarget+sgn*k*8*Math.PI/180);
@@ -1809,7 +1835,7 @@ export class MatchEngine {
           b.heading=chosen;
           b.angle=b.heading;
           b.aimTimer=0.12;b.weaponAngle=b.heading;
-          b.ownTerritoryAge=0;
+          b.snapBoost=.75;
         }else{
           // Entire fan blocked (deep locked pocket): hand control back to the
           // steering AI toward the current reachable pocket edge.

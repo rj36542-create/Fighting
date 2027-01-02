@@ -133,12 +133,16 @@ export class TerritoryGrid {
     this.toxicPools = [];
   }
 
+  get playable(){
+    return (this.activeMaxCol-this.activeMinCol+1)*(this.activeMaxRow-this.activeMinRow+1);
+  }
+
   pct(side: number): number {
-    return ((this.counts[side] ?? 0) / this.total) * 100;
+    return ((this.counts[side] ?? 0) / this.playable) * 100;
   }
 
   frac(side: number): number {
-    return (this.counts[side] ?? 0) / this.total;
+    return (this.counts[side] ?? 0) / this.playable;
   }
 
   /**
@@ -386,7 +390,7 @@ export class TerritoryGrid {
     const out: number[] = [];
     const c0 = this.activeMinCol, c1 = this.activeMaxCol, r0 = this.activeMinRow, r1 = this.activeMaxRow;
     for (let c = c0; c <= c1; c++) { out.push(r0 * this.cols + c); if (r1 !== r0) out.push(r1 * this.cols + c); }
-    for (let r = r0 + 1; r < r1; r++) { out.push(r * this.cols + c0); if (c1 !== c0) out.push(r * this.cols + c1); }
+    if(c1-c0+1>18)for (let r = r0 + 1; r < r1; r++) { out.push(r * this.cols + c0); if (c1 !== c0) out.push(r * this.cols + c1); }
     return out;
   }
 
@@ -412,9 +416,6 @@ export class TerritoryGrid {
     this.shrinkWarnSet.clear();
     this.shrinkAt = this.activeMaxCol - this.activeMinCol + 1 > 18 || this.activeMaxRow - this.activeMinRow + 1 > 26
       ? time + 5 : Infinity;
-    if (isFinite(this.shrinkAt)) {
-      for (const i of this.shrinkRing()) if (!this.locked[i]) this.shrinkWarnSet.add(i);
-    }
     return lockedNow;
   }
 
