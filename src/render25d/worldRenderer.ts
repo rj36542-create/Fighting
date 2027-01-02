@@ -340,16 +340,16 @@ export class WorldRenderer {
     const id=b.kit.defId.startsWith('wild')?'wildcard':b.kit.wildIs?'wildcard':b.kit.defId;
     const spr=getCachedSprite(spriteUrl('weapons','wildcard'));
     const pop = 1 + .22 * clamp((b.kit.wildBadgeT-.62)/.18,0,1);
-    const x=b.x, y=Math.max(ARENA.y+54,b.y-b.radius*2.9-26);
+    const x=clamp(b.x,ARENA.x+105,ARENA.x+ARENA.w-105), y=Math.max(ARENA.y+54,b.y-b.radius*2.9-26);
     ctx.save();ctx.translate(x,y);ctx.scale(pop,pop);
-    const w=104,h=70;
+    const w=168,h=70;
     ctx.fillStyle=P.DEEP_INK;this.roundBox(ctx,-w/2+4,-h/2+6,w,h,13);ctx.fill();
     ctx.fillStyle=P.WARM_PAPER;this.roundBox(ctx,-w/2,-h/2,w,h,13);ctx.fill();
     ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=4;this.roundBox(ctx,-w/2,-h/2,w,h,13);ctx.stroke();
     ctx.fillStyle=P.WILDCARD;this.roundBox(ctx,-w/2+6,-h/2+6,w-12,21,7);ctx.fill();
     drawText(ctx,'WILD ROLL',0,-h/2+16,{size:11,role:'ui',weight:800,fill:P.WARM_PAPER});
     if(spr)ctx.drawImage(spr,-w/2+9,-h/2+32,30,30);
-    drawText(ctx,b.kit.wildLabel||String(b.kit.wildRoll),spr?15:4,12,{size:34,role:'display',weight:900,fill:P.DEEP_INK});
+    drawText(ctx,b.kit.wildLabel||String(b.kit.wildRoll),spr?15:4,12,{size:34,role:'display',weight:900,fill:P.DEEP_INK,maxWidth:114});
     ctx.restore();
     void id;
   }

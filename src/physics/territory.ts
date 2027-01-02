@@ -451,17 +451,13 @@ export class TerritoryGrid {
     return newly;
   }
 
-  addToxicPool(side: number, x: number, y: number, radius: number, maxPools: number): void {
+  addToxicPool(side: number, x: number, y: number, radius: number, _maxPools?: number): void {
     this.toxicPools.push({ id: this.nextPoolId++, side, x, y, radius, life: 2.4, maxLife: 2.4, bleedAccum: 0 });
-    while (this.toxicPools.length > maxPools) this.toxicPools.shift();
+
   }
 
   step(time: number, _rng: Rng, _poisonBleedRate: number): { spawnedPowerTile: PowerTileState | null } {
-    for (let i = this.toxicPools.length - 1; i >= 0; i--) {
-      const p = this.toxicPools[i];
-      p.life -= 1 / 60;
-      if (p.life <= 0) { this.toxicPools[i]=this.toxicPools[this.toxicPools.length-1]; this.toxicPools.pop(); }
-    }
+    // The simulation owns corrosion ticks and expiry together.
     void time;
     return { spawnedPowerTile: null };
   }

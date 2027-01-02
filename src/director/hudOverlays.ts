@@ -426,6 +426,18 @@ export class HudRenderer {
     } else if (s.phase === 'fight') {
       if(!live)this.cachedHud(ctx,s);
       this.drawSurgeStamp(ctx,s);
+      const {finalCountStarted,countdown,time}=s.engine;
+      if(finalCountStarted!==null&&countdown>0){
+        const beat=clamp(time-finalCountStarted-(3-countdown),0,1);
+        const land=backOut16(clamp(beat/.22,0,1));
+        ctx.save();
+        ctx.translate(540,344-168*(1-land));
+        ctx.rotate((countdown%2?1:-1)*.07*(1-beat));
+        starburst(ctx,4,5,94,94,12,P.DEEP_INK,P.DEEP_INK,6,0);
+        starburst(ctx,0,0,94,94,12,P.GOLD,P.DEEP_INK,6,0);
+        drawText(ctx,String(countdown),0,3,{size:109,role:'display',fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:10,shadow:null});
+        ctx.restore();
+      }
     } else if (s.phase === 'ko') {
       this.drawKo(ctx, s);
     } else {

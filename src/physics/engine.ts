@@ -2029,7 +2029,7 @@ export class MatchEngine {
     const radius=(1.55+tier*.42+kit.hitCount*.025)*t.tileW*Math.min(f,2);
     for(let i=0;i<count;i++){
       const a=i*2.39996,xo=x+Math.cos(a)*(i?t.tileW*.55:0),yo=y+Math.sin(a)*(i?t.tileW*.55:0);
-      t.addToxicPool(b.side,xo,yo,radius,256);
+      t.addToxicPool(b.side,xo,yo,radius);
       const pool=t.toxicPools[t.toxicPools.length-1];if(pool){pool.life=3.4;pool.maxLife=3.4;pool.bleedAccum=.25;}
     }
     this.addFx({kind:'ring',x,y,side:b.side,life:.45,size:1.5,color:P.POISON,accent:P.WARM_PAPER});
@@ -2060,7 +2060,7 @@ export class MatchEngine {
 
   /** Acid puddle corrosion: telegraph-safe autonomous creep over adjacent enemy tiles. */
   private updateToxicPools(dt: number): void {
-    const t=this.territory,unit=Math.max(t.tileW,t.tileH);
+    const t=this.territory;
     for(let i=t.toxicPools.length-1;i>=0;i--){
       const p=t.toxicPools[i];
       p.life-=dt;p.bleedAccum+=dt;
@@ -2070,7 +2070,7 @@ export class MatchEngine {
         if(this.getPrimary(p.side)?.alive)this.claimEnemyNear(p.x,p.y,p.side,p.radius,'poison');
       }
     }
-    void unit;
+
   }
 
   /* --------------------------- Power helpers ----------------------- */
