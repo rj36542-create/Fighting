@@ -40,6 +40,10 @@ export class WorldRenderer {
   readonly theme: ArenaTheme;
   private readonly seed: number;
   koAge=0;
+  private eliminations:{x:number,y:number,at:number,color:string}[]=[];
+  markElimination(x:number,y:number,at:number,color:string){
+    this.eliminations.push({x,y,at,color});
+  }
   boardMs=0;
   readonly vfx=new SpriteSheetVFXPlayer();
   particleCount=0;
@@ -185,6 +189,11 @@ export class WorldRenderer {
     // 8b. 60 FPS weapon motion FX: slash smears, muzzle flashes, beam sparks, shield arcs.
     this.drawWeaponFx(ctx, engine);
 
+    for(let i=this.eliminations.length-1;i>=0;i--){
+      const hit=this.eliminations[i],age=engine.time-hit.at;
+      if(age>=.19)this.eliminations.splice(i,1);
+      else this.drawKoFlash(ctx,hit.x,hit.y,104,age,hit.color);
+    }
     // 9. World-space juice (rings, shards, sparks, floating numbers).
     this.juice.drawWorld(ctx,this.vfx);
     for (const b of bodies) {
@@ -228,7 +237,7 @@ export class WorldRenderer {
           :t<.14?between(from,a,t/.14):t<.28?between(a,c,(t-.14)/.14):between(c,windup,(t-.28)/.135);
       }
       if(age>=0 && age<.19){
-        if(age<.19)this.drawKoFlash(ctx,hit.x,hit.y,Math.max(120,b.radius*2),age,winner.accent);
+        this.drawKoFlash(ctx,hit.x,hit.y,Math.max(120,b.radius*2),age,winner.accent);
         ctx.save();
         ctx.translate(hit.x,hit.y);ctx.rotate(-.626);
         for(const [width,color] of [[24,P.DEEP_INK],[16,winner.color],[8,P.WARM_PAPER]] as const){

@@ -598,6 +598,17 @@ export class Director {
           this.playSfx('clone_split', { pan, gain: 0.42, pitch: 1 + (this.fxRng.next() - 0.5) * 0.14 });
         }
         break;
+      case 'ko': {
+        // Earlier eliminations in a multi-fighter match do not enter the final slice.
+        if(this.engine.finished || ev.side===undefined)break;
+        const body=this.engine.getPrimary(ev.side);
+        if(!body)break;
+        this.renderer.markElimination(body.x,body.y,this.engine.time,body.accent);
+        this.renderer.juice.shatter(body,SHARDS,{rim:true});
+        this.renderer.juice.addShake(Math.sqrt(1.5));
+        this.playSfx('ko_shatter',{pan,gain:.86});
+        break;
+      }
       case 'mini_ko':
         {
 
