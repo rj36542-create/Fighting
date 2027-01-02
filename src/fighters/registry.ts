@@ -433,7 +433,7 @@ export function fighterFromJson(json: CustomFighterJson, isWildcardSlot = false)
     kind: isWildcardSlot ? 'starter' : 'custom',
     color,
     accent,
-    hook: (json.hook || (wildcardSlot ? 'CHAOS ROLL' : 'TERRITORY')).replace(/\s*·\s*2x.*$/i, '').toUpperCase(),
+    hook: (json.hook || (wildcardSlot ? 'CHAOS ROULETTE' : 'TERRITORY')).replace(/\s*·\s*2x.*$/i, '').toUpperCase(),
     powerLine,
     escalationLine: wildcardSlot ? 'Rolls connected enemy cells on every border hit' : (json.escalationLine ?? 'Scales on border hits'),
     overdriveLine: json.overdriveLine ?? 'Custom territory scaling',
