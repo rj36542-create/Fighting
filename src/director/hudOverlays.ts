@@ -27,6 +27,36 @@ function awning(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
   c.restore();
 }
 
+// Accelerate into contact, then give the paper one small rebound.
+function fall(p:number,distance=VIEW.H as number){
+  if(p<.68)return distance*((p/.68)**2-1);
+  const u=Math.min(1,(p-.68)/.32);
+  return -54*u*(1-u);
+}
+
+function dropWords(ctx:CanvasRenderingContext2D,text:string,cx:number,y:number,age:number,
+                   size:number,maxWidth:number,fill:string,outline=0){
+  if(age<=0)return;
+  ctx.save();
+  ctx.font=fontString(size,'display');
+  const words=text.split(' '), widths=words.map(word=>ctx.measureText(word).width);
+  const gap=size*.23, total=widths.reduce((a,b)=>a+b,0)+gap*(words.length-1);
+  ctx.translate(cx,y);ctx.scale(Math.min(1,maxWidth/total),1);
+  let x=-total/2;
+  words.forEach((word,i)=>{
+    const p=clamp((age-.062*i)/.43,0,1);
+    if(p>0){
+      const squash=Math.max(0,1-Math.abs(p-.69)*14);
+      ctx.save();ctx.translate(x+widths[i]/2,fall(p));
+      ctx.rotate((i%2?1:-1)*.14*(1-p));ctx.scale(1+.05*squash,1-.12*squash);
+      drawText(ctx,word,0,0,{size,role:'display',fill,stroke:P.DEEP_INK,strokeWidth:outline,shadow:null});
+      ctx.restore();
+    }
+    x+=widths[i]+gap;
+  });
+  ctx.restore();
+}
+
 /** Copy for the overhead surge stamp and the compact countdown pill. */
 function surgeCopy(kind: string, remain: number): { title: string; sub: string; short: string } {
   const secs = Math.max(0, remain).toFixed(1) + 's';
@@ -483,7 +513,7 @@ export class HudRenderer {
         if (drop <= 0) continue;
         const d = s.engine.defs[i], x = 44 + (i % cols) * 524, yBase = 292 + Math.floor(i / cols) * 248;
         const loc = Math.max(0, t - start);
-        const y = yBase + (1 - backOut14(drop)) * (-1.2*VIEW.H) - whip * 900;
+        const y = yBase + fall(drop,1.2*VIEW.H) - whip * 900;
         const wob = lerp(6, 1.5, clamp(loc / 0.85, 0, 1)) * (Math.PI / 180);
         const rot = Math.sin(loc * 19) * wob * Math.exp(-loc * 1.8);
         const sq = loc > 0.3 ? Math.exp(-(loc - 0.3) * 11) * Math.sin((loc - 0.3) * 42) : 0;
@@ -503,7 +533,7 @@ export class HudRenderer {
         const drop = clamp((t - start) / 0.46, 0, 1);
         if (drop <= 0) return;
         const loc = Math.max(0, t - start);
-        const y = cardY + (1 - backOut14(drop)) * (-1.2*VIEW.H) - whip * 90;
+        const y = cardY + fall(drop,1.2*VIEW.H) - whip * 90;
         const sgn = side === 'left' ? -1 : 1;
         const wob = lerp(6, 1.5, clamp(loc / 0.85, 0, 1)) * (Math.PI / 180);
         const rot = sgn * (Math.PI/120 + .75*Math.cos(loc*19)*wob*Math.exp(-loc*4)) - whip * 0.2 * sgn;
@@ -568,12 +598,7 @@ export class HudRenderer {
           starburst(ctx, 0, 0, 26 + (i % 3) * 7, 9, 4, i % 2 ? P.MOON_CREAM : P.BADGE_RED, P.DEEP_INK, 4);
           ctx.restore();
         }
-        // Springs down from above, then settles.
-        ctx.translate(0, -420 * (1 - backOut14(winT)));
-        ctx.scale(Math.max(0.001, pop), Math.max(0.001, pop));
-        ctx.rotate(-0.022 + 0.05 * Math.sin(winT * 17) * Math.exp(-winT * 3));
-        drawText(ctx, 'WHO WILL WIN', 0, 0, { size: 114, role: 'display', fill: P.BADGE_RED, stroke: P.DEEP_INK, strokeWidth: 16, shadow: { dx: 0, dy: 7, color: P.DEEP_INK }, maxWidth: 780, minSize: 68 });
-        drawText(ctx, 'WHO WILL WIN', 0, 0, { size: 114, role: 'display', fill: P.GOLD, strokeWidth: 0, shadow: null, maxWidth: 780, minSize: 68 });
+        dropWords(ctx,'WHO WILL WIN',0,0,t-1.78,114,780,P.GOLD,14);
         ctx.restore();
       }
       // WHAT DO YOU THINK? pops in crisply above the splash (back.out(1.6)),
@@ -589,8 +614,8 @@ export class HudRenderer {
         drawCard(ctx, -396, -46, 792, 92, 18, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 6, shadowColor: P.DEEP_INK, shadowY: 8 });
         drawTape(ctx, -362, -44, 86, 24, -0.28, PALETTE.gold);
         drawTape(ctx, 362, -44, 86, 24, 0.26, PALETTE.gold);
-        drawText(ctx, 'WHAT DO YOU THINK?', 0, 4, { size: 58, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: 730, minSize: 38 });
         ctx.restore();
+        dropWords(ctx,'WHAT DO YOU THINK?',cx,716+oy,t-1.2,58,730,P.DEEP_INK);
       }
       // Oversized "?" punching into place with snappy spring tilt (-8deg -> +4deg -> 0deg).
       const qT = t - 2.55;
@@ -598,7 +623,7 @@ export class HudRenderer {
         const pop = backOut20(clamp(qT / 0.19, 0, 1));
         const tilt = -8 * Math.cos(qT * 15.5) * Math.exp(-qT * 3.4) + 4 * Math.sin(qT * 15.5) * Math.exp(-qT * 5.2);
         ctx.save();
-        ctx.translate(cx, 1042 + oy);
+        ctx.translate(cx, 1042 + oy + fall(qT/.4));
         ctx.rotate((tilt - 2) * Math.PI / 180);
         const qScale = Math.max(0.001, pop * (1 + 0.035 * Math.sin(t * 9)));
         ctx.scale(qScale, qScale);
@@ -976,7 +1001,7 @@ export class HudRenderer {
       const progress=clamp((t-.06-i*.023)/.29,0,1);
       if(progress>0){
         ctx.save();
-        ctx.translate(pen+width/2,-190*(1-backOut16(progress)));
+        ctx.translate(pen+width/2,fall(progress));
         ctx.rotate((1-progress)*(i%2?.12:-.12));
         drawText(ctx,title[i],0,0,{size:80,role:'display',fill:P.GOLD,stroke:PALETTE.ink,strokeWidth:10,shadow:{dx:4,dy:5,color:PALETTE.ink}});
         ctx.restore();
@@ -994,7 +1019,7 @@ export class HudRenderer {
     }
 
     // 2. Top-5 panel: drops sharply from the top (-60% -> 0, back.out(1.4)).
-    const panelOff = -(0.60 * VIEW.H) * (1 - backOut14(clamp(t / DIRECTOR.LEADERBOARD_ENTER_SECONDS, 0, 1)));
+    const panelOff = fall(t / DIRECTOR.LEADERBOARD_ENTER_SECONDS);
     ctx.save();
     ctx.translate(0, panelOff);
     // Wood tabletop backplate + gold inner trim around the top-5 board.
@@ -1003,12 +1028,8 @@ export class HudRenderer {
       ctx.beginPath(); ctx.arc(bx, by, 5.5, 0, Math.PI * 2); ctx.fillStyle = P.GOLD; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
     }
     drawCard(ctx, G.x, G.panelY, G.w, G.panelH, 26, { fill: P.NIGHT_TEAL_DEEP, stroke: P.GOLD, strokeWidth: 5, shadowColor: P.DEEP_INK, shadowY: 0 });
-    ctx.save();
-    roundRectPath(ctx, G.x + 4, G.panelY + 4, G.w - 8, G.panelH - 8, 23);
-    ctx.clip();
-
     const top5 = o.rowsAfter.slice(0, 5);
-    const reorder = climbEase(clamp((t - 0.42) / 0.58, 0, 1));
+    const reorder = climbEase(clamp((t - .84) / .58, 0, 1));
     const rowStep = G.rowH + G.rowGap;
     for (let i = 0; i < top5.length; i++) {
       const row = top5[i];
@@ -1016,12 +1037,12 @@ export class HudRenderer {
       const beforeSlot = beforeIdx >= 0 && beforeIdx < top5.length ? beforeIdx : i;
       const slot = lerp(beforeSlot, i, reorder);
       // Rows fall into their slots one after another inside the sliding board.
-      const rowIn = clamp((t - i * 0.05) / 0.3, 0, 1);
-      const rowY = G.panelY + G.pad + slot * rowStep - (1 - backOut14(rowIn)) * 54;
+      const rowIn = clamp((t - .19 - i * .078) / .44, 0, 1);
+      const rowY = G.panelY + G.pad + slot * rowStep + fall(rowIn);
       const appear = clamp((t - i * 0.05) / 0.14, 0, 1);
       this.drawLeaderboardRow(ctx, row, G.x + 8, rowY + G.rowH / 2, G.w - 16, G.rowH, o, t, appear, reorder);
     }
-    ctx.restore(); // release top-five clipping before winner strip
+
     // Winner strip when the winner is outside the top 5.
     if (o.hasWinnerStrip) {
       const wsY = G.panelY + G.panelH + 8;
@@ -1274,7 +1295,7 @@ export class HudRenderer {
   private drawCommentBait(ctx: CanvasRenderingContext2D, o: OutroData, local: number,bannerY:number): void {
     const G = OUTRO_GEOM;
     const drop = clamp(local / 0.34, 0, 1);
-    const yOff = (1 - backOut14(drop)) * -VIEW.H;
+    const yOff = fall(drop);
     const cy = bannerY + yOff;
     const rot = -0.022 + (1 - drop) * -0.06;
 
@@ -1308,37 +1329,12 @@ export class HudRenderer {
     drawTape(ctx, G.x + G.w - 84, cy + 2, 108, 30, 0.24, PALETTE.gold);
 
     // Headline letters cascade down one after another (staggered spring drop).
-    const fallLine = (text: string, cx: number, y: number, size: number, startAt: number, style: Parameters<typeof drawText>[4]) => {
-      ctx.save(); ctx.font = fontString(size, 'display', style.weight); const total = ctx.measureText(text).width; ctx.restore();
-      const scale = Math.min(1, (G.w - 92) / Math.max(1, total));
-      const sz = size * scale;
-      ctx.save(); ctx.font = fontString(sz, 'display', style.weight);
-      const widths = Array.from(text).map((ch) => ctx.measureText(ch).width); ctx.restore();
-      const sum = widths.reduce((a, b) => a + b, 0);
-      let x = cx - sum / 2;
-      for (let i = 0; i < text.length; i++) {
-        const ch = text[i], cw = widths[i];
-        if (ch !== ' ') {
-          const p = clamp((startAt - i * 0.011) / 0.24, 0, 1);
-          if (p > 0) {
-            const e = backOut16(p);
-            ctx.save(); ctx.globalAlpha = clamp(p * 4, 0, 1);
-            ctx.translate(x + cw / 2, y - (1 - e) * 64);
-            ctx.rotate((1 - p) * (i % 2 ? 0.4 : -0.4));
-            drawText(ctx, ch, 0, 0, { ...style, size: sz });
-            ctx.restore();
-          }
-        }
-        x += cw;
-      }
-    };
-    const baitT = local - 0.06;
-    fallLine('WANT YOUR FIGHTER NEXT?', G.cx, cy + 78, 56, baitT, { size: 56, role: 'display', fill: PALETTE.ink, strokeWidth: 0, shadow: null });
-    fallLine('COMMENT: NAME + 1 POWER', G.cx, cy + 162, 50, baitT - 0.2, { size: 50, role: 'display', fill: P.BADGE_RED, stroke: PALETTE.ink, strokeWidth: 6, shadow: null });
+    dropWords(ctx,'WANT YOUR FIGHTER NEXT?',G.cx,cy+78,local-.10,56,G.w-92,PALETTE.ink);
+    dropWords(ctx,'COMMENT: NAME + 1 POWER',G.cx,cy+162,local-.38,50,G.w-92,P.BADGE_RED,5);
     const tag='TOP COMMENT FIGHTS NEXT';
     const tw=measureText(ctx,tag,{size:20,role:'mono',weight:800})+44;
     drawCard(ctx,G.cx-tw/2,cy+194,tw,34,17,{fill:PALETTE.gold,stroke:PALETTE.ink,strokeWidth:3.5,shadowY:0});
-    fallLine(tag,G.cx,cy+212,20,baitT-.38,{size:20,role:'display',weight:800,fill:PALETTE.ink,strokeWidth:0,shadow:null});
+    dropWords(ctx,tag,G.cx,cy+212,local-.72,20,tw-20,PALETTE.ink);
     ctx.restore();
     void o;
   }
