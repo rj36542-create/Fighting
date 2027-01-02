@@ -1,4 +1,4 @@
-import {tinyStamp} from './tinyStamp';
+import {drawAdditionalHeads} from './tinyStamp';
 import {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
 import {BoardCache} from './tileAtlas';
@@ -124,6 +124,7 @@ export class WorldRenderer {
     this.vfx.drawPool(ctx);
     this.drawTrails(ctx, engine, engine.time);
     this.drawArenaSurge(ctx,engine,time);
+    drawAdditionalHeads(ctx,engine);
     drawChains(ctx,engine,this.vfx);
 
     // 3. Chaos hazards + Sudden Death closing walls.
@@ -176,15 +177,16 @@ export class WorldRenderer {
     const kAge=this.koAge;
 
     for (const b of bodies) {
-      // Final Count slice: from 0.14s the loser is redrawn as two clipped halves below.
-      if(b.isMini){
-        const sprite=tinyStamp('clone');
-        if(sprite)ctx.drawImage(sprite,Math.round(b.x)-16,Math.round(b.y)-16);
-        continue;
+      // Only the intro adds a count-in transform. Combat uses the legacy animator directly.
+      const beat=engine.time===0&&time>=3.6&&time<5;
+      if(beat){
+        const pulse=time<4.5?Math.sin(((time-3.6)%.3)*Math.PI/.3):0;
+        const hop=time>=4.5?34*Math.sin((time-4.5)*Math.PI*2):0;
+        ctx.save();ctx.translate(b.x,b.y-hop);
+        ctx.scale(1+.055*pulse,1-.09*pulse);ctx.translate(-b.x,-b.y);
       }
-      // The weapon pivot belongs to the simulation point. The arena clip
-      // trims edge-reaching blades and trails without shifting their anchor.
       drawFighter(ctx,b,time,engine.time===0?time:undefined,this.vfx);
+      if(beat)ctx.restore();
       if(b.kit.wildIs&&b.kit.wildBadgeT>0)this.drawWildBadge(ctx,b);
     }
     for(const sliceLoser of engine.countLosers){
@@ -405,7 +407,7 @@ export class WorldRenderer {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const spr = tinyStamp('vampire_bat');
+    const spr = getCachedSprite(spriteUrl('weapons','vampire_bat'));
     if (!spr) { ctx.restore(); return; }
     for (const s of engine.summons) {
       if (s.kind !== 'bat' || s.life <= 0) continue;

@@ -136,7 +136,7 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
     let snapped=false;
     for(const r of e.chains.rays){
       if(r.side===m.side||r.flash>0||Math.hypot(m.x-r.x,m.y-r.y)>m.kit.magnetRadius)continue;
-      r.side=m.side;r.vx*=-1;r.vy*=-1;r.flash=.25;r.last=-1;r.vn=1;r.vertices[0].x=r.x;r.vertices[0].y=r.y;m.kit.hijacks+=r.weight;
+      r.side=m.side;r.vx*=-1;r.vy*=-1;r.flash=.25;r.last=-1;r.vertices.length=1;r.vertices[0]=r.points[0];r.vertices[0].x=r.x;r.vertices[0].y=r.y;m.kit.hijacks+=r.weight;
       if(!snapped){snapped=true;e.spawnFx({kind:'hijackSnap',x:r.x,y:r.y,side:m.side,life:.15,size:1,color:m.color,accent:P.DAGGER});}
     }
   }

@@ -49,19 +49,8 @@ export function drawAnimatedWeapon(c:CanvasRenderingContext2D,b:FighterBody,time
   const id=b.isMini?'clone':b.emblem,cut=weaponCutout(id),sprite=cut?.canvas??getCachedSprite(spriteUrl('weapons',id));
   if(!sprite)return;
   const p=weaponPose(b,time),size=b.radius*5.32*(b.isMini?b.sizeMult:1);
-  // 5-second intro: drop in early, crouch-anticipate on the 3-2-1 beats (3.6s-4.5s),
-  // then spring-launch on FIGHT! (4.5s) and settle exactly as the fight begins (5.0s).
-  if(introT!==undefined){
-    if(introT<3.6)p.z=lerp(28,4,backOut(clamp((introT-4.22)/.55)));
-    else if(introT<4.5){
-      const pulse=Math.sin(((introT-3.6)%0.3)/0.3*Math.PI);
-      p.z=4-pulse*7;p.sy*=1-.09*pulse;p.sx*=1+.055*pulse;
-    }else{
-      const f=clamp((introT-4.5)/0.5);
-      const hop=Math.sin(Math.min(1,f*1.5)*Math.PI)*(1-f*.3);
-      p.z=4+hop*34;p.sy*=1+.06*hop;p.sx*=1-.035*hop;
-    }
-  }
+  // 5-second intro countdown & launch: weapons drop onto their carrier pucks near the end.
+  if(introT!==undefined)p.z=lerp(28,4,backOut(clamp((introT-4.22)/.55)));
   const aim=b.aimTimer>0?b.weaponAngle:b.heading;
   // Inward visual edge clearance near the four walls so sword/hammer blades
   // are never sliced off by the wooden frame (simulation position is untouched).

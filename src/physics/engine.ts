@@ -1619,6 +1619,7 @@ export class MatchEngine {
   // A multi-source distance field is shared by the colony for a full tick.
   // Each unit reads four neighbors and tests just its destination cell.
   private stepMini(b:FighterBody,dt:number){
+    if(b.actionDur>0&&(b.actionT+=dt)>=b.actionDur)b.actionDur=0;
     const t=this.territory,d=this.frontDistance,q=this.frontQueue;
     if(this.fieldFrame!==this.frame||this.fieldSide!==b.side){
       this.fieldFrame=this.frame;this.fieldSide=b.side;
@@ -1650,6 +1651,7 @@ export class MatchEngine {
     if(t.passable(id,b.side)){b.x=x;b.y=y;return;}
     b.heading+=Math.PI+.55*Math.sin(b.uid);b.snapBoost=.19;
     if(id<0||t.locked[id])return;
+    if(!b.actionDur){b.actionT=0;b.actionDur=.305;b.actionKind='pulse';b.weaponAngle=b.heading-Math.PI;}
     this.chains.queue.push(id,b.side,this.time*1000,0,b.color,'clone');
     this.hits[b.side]++;
     this.emit({type:'hit',side:b.side,uid:b.uid,x,y,kind:'melee'});
@@ -1963,7 +1965,7 @@ export class MatchEngine {
     }
     this.noteHit(side,b);
     const pose:Partial<Record<Archetype,string>>={hammer:'slam',sword:'lunge',clone:'pulse',vampire:'slash',shield:'bash',bow:'draw',laser:'recoil',boomerang:'fling',poison:'bite',dagger:'flurry'};
-    b.actionKind=pose[arch]??'pulse';b.actionT=0;b.actionDur=.305;
+    if(!b.actionDur){b.actionKind=pose[arch]??'pulse';b.actionT=0;b.actionDur=.305;}
     if(arch==='bow'){kit.bounces++;this.fireVolley(b);return;}
     if(arch==='vampire'){
       if(kit.hitCount%3===0)kit.batCount++;
@@ -2018,7 +2020,15 @@ export class MatchEngine {
     if(kit.fireTimer<=0){
       const haste=1+Math.log1p(kit.hitCount*.05+this.time*.008);
       kit.fireTimer=(arch==='bow'?.28:arch==='boomerang'?.32:arch==='laser'?.5:arch==='dagger'?.4:99)/haste;
-      if(arch==="bow"||arch==="laser"||arch==="dagger"||arch==="boomerang"){b.actionT=0;b.actionDur=.305;b.actionKind=arch==="laser"?"recoil":arch==="bow"?"draw":arch==="dagger"?"flurry":"fling";autonomousShot(this,b,arch);this.emit({type:'shoot',side:b.side,uid:b.uid,x:b.x,y:b.y,kind:arch});}
+      if(arch==='bow'||arch==='laser'||arch==='dagger'||arch==='boomerang'){
+        // Extra shots never rewind a wind-up, strike or recovery in progress.
+        if(!b.actionDur){
+          b.actionT=0;b.actionDur=.305;
+          b.actionKind=arch==='laser'?'recoil':arch==='bow'?'draw':arch==='dagger'?'flurry':'fling';
+        }
+        autonomousShot(this,b,arch);
+        this.emit({type:'shoot',side:b.side,uid:b.uid,x:b.x,y:b.y,kind:arch});
+      }
     }
   }
 
@@ -2111,7 +2121,7 @@ export class MatchEngine {
     if(countSpawn){primary.kit.cloneCount+=add;this.clonesSpawned+=add;}
     for(let i=0;i<add;i++){
       const clone=this.miniFree.pop()??this.spawnBody(side,'clone','clone',primary.x,primary.y);
-      clone.uid=this.nextUid++;clone.side=side;clone.alive=true;clone.durability=12;
+      clone.uid=this.nextUid++;clone.actionDur=0;clone.side=side;clone.alive=true;clone.durability=12;
       clone.heading=clone.uid*2.399963;clone.snapBoost=.14;clone.steering.timer=0;
       clone.x=clone.prevX=primary.x;clone.y=clone.prevY=primary.y;
       clone.color=primary.color;clone.accent=primary.accent;

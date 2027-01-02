@@ -1,4 +1,3 @@
-import {tinyStamp} from './tinyStamp';
 import {CUT,snapTurn} from '../theme/cutoutStyle';
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
@@ -29,16 +28,16 @@ export function slab(c:C){
 function stroke(c:C,color:string,width:number){
   c.strokeStyle=P.DEEP_INK;c.lineWidth=width+2*CUT.line;c.stroke();c.strokeStyle=color;c.lineWidth=width;c.stroke();c.strokeStyle=P.WARM_PAPER;c.lineWidth=width*.32;c.stroke();
 }
-
+const waveCount=new Uint8Array(4);
 const visibleRays:MatchEngine["chains"]["rays"]=[];
 export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
   c.save();c.beginPath();c.rect(ARENA.x,ARENA.y,ARENA.w,ARENA.h);c.clip();
   c.lineCap='round';c.lineJoin='round';
-
+  waveCount.fill(0);
   for(let i=e.chains.waves.length-1;i>=0;i--){
     const w=e.chains.waves[i];
-
-
+    if(waveCount[w.side]>=3)continue;
+    waveCount[w.side]++;
     const age=e.time-w.start,u=age/w.duration;
     if(u<0||u>=1)continue;
     c.save();c.globalCompositeOperation='source-over';c.globalAlpha=1;
@@ -70,24 +69,22 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
     c.restore();
   }
   // All logical trajectories are simulated. Batch dense paths into one
-  // additive pass per side and use every sprite head.
+  // additive pass per side and use representative weighted sprite heads.
   for(let side=0;side<e.sideCount;side++){
     const rays=visibleRays;rays.length=0;for(const r of e.chains.rays)if(r.side===side)rays.push(r);
     if(!rays.length)continue;
     c.save();c.globalCompositeOperation='source-over';c.beginPath();
-    // Legacy full-length trail spacing. All other heads retain a short
-    // motion tick, including Magnet returns. Nothing is removed from play.
-    const stride=Math.ceil(rays.length/10);
+    const step=Math.ceil(rays.length/10);
     let batched=false;
-    for(let k=0;k<rays.length;k++){
+    for(let k=0;k<rays.length;k+=step){
       const r=rays[k];
       // Dagger shards are rendered with short local motion tails below,
       // never through Laser's full-arena 3-vertex polyline renderer.
       if(r.kind==='shard')continue;
-      if(r.kind==='laser'&&k%stride===0){
-        const start=Math.max(0,r.vn-3);c.moveTo(r.vertices[start].x,r.vertices[start].y);
-        for(let i=start+1;i<r.vn;i++)c.lineTo(r.vertices[i].x,r.vertices[i].y);
-      }else {const tail=Math.min(r.kind==='laser'?.018:.105,r.age,70/(Math.hypot(r.vx,r.vy)||1));c.moveTo(r.x-r.vx*tail,r.y-r.vy*tail);}
+      if(r.kind==='laser'){
+        const start=Math.max(0,r.vertices.length-3);c.moveTo(r.vertices[start].x,r.vertices[start].y);
+        for(let i=start+1;i<r.vertices.length;i++)c.lineTo(r.vertices[i].x,r.vertices[i].y);
+      }else {const tail=Math.min(.105,r.age,70/(Math.hypot(r.vx,r.vy)||1));c.moveTo(r.x-r.vx*tail,r.y-r.vy*tail);}
       c.lineTo(r.x,r.y);batched=true;
     }
     if(batched){
@@ -108,11 +105,11 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
       c.strokeStyle=e.sideColors[side];c.lineWidth=4.5;c.stroke();
       c.restore();
     }
-    for(let i=0;i<rays.length;i++){
+    for(let i=0;i<rays.length;i+=step){
       const r=rays[i];c.save();
       c.fillStyle=P.WARM_PAPER;
-      if(r.flash>0&&r.vn>1&&i%stride===0){const v=r.vertices[r.vn-1];vfx.draw(c,'clash',v.x,v.y,82,0,Math.max(0,1-r.flash/.25),e.sideColors[side]);}c.translate(r.x,r.y);
-      const sprite=r.kind==='laser'||r.kind==='reversed'?null:tinyStamp(r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang');
+      if(r.flash>0&&r.vertices.length>1){const v=r.vertices[r.vertices.length-1];vfx.draw(c,'clash',v.x,v.y,82,0,Math.max(0,1-r.flash/.25),e.sideColors[side]);}c.translate(r.x,r.y);
+      const sprite=r.kind==='laser'||r.kind==='reversed'?null:getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
       if(sprite){
         const size=r.kind==='shard'?36:47;
         c.rotate(r.kind==='glaive'?snapTurn(e.time,9):Math.atan2(r.vy,r.vx)+Math.PI/2);c.drawImage(sprite,-size/2,-size/2,size,size);
@@ -125,9 +122,9 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
 export function orbitSprites(c:C,e:MatchEngine){
   for(const b of e.bodies){
     if(!b.alive||b.emblem!=='boomerang'||b.actionDur>0&&b.actionT<.16)continue;
-    const n=Math.max(1,b.kit.boomGlaives);
+    const n=(1+Math.floor(b.kit.hitCount/3))*e.powerFactor(b.side);
     const sprite=getCachedSprite(spriteUrl('weapons','boomerang'));if(!sprite)continue;
-    for(let i=0;i<n;i++){
+    for(let i=0;i<n;i+=Math.ceil(n/45)){
       const a=orbit(i,n,e.time);c.save();c.translate(b.x+34*Math.cos(a),b.y+34*Math.sin(a));
       c.rotate(snapTurn(e.time,5)+i);c.drawImage(sprite,-15,-15,30,30);c.restore();
     }

@@ -80,7 +80,7 @@ export function nearestFront(t:TerritoryGrid,p:Point,side:number,toward=false){
 export type RayKind='laser'|'arrow'|'glaive'|'shard'|'reversed';
 export interface Ray extends Point {
   speed:number;weight:number;kind:RayKind;side:number;vx:number;vy:number;remaining:number;bounces:number;
-  width:number;vertices:Point[];vn:number;step:number;last:number;flash:number;age:number;
+  width:number;vertices:Point[];points:Point[];step:number;last:number;flash:number;age:number;
 }
 export const RAY_POOL_SIZE=4096;
 const VERTEX_CAP=3;
@@ -123,17 +123,17 @@ export class Chains {
     // Fixed pre-allocated pool: every ray and its trail points are reused.
     for(let i=0;i<RAY_POOL_SIZE;i++){
       const vertices=Array.from({length:VERTEX_CAP},()=>({x:0,y:0}));
-      this.free.push({vertices,vn:0} as unknown as Ray);
+      this.free.push({points:vertices,vertices:vertices.slice()} as unknown as Ray);
     }
   }
   launch(kind:RayKind,side:number,p:Point,angle:number,speed:number,bounces:number,range=Infinity,weight=1,width=5){
     const left=ARENA.x+.001,top=ARENA.y+.001,right=ARENA.x+ARENA.w-.001,bottom=ARENA.y+ARENA.h-.001;
     const x=Math.min(right,Math.max(left,p.x)),y=Math.min(bottom,Math.max(top,p.y));
-    const ray=this.free.pop()??{vertices:Array.from({length:VERTEX_CAP},()=>({x:0,y:0}))} as unknown as Ray;
+    const ray=this.free.pop()??{points:Array.from({length:VERTEX_CAP},()=>({x:0,y:0})),vertices:[]} as unknown as Ray;
     ray.speed=speed;ray.weight=weight;ray.kind=kind;ray.side=side;
     ray.x=x;ray.y=y;ray.vx=Math.cos(angle)*speed;ray.vy=Math.sin(angle)*speed;
     ray.bounces=bounces;ray.remaining=range;ray.width=width;ray.step=0;
-    ray.last=-1;ray.flash=0;ray.age=0;ray.vn=1;
+    ray.last=-1;ray.flash=0;ray.age=0;ray.vertices.length=1;ray.vertices[0]=ray.points[0];
     const v0=ray.vertices[0];v0.x=x;v0.y=y;this.rays.push(ray);
   }
   /** Return all live rays/waves to their pools (match end). */
@@ -196,8 +196,13 @@ export class Chains {
         if(r.bounces--<=0){r.remaining=0;break;}
         if(block){const dot=r.vx*nx+r.vy*ny;r.vx-=2*dot*nx;r.vy-=2*dot*ny;}
         else {if(tx<=ty+1e-7)r.vx=-r.vx;if(ty<=tx+1e-7)r.vy=-r.vy;}
-        if(r.vn===VERTEX_CAP){for(let j=0;j<2;j++){const src=r.vertices[r.vn-2+j];r.vertices[j].x=src.x;r.vertices[j].y=src.y;}r.vn=2;}
-        {const v=r.vertices[r.vn];v.x=r.x;v.y=r.y;r.vn++;}r.flash=.25;onBounce?.(r);
+        // Expose only valid bounce points to the original combat renderer.
+        const path=r.vertices;
+        if(path.length===VERTEX_CAP){
+          const oldest=path[0];path[0]=path[1];path[1]=path[2];path[2]=oldest;
+        }else path.push(r.points[path.length]);
+        const tip=path[path.length-1];tip.x=r.x;tip.y=r.y;
+        r.flash=.25;onBounce?.(r);
       }
       if(r.remaining<=1e-7){this.free.push(r);this.rays[k]=this.rays[this.rays.length-1];this.rays.pop();}
     }
