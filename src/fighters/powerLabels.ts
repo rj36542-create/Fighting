@@ -15,3 +15,19 @@ export const POWER_LABELS:Record<Archetype,string>={
   magnet:'Hijacks enemy summons',
   wildcard:'Rolls random blasts',
 };
+
+// Short live score strip and full challenger card explanation.
+export const GROWTH:Record<Archetype,[string,string]>={
+  sword:['+3 DEPTH / 2 HITS','Every 2 hits cut 3 cells deeper.'],
+  dagger:['HITS ADD SHARDS','More hits fire more shards. Each bounces 3 times.'],
+  bow:['HITS ADD ARROWS','More hits fire larger, faster volleys.'],
+  hammer:['4TH HIT PULSE','Every 4th hit adds a second shockwave.'],
+  shield:['+2 REACH / 3 HITS','Every 3 hits extend the armor line by 2 cells.'],
+  laser:['HITS WIDEN RAYS','Hits widen the beams and add ricochets.'],
+  boomerang:['+1 DISC / 2 HITS','Every 2 hits add a spinning blade.'],
+  poison:['HITS GROW POOLS','Every 6 hits expand the poison pools.'],
+  vampire:['+1 BAT / 3 HITS','Every 3 hits grow the bat swarm. Bites feed it.'],
+  magnet:['HITS WIDEN PULL','Each hit extends the pull that steals enemy shots.'],
+  clone:['SPLIT / 2 HITS','Every 2 hits add a clone to the growing swarm.'],
+  wildcard:['MAX +5 / 5 HITS','Every 5 hits raise the maximum roll by 5.'],
+};

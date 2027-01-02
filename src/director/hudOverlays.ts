@@ -3,7 +3,7 @@ import {CUT} from '../theme/cutoutStyle';
 import { P, alpha as paintAlpha } from '../theme/palette';
 import { stampPose, springEase, climbEase, backOut14, backOut16, backOut20, power3In } from '../ui/hudMotion';
 import { evolutionStage } from '../physics/engine';
-import { POWER_LABELS } from '../fighters/powerLabels';
+import { POWER_LABELS, GROWTH } from '../fighters/powerLabels';
 import { ARENA_SURGE, DIRECTOR, SAFE, VIEW } from '../config/layout';
 import { PALETTE } from '../theme/palette';
 import { getFighter } from '../fighters/registry';
@@ -377,7 +377,7 @@ export class HudRenderer {
       const boost=e.finalRushActive()?'1.7× SPEED!':e.arenaSurge?.kind==='hyper_speed'?'2× SPEED!'
         :e.arenaSurge?.kind==='double_impact'?'2× POWER!'
         :e.overdriveSide===i&&e.time<e.overdriveUntil-1e-7?'ORB BOOST!'
-        :e.defs[i].hook;
+        :GROWTH[e.liveArchetype(i)][0];
       if(this.scoreValues[6+i]!==boost){
         const pill=root.children[5].children[i< middle?i:i+1] as HTMLElement;
         pill.textContent=boost;
@@ -492,7 +492,7 @@ export class HudRenderer {
         drawCard(ctx, x, y, w, h, 18, { fill: P.DEEP_INK, stroke: s.engine.sideColors[i], strokeWidth: 4, shadowY: 4 });
         drawFighterBadge(ctx, x + 92, y + 94, 54, d.color, d.accent, { emblem: d.archetype });
         drawText(ctx, d.name, x + 182, y + 68, { size: 44, role: 'display', fill: s.engine.sideColors[i], align: 'left', maxWidth: w - 195, minSize: 26, strokeWidth: 0, shadow: null });
-        drawText(ctx, POWER_LABELS[d.archetype], x + w / 2, y + 193, { size: 24, role: 'mono', fill: P.WARM_PAPER, maxWidth: w - 22, minSize: 15, strokeWidth: 0, shadow: null });
+        drawText(ctx, GROWTH[d.archetype][0], x + w / 2, y + 193, { size: 24, role: 'mono', fill: P.WARM_PAPER, maxWidth: w - 22, minSize: 15, strokeWidth: 0, shadow: null });
         ctx.save(); ctx.translate(x, y); cardDust(w, h, loc); ctx.restore();
         ctx.restore();
       }
@@ -718,7 +718,7 @@ export class HudRenderer {
     const ecy = 196;
     drawFighterBadge(ctx,ecx,ecy,35,def.color,def.accent,{emblem:def.archetype});
 
-    drawText(ctx, 'POWER HOOK', 24 + emblemR * 2 + 12, 172, { size: 17, role: 'mono', weight: 800, fill: ink(0.55), align: 'left', strokeWidth: 0, shadow: null, letterSpacing: '1px' });
+    drawText(ctx, 'SPECIAL MOVE', 24 + emblemR * 2 + 12, 172, { size: 17, role: 'mono', weight: 800, fill: ink(0.55), align: 'left', strokeWidth: 0, shadow: null, letterSpacing: '1px' });
     drawText(ctx, def.hook, 24 + emblemR * 2 + 12, 210, {
       size: 38,
       role: 'display',
@@ -731,8 +731,8 @@ export class HudRenderer {
     });
 
     // Power explanation (2 lines).
-    const bodyStyle = { size: 21, role: 'ui' as const, weight: 600 };
-    const lines = wrapLines(ctx, POWER_LABELS[def.archetype], bodyStyle, w - 52).slice(0, 2);
+    const bodyStyle = { size: 24, role: 'ui' as const, weight: 700 };
+    const lines = wrapLines(ctx, GROWTH[def.archetype][1], bodyStyle, w - 52).slice(0, 2);
     lines.forEach((line, i) => {
       drawText(ctx, line, 24, 270 + i * 26, { ...bodyStyle, fill: ink(0.74), align: 'left', strokeWidth: 0, shadow: null, maxWidth: w - 48, minSize: 17 });
     });
@@ -745,7 +745,7 @@ export class HudRenderer {
     ctx.lineWidth = 3;
     ctx.strokeStyle = PALETTE.ink;
     ctx.stroke();
-    drawText(ctx, `${def.title.toUpperCase()} · ${def.archetype.toUpperCase()}`, 54, h - 24, { size: 17, role: 'mono', weight: 800, fill: ink(0.66), align: 'left', strokeWidth: 0, shadow: null, maxWidth: w - 72, minSize: 12 });
+    drawText(ctx, POWER_LABELS[def.archetype].toUpperCase(), 54, h - 24, { size: 17, role: 'mono', weight: 800, fill: ink(0.66), align: 'left', strokeWidth: 0, shadow: null, maxWidth: w - 72, minSize: 12 });
     ctx.restore();
   }
 
@@ -773,7 +773,7 @@ export class HudRenderer {
       drawFighterBadge(ctx,left+22,34,19,colors[side],def.accent,{emblem:e.liveArchetype(side)});
       drawText(ctx,def.name,left+50,34,{size:e.sideCount>2?27:35,role:'display',align:'left',fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:6,shadow:null,maxWidth:colW-92,minSize:16});
       if(colW>=380){
-        drawText(ctx,POWER_LABELS[e.liveArchetype(side)].toUpperCase(),left+colW-6,34,{size:15,role:'mono',weight:800,fill:colors[side],stroke:P.DEEP_INK,strokeWidth:4,align:'right',shadow:null,maxWidth:colW*.5-70,minSize:10});
+        drawText(ctx,GROWTH[e.liveArchetype(side)][0],left+colW-6,34,{size:15,role:'mono',weight:800,fill:colors[side],stroke:P.DEEP_INK,strokeWidth:4,align:'right',shadow:null,maxWidth:colW*.5-70,minSize:10});
       }
       for(let i=0;i<stage;i++){
         ctx.fillStyle=P.GOLD;ctx.beginPath();ctx.arc(left+colW-14-i*10,52,4,0,Math.PI*2);ctx.fill();
