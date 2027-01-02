@@ -40,10 +40,8 @@ export function crispLayers(ctx:BaseAudioContext,out:AudioNode,ev:SfxEvent,start
   switch(ev.type){
     case 'ambient_pulse':tone(55*p,55*p,.42,1,'triangle',true);break;
     case 'border_pop':tone(180,65,.045,1);snap(.018,2400,.62);break;
-    case 'tile_pop':{
-      tone(1250*p,560*p,.042,.56,'triangle');
-      snap(.013,3100,.44);break;
-    }
+    case 'surge_stamp':
+      tone(220,62,.114,.72);snap(.019,2200,.43);break;
     case 'tile_tick':{
       const freq=261.625565*p;
       tone(freq,freq,.06,.85,'triangle');tone(freq*2,freq*2,.06,.55);

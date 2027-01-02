@@ -52,7 +52,7 @@ export type SfxType =
   | 'wall_bounce'
   | 'border_hit'
   | 'clash_hit'
-  | 'tile_pop'
+  | 'tile_pop' | 'tile_crack' | 'tile_burst'
   | 'surge_stamp';
 
 export interface SfxEvent {
@@ -108,7 +108,7 @@ export const DEFAULT_GAINS: Record<SfxType, number> = {
   wall_bounce: 0.62,
   border_hit: 0.82,
   clash_hit: 0.72,
-  tile_pop: 0.4,
+  tile_pop: .42, tile_crack: .61, tile_burst: .8,
   surge_stamp: 0.95,
 };
 
@@ -204,24 +204,28 @@ export function addSample(
 /** Pre-downloaded CC0 1.0 sample layers (public/assets/sfx) mapped per cue.
  * Border strikes and clashes are 2-layer punches (low thump + sharp strike). */
 export const SAMPLE_LAYERS: Partial<Record<SfxType, Array<[string, number]>>> = {
-  wall_bounce: [['sfx_wall_bounce', .8], ['punch_heavy_0', .24]],
-  border_hit: [['sfx_border_hit_low', 0.9], ['sfx_border_hit_high', 0.78]],
-  clash_hit: [['sfx_border_hit_low', 0.7], ['sfx_border_hit_high', 0.6], ['sfx_clash', 0.95]],
-  tile_pop: [['sfx_tile_pop', 0.9]],
-  surge_stamp: [['sfx_surge_stamp', .95], ['sfx_border_hit_low', .55]],
-  tile_tick: [['sfx_tile_pop', 0.8]],
-  card_drop_thud: [['wood_heavy_0', 0.5], ['punch_heavy_0', 0.25]],
+  wall_bounce: [['wood_heavy_0', .8], ['punch_heavy_0', .14]],
+  border_hit: [['punch_heavy_0', 0.9], ['punch_heavy_1', 0.78]],
+  clash_hit: [['punch_heavy_0', 0.7], ['punch_heavy_1', 0.6], ['metal_heavy_1', 0.95]],
+  tile_pop: [['tick', 1]],
+  tile_crack: [['crack', 1]],
+  tile_burst: [['burst', 1]],
+  arrow_shot: [['metal_light_1', .48]],
+  clone_split: [['tick', .54]],
+  surge_stamp: [['stamp', .95], ['punch_heavy_0', .55]],
+  tile_tick: [['tick', 0.8]],
+  card_drop_thud: [['slap', .95]],
   bell_start: [['bell_heavy_0', 0.55]],
-  weapon_clash: [['sfx_clash', 0.9], ['metal_heavy_0', 0.3]],
-  parry_clang: [['sfx_clash', 0.72], ['metal_light_0', 0.4]],
-  ko_shatter: [['sfx_knockout', 0.95], ['glass_heavy_0', 0.35]],
-  blade_slice: [['metal_light_0', 0.62], ['sfx_clash', 0.34]],
-  hammer_slam: [['sfx_border_hit_low', 0.7], ['plate_heavy_0', 0.22]],
+  weapon_clash: [['metal_heavy_1', 0.9], ['metal_heavy_0', 0.3]],
+  parry_clang: [['metal_heavy_1', 0.72], ['metal_light_0', 0.4]],
+  ko_shatter: [['blast', 0.95], ['glass_heavy_0', 0.35]],
+  blade_slice: [['metal_light_0', 0.62], ['metal_heavy_1', 0.34]],
+  hammer_slam: [['punch_heavy_0', 0.7], ['plate_heavy_0', 0.22]],
   combo_hit: [['metal_light_1', 0.42]],
   last_stand: [['plate_heavy_1', 0.45]],
-  sword_slash: [['metal_medium_0', .38], ['sfx_clash', .18]],
-  dagger_flurry: [['metal_light_1', .35], ['sfx_border_hit_high', .21]],
-  shield_clang: [['sfx_clash', 0.55], ['metal_heavy_1', 0.4]],
+  sword_slash: [['metal_medium_0', .38], ['metal_heavy_1', .18]],
+  dagger_flurry: [['metal_light_1', .35], ['punch_heavy_1', .21]],
+  shield_clang: [['metal_heavy_1', 0.55], ['metal_heavy_0', 0.4]],
   boomerang_catch: [['metal_light_0', 0.35]],
 };
 

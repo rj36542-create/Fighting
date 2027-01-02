@@ -1,72 +1,264 @@
 [
   {
-    "id": "sfx_wall_bounce",
-    "src": "sfx_wall_bounce.ogg",
-    "role": "Outer wall clack",
-    "license": "CC0-1.0",
+    "id": "bell_heavy_0",
+    "src": "bell_heavy_0.wav",
+    "role": "bell",
     "creator": "Kenney",
     "pack": "Impact Sounds",
-    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/wood_heavy_0.wav",
-    "conversion": "WAV to Ogg Vorbis"
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "bell_heavy_0.wav"
+    ],
+    "durationMs": 230.0
   },
   {
-    "id": "sfx_border_hit_low",
-    "src": "sfx_border_hit_low.ogg",
-    "role": "Enemy border low thump",
-    "license": "CC0-1.0",
+    "id": "glass_heavy_0",
+    "src": "glass_heavy_0.wav",
+    "role": "shatter",
     "creator": "Kenney",
     "pack": "Impact Sounds",
-    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/punch_heavy_1.wav",
-    "conversion": "WAV to Ogg Vorbis"
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "glass_heavy_0.wav"
+    ],
+    "durationMs": 116.0
   },
   {
-    "id": "sfx_border_hit_high",
-    "src": "sfx_border_hit_high.ogg",
-    "role": "Enemy border sharp chop",
-    "license": "CC0-1.0",
-    "creator": "Kenney",
-    "pack": "RPG sounds (50 sounds)",
-    "source": "https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/RPG%20sounds%20(50%20sounds)/chop.ogg",
-    "conversion": "Original Ogg"
-  },
-  {
-    "id": "sfx_clash",
-    "src": "sfx_clash.ogg",
-    "role": "Metallic weapon clash",
-    "license": "CC0-1.0",
+    "id": "metal_heavy_0",
+    "src": "metal_heavy_0.wav",
+    "role": "clash body",
     "creator": "Kenney",
     "pack": "Impact Sounds",
-    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/metal_heavy_1.wav",
-    "conversion": "WAV to Ogg Vorbis"
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "metal_heavy_0.wav"
+    ],
+    "durationMs": 88.0
   },
   {
-    "id": "sfx_tile_pop",
-    "src": "sfx_tile_pop.ogg",
-    "role": "Chain capture click",
-    "license": "CC0-1.0",
-    "creator": "Kenney",
-    "pack": "UI sounds (50 sounds)",
-    "source": "https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/UI%20sounds%20(50%20sounds)/click2.ogg",
-    "conversion": "Original Ogg"
-  },
-  {
-    "id": "sfx_surge_stamp",
-    "src": "sfx_surge_stamp.ogg",
-    "role": "Surge stamp thud",
-    "license": "CC0-1.0",
-    "creator": "Kenney",
-    "pack": "RPG sounds (50 sounds)",
-    "source": "https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/RPG%20sounds%20(50%20sounds)/bookClose.ogg",
-    "conversion": "Original Ogg"
-  },
-  {
-    "id": "sfx_knockout",
-    "src": "sfx_knockout.ogg",
-    "role": "Knockout heavy impact",
-    "license": "CC0-1.0",
+    "id": "metal_heavy_1",
+    "src": "metal_heavy_1.wav",
+    "role": "clash edge",
     "creator": "Kenney",
     "pack": "Impact Sounds",
-    "source": "https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/punch_heavy_0.wav",
-    "conversion": "WAV to Ogg Vorbis"
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "metal_heavy_1.wav"
+    ],
+    "durationMs": 94.0
+  },
+  {
+    "id": "metal_light_0",
+    "src": "metal_light_0.wav",
+    "role": "parry",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "metal_light_0.wav"
+    ],
+    "durationMs": 46.0
+  },
+  {
+    "id": "metal_light_1",
+    "src": "metal_light_1.wav",
+    "role": "dagger",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "metal_light_1.wav"
+    ],
+    "durationMs": 52.0
+  },
+  {
+    "id": "metal_medium_0",
+    "src": "metal_medium_0.wav",
+    "role": "slash",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "metal_medium_0.wav"
+    ],
+    "durationMs": 74.0
+  },
+  {
+    "id": "plate_heavy_0",
+    "src": "plate_heavy_0.wav",
+    "role": "hammer",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "plate_heavy_0.wav"
+    ],
+    "durationMs": 78.0
+  },
+  {
+    "id": "plate_heavy_1",
+    "src": "plate_heavy_1.wav",
+    "role": "last stand",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "plate_heavy_1.wav"
+    ],
+    "durationMs": 84.0
+  },
+  {
+    "id": "punch_heavy_0",
+    "src": "punch_heavy_0.wav",
+    "role": "low thump",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "punch_heavy_0.wav"
+    ],
+    "durationMs": 95.0
+  },
+  {
+    "id": "punch_heavy_1",
+    "src": "punch_heavy_1.wav",
+    "role": "strike",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "punch_heavy_1.wav"
+    ],
+    "durationMs": 70.0
+  },
+  {
+    "id": "wood_heavy_0",
+    "src": "wood_heavy_0.wav",
+    "role": "wall",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "wood_heavy_0.wav"
+    ],
+    "durationMs": 76.0
+  },
+  {
+    "id": "tick",
+    "src": "tick.wav",
+    "role": "single tile",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "wood_heavy_0.wav",
+      "metal_light_0.wav"
+    ],
+    "durationMs": 43.0
+  },
+  {
+    "id": "crack",
+    "src": "crack.wav",
+    "role": "2–6 tiles",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "plate_heavy_0.wav",
+      "wood_heavy_0.wav",
+      "glass_heavy_0.wav"
+    ],
+    "durationMs": 71.0
+  },
+  {
+    "id": "burst",
+    "src": "burst.wav",
+    "role": "7+ tiles",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "punch_heavy_1.wav",
+      "glass_heavy_0.wav",
+      "wood_heavy_0.wav"
+    ],
+    "durationMs": 135.0
+  },
+  {
+    "id": "slap",
+    "src": "slap.wav",
+    "role": "card landing",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "wood_heavy_0.wav",
+      "punch_heavy_0.wav"
+    ],
+    "durationMs": 94.0
+  },
+  {
+    "id": "stamp",
+    "src": "stamp.wav",
+    "role": "surge",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "plate_heavy_1.wav",
+      "wood_heavy_0.wav",
+      "punch_heavy_0.wav"
+    ],
+    "durationMs": 121.81
+  },
+  {
+    "id": "blast",
+    "src": "blast.wav",
+    "role": "knockout",
+    "creator": "Kenney",
+    "pack": "Impact Sounds",
+    "source": "https://kenney.nl/assets/impact-sounds",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "inputs": [
+      "glass_heavy_0.wav",
+      "metal_heavy_0.wav",
+      "punch_heavy_0.wav"
+    ],
+    "durationMs": 225.0
   }
 ]

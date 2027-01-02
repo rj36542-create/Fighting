@@ -12,25 +12,29 @@ The SVGs are recolored / embedded inside the generated 2.5D sprites above.
 Authors: Lorc, Delapouite and contributors (game-icons.net).
 
 ## Sound effects
-Procedural synthesis in `src/audio/sfxSynth.ts` / `src/audio/sfxEngine.ts` (no external samples
-required at runtime). The optional sample layer in `public/assets/sfx/*.wav` comes from
-**Kenney.nl** (CC0).
 
-## Freebuff handoff resources
+All bundled samples derive from [Kenney — Impact Sounds](https://kenney.nl/assets/impact-sounds) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The source files were already present in commit f1ef174. Edits include onset trimming, filtering, pitch shifts, layering, level matching and tail fades. The same 48 kHz mono PCM bank is embedded for offline playback.
 
-These assets by Kenney use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+| File | Use | Original input(s) |
+| --- | --- | --- |
+| bell_heavy_0.wav | bell | bell_heavy_0.wav |
+| glass_heavy_0.wav | shatter | glass_heavy_0.wav |
+| metal_heavy_0.wav | clash body | metal_heavy_0.wav |
+| metal_heavy_1.wav | clash edge | metal_heavy_1.wav |
+| metal_light_0.wav | parry | metal_light_0.wav |
+| metal_light_1.wav | dagger | metal_light_1.wav |
+| metal_medium_0.wav | slash | metal_medium_0.wav |
+| plate_heavy_0.wav | hammer | plate_heavy_0.wav |
+| plate_heavy_1.wav | last stand | plate_heavy_1.wav |
+| punch_heavy_0.wav | low thump | punch_heavy_0.wav |
+| punch_heavy_1.wav | strike | punch_heavy_1.wav |
+| wood_heavy_0.wav | wall | wood_heavy_0.wav |
+| tick.wav | single tile | wood_heavy_0.wav, metal_light_0.wav |
+| crack.wav | 2–6 tiles | plate_heavy_0.wav, wood_heavy_0.wav, glass_heavy_0.wav |
+| burst.wav | 7+ tiles | punch_heavy_1.wav, glass_heavy_0.wav, wood_heavy_0.wav |
+| slap.wav | card landing | wood_heavy_0.wav, punch_heavy_0.wav |
+| stamp.wav | surge | plate_heavy_1.wav, wood_heavy_0.wav, punch_heavy_0.wav |
+| blast.wav | knockout | glass_heavy_0.wav, metal_heavy_0.wav, punch_heavy_0.wav |
 
-- [sfx_wall_bounce.ogg](https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/wood_heavy_0.wav) — Impact Sounds, wood_heavy_0.wav, WAV to Ogg Vorbis.
-- [sfx_border_hit_low.ogg](https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/punch_heavy_1.wav) — Impact Sounds, punch_heavy_1.wav, WAV to Ogg Vorbis.
-- [sfx_border_hit_high.ogg](https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/RPG%20sounds%20(50%20sounds)/chop.ogg) — RPG sounds (50 sounds), chop.ogg, Original Ogg.
-- [sfx_clash.ogg](https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/metal_heavy_1.wav) — Impact Sounds, metal_heavy_1.wav, WAV to Ogg Vorbis.
-- [sfx_tile_pop.ogg](https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/UI%20sounds%20(50%20sounds)/click2.ogg) — UI sounds (50 sounds), click2.ogg, Original Ogg.
-- [sfx_surge_stamp.ogg](https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/Audio%20(295%20files)/RPG%20sounds%20(50%20sounds)/bookClose.ogg) — RPG sounds (50 sounds), bookClose.ogg, Original Ogg.
-- [sfx_knockout.ogg](https://github.com/rj36542-create/Fighting/blob/7d76c464259c5086399dcec00250efd098fc846b/public/assets/sfx/punch_heavy_0.wav) — Impact Sounds, punch_heavy_0.wav, WAV to Ogg Vorbis.
-
-The Impact Sounds conversions use the existing [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) bank in this repository. The RPG and UI files use the [Kenney Asset Pack 1 mirror](https://github.com/ismetcabbar9-oss/kenney-audio-assets/blob/b7729283e47d38f203d85560cfda5b2c1fd6fc7e/LICENSE.md).
-
-Combat effects are original vector cutouts. Historical OpenVFX and light mask licences are retained for provenance.
-
-### Cutout impact mix
-Reuses Kenney [Impact Sounds](https://kenney.nl/assets/impact-sounds) (CC0 1.0). The wall clack adds punch_heavy_0, Sword and Dagger use metal_medium_0 and metal_light_1 with clash and border transients, and the stamp adds the low border thump. See public/assets/sfx/manifest.json for individual sources.
+Additional transients and tones are synthesized in the game. Combat effects are original vector cutouts. Historical OpenVFX and light mask licences are retained for provenance.

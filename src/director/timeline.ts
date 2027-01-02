@@ -1,5 +1,5 @@
 import { targets, impact, contact, scoreAt } from './finish';
-import {chainPitch} from '../audio/crispSynthEngine';
+import {TileBatch} from '../audio/tileBatch';
 import { SfxEngine, type SfxType } from '../audio/sfxEngine';
 import { ARENA, DT, DIRECTOR, VIEW } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
@@ -109,7 +109,7 @@ export class Director {
   private introCues = new Set<string>();
   private outroCues = new Set<string>();
   private microZoomT = 0;
-  private chainNote=0;
+  private readonly captures=new TileBatch();
   private stampImpactAt = -1;
 
   private lastScaleSfxAt = -10;
@@ -121,7 +121,7 @@ export class Director {
   private comboSide = -1;
   private lastComboAt = -10;
 
-  private lastTileTickAt=-10;
+
 
   private lastOrbSfxAt = -10;
   private lastShockSfxAt = -10;
@@ -301,7 +301,11 @@ export class Director {
       this.introCues.add('cardR');
       this.playSfx('whoosh', { pan: 0.55, gain: 0.7 });
     }
-    if (t >= 0.42 && !this.introCues.has('cardsLand')) {
+    if(t>=.503 && !this.introCues.has('rightLand')){
+      this.introCues.add('rightLand');
+      this.playSfx('card_drop_thud',{pan:.46,gain:.72,pitch:.97});
+    }
+    if (t >= 0.413 && !this.introCues.has('cardsLand')) {
       this.introCues.add('cardsLand');
       this.playSfx('card_drop_thud', { gain: 0.55 });
     }
@@ -379,6 +383,7 @@ export class Director {
     this.fightElapsed += dt;
     // Zero active-combat hitstop / slow-mo: exactly one deterministic 60 Hz step per frame.
     this.engine.step();
+    this.captures.tick(this.timelineT,this.engine.territory.flipsThisStep,dt,this.sfx,this.engine.finished);
     const events = this.engine.drainEvents();
     if (events.length > 0) this.processEvents(events);
     if (this.microZoomT > 0) this.microZoomT = Math.max(0, this.microZoomT - dt);
@@ -434,15 +439,6 @@ export class Director {
         {
 
           this.playSfx('wall_bounce',{pan,pitch:1+this.fxRng.range(-.06,.06),gain:this.fxRng.range(.82,.96)});
-        }
-        break;
-      case 'cell_flip':
-        // Coalesce bursts; CC0 tile pop pitched up the pentatonic scale on chained captures.
-        if(t!==this.lastTileTickAt){
-          this.chainNote=t-this.lastTileTickAt>.22?0:(this.chainNote+1)%8;
-          this.lastTileTickAt=t;
-          const step=this.chainNote;
-          this.playSfx('tile_pop',{gain:.42,chainStep:step,pitch:chainPitch(step%10)});
         }
         break;
       case 'evolution':
@@ -748,9 +744,9 @@ export class Director {
     this.cue('lb_in', 0, () => {
       this.playSfx('whoosh', { gain: 0.5 });
     });
-    this.cue('rows_land', 0.22, () => {
-      this.playSfx('card_drop_thud', { gain: 0.42, pitch: 0.95 });
-    });
+    for(let i=0;i<Math.min(5,this.outroData?.rowsAfter.length??0);i++){
+      this.cue('row_'+i,.49+i*.078,()=>this.playSfx('card_drop_thud',{gain:.46,pitch:.95+i*.03}));
+    }
     this.cue('strip_in', 0.5, () => {
       this.playSfx('scale_up_chime', { gain: 0.28 });
     });
@@ -767,7 +763,7 @@ export class Director {
         this.playSfx('scale_up_chime', { gain: 0.36 });
       }
     });
-    this.cue('bait', DIRECTOR.COMMENT_BAIT_SECONDS, () => {
+    this.cue('bait', DIRECTOR.COMMENT_BAIT_SECONDS+.23, () => {
       this.playSfx('card_drop_thud', { gain: 0.86 });
       this.playSfx('whoosh', { gain: 0.36 });
     });

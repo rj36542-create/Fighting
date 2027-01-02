@@ -10,6 +10,7 @@ export const SFX_PITCH_MIN = 0.93;
 export const SFX_PITCH_MAX = 1.08;
 
 interface PlayOptions {
+  delay?:number;
   chainStep?:number;
   /** Timeline time (seconds). Required for deterministic logs. */
   t?: number;
@@ -158,7 +159,12 @@ export class SfxEngine {
       gain: opts.gain ?? DEFAULT_GAINS[type],
     };
     this.events.push(ev);
-    if (!this.muted) this.playLive(ev);
+    if (!this.muted) {
+      // The tile batch already coalesced. Do not add another timer to impacts.
+      if(opts.delay!==undefined || type==='ko_shatter' || type==='blade_slice' || type==='surge_stamp' || type==='card_drop_thud')
+        this.emitLive(ev,opts.delay);
+      else this.playLive(ev);
+    }
     return ev;
   }
 
@@ -287,7 +293,7 @@ export class SfxEngine {
     },SFX_COALESCE_MS);
   }
 
-  private emitLive(ev: SfxEvent): void {
+  private emitLive(ev: SfxEvent,delay=0): void {
     if(this.hidden)return;
     if (!this.ctx || !this.master) return;
     if (this.ctx.state !== 'running') {
@@ -296,7 +302,7 @@ export class SfxEngine {
     const dest = this.out(ev.pan);
     if (!dest) return;
     const ctx = this.ctx;
-    const when = ctx.currentTime + 0.004;
+    const when = ctx.currentTime + Math.max(.004,delay);
     const p = ev.pitch;
     const featured=ev.type==='surge_stamp'||ev.type==='ko_shatter';
     if(featured)this.duckUntil=when+.16;
@@ -306,7 +312,7 @@ export class SfxEngine {
     if (layers) for (const [name, lvl] of layers) this.sampleLayer(dest, when, name, lvl * g, p);
     crispLayers(ctx,dest,ev,when,this.noiseBuf);
     switch(ev.type){
-      case 'ambient_pulse': case 'border_pop': case 'tile_tick': case 'tile_pop':break;
+      case 'ambient_pulse': case 'border_pop': case 'tile_tick': case 'tile_pop': case 'tile_crack': case 'tile_burst':break;
       case 'surge_warning_stinger':
         this.tone(dest,when,.36,240*p,980*p,.58*g,'triangle');
         this.tone(dest,when+.16,.24,480*p,1260*p,.27*g,'sine');
@@ -335,8 +341,8 @@ export class SfxEngine {
         [523.25,659.25,783.99,1046.5].forEach((f,i)=>this.tone(dest,when+i*.025,.46,f*p,f*p,.25*g,'triangle'));
         break;
       case 'card_drop_thud':
-        this.tone(dest, when, 0.22, 150 * p, 52 * p, 0.8 * g, 'sine', { decay: 0.1 });
-        this.noise(dest, when, 0.12, 0.45 * g, { lp: 400 });
+        this.tone(dest, when, 0.108, 185 * p, 66 * p, 0.62 * g, 'sine', { decay: 0.1 });
+        this.noise(dest, when, 0.024, 0.32 * g, { hp: 1800 });
         break;
       case 'bell_start':
         this.tone(dest, when, 0.9, 700 * p, 700 * p, 0.5 * g, 'sine');
@@ -374,11 +380,11 @@ export class SfxEngine {
         }
         break;
       case 'ko_shatter':
-        this.noise(dest, when, 0.45, 0.65 * g, { lp: 2800, hp: 600 });
-        this.tone(dest, when, 0.42, 110 * p, 42 * p, 0.7 * g, 'sine');
+        this.noise(dest, when, 0.14, 0.53 * g, { lp: 5200, hp: 600 });
+        this.tone(dest, when, 0.23, 165 * p, 47 * p, 0.7 * g, 'sine');
         for (let i = 0; i < 6; i++) {
           const f = (700 + Math.random() * 1500) * p;
-          this.tone(dest, when + 0.02 + Math.random() * 0.4, 0.07, f, f * 0.6, 0.25 * g, 'triangle');
+          this.tone(dest, when + 0.012 + Math.random() * 0.085, 0.07, f, f * 0.6, 0.25 * g, 'triangle');
         }
         break;
       case 'blade_slice':
@@ -395,8 +401,8 @@ export class SfxEngine {
         this.noise(dest, when, 1.8, 0.55 * g, { lp: 800, hp: 140 });
         break;
       case 'arrow_shot':
-        this.noise(dest, when, 0.11, 0.4 * g, { lp: 2600, hp: 1200 });
-        this.tone(dest, when, 0.09, 620 * p, 1320 * p, 0.2 * g, 'triangle');
+        this.noise(dest, when, 0.032, 0.4 * g, { lp: 5600, hp: 2100 });
+        this.tone(dest, when, 0.047, 620 * p, 1320 * p, 0.2 * g, 'triangle');
         break;
       case 'laser_zap':
         this.tone(dest, when, 0.3, 1500 * p, 280 * p, 0.4 * g, 'sawtooth', { lp: 2200 });
@@ -468,9 +474,9 @@ export class SfxEngine {
         this.tone(dest, when + 0.06, 0.12, 2400 * p, 1500 * p, 0.15 * g, 'triangle');
         break;
       case 'clone_split':
-        this.tone(dest, when, 0.14, 340 * p, 880 * p, 0.45 * g, 'sine');
-        this.tone(dest, when + 0.05, 0.12, 520 * p, 1180 * p, 0.3 * g, 'sine');
-        this.noise(dest, when, 0.07, 0.24 * g, { lp: 6000, type: 'highpass' });
+        this.tone(dest, when, 0.055, 340 * p, 880 * p, 0.45 * g, 'sine');
+        this.tone(dest, when + 0.012, 0.036, 520 * p, 1180 * p, 0.3 * g, 'sine');
+        this.noise(dest, when, 0.022, 0.24 * g, { lp: 6000, type: 'highpass' });
         break;
       case 'glaive_throw':
         this.noise(dest, when, 0.26, 0.4 * g, { lp: 2400, hp: 300 });
