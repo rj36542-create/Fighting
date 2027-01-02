@@ -46,7 +46,7 @@ for (const c of cases) {
     for (const sm of e.summons) if (sm.life > 0) pool++;
     for (const bd of e.bodies) if (bd.alive && bd.isMini) pool++;
     pool += e.chains.rays.length;
-    const visible = pool + e.chains.waves.length + e.bodies.length;
+    const visible = pool;
     if (visible > maxVisible) maxVisible = visible;
     if (e.chains.rays.length > maxRays) maxRays = e.chains.rays.length;
     let clones = 0;

@@ -82,8 +82,8 @@ export interface Ray extends Point {
   speed:number;weight:number;kind:RayKind;side:number;vx:number;vy:number;remaining:number;bounces:number;
   width:number;vertices:Point[];vn:number;step:number;last:number;flash:number;age:number;
 }
-export const RAY_POOL_SIZE=512;
-const VERTEX_CAP=32;
+export const RAY_POOL_SIZE=4096;
+const VERTEX_CAP=3;
 export interface Wave extends Point {kind:string;side:number;start:number;angle:number;reach:number;width:number;duration:number;cells?:number[]}
 export function crescentPoint(w:Wave,dist:number,q:number){
   // Quadratic Bezier in local coordinates, with a forward control point.
@@ -111,7 +111,7 @@ export function crescent(t:TerritoryGrid,w:Wave,enqueue:(id:number,dist:number)=
   }
   for(const [id,d] of visited)enqueue(id,d);
 }
-const left=ARENA.x+.001,top=ARENA.y+.001,right=ARENA.x+ARENA.w-.001,bottom=ARENA.y+ARENA.h-.001;
+
 export class Chains {
   readonly queue=new TileFlipQueue();
   readonly rays:Ray[]=[];
@@ -127,9 +127,13 @@ export class Chains {
     }
   }
   launch(kind:RayKind,side:number,p:Point,angle:number,speed:number,bounces:number,range=Infinity,weight=1,width=5){
+    const left=ARENA.x+.001,top=ARENA.y+.001,right=ARENA.x+ARENA.w-.001,bottom=ARENA.y+ARENA.h-.001;
     const x=Math.min(right,Math.max(left,p.x)),y=Math.min(bottom,Math.max(top,p.y));
     const ray=this.free.pop()??{vertices:Array.from({length:VERTEX_CAP},()=>({x:0,y:0}))} as unknown as Ray;
-    Object.assign(ray,{speed,weight,kind,side,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,bounces,remaining:range,width,step:0,last:-1,flash:0,age:0,vn:1});
+    ray.speed=speed;ray.weight=weight;ray.kind=kind;ray.side=side;
+    ray.x=x;ray.y=y;ray.vx=Math.cos(angle)*speed;ray.vy=Math.sin(angle)*speed;
+    ray.bounces=bounces;ray.remaining=range;ray.width=width;ray.step=0;
+    ray.last=-1;ray.flash=0;ray.age=0;ray.vn=1;
     const v0=ray.vertices[0];v0.x=x;v0.y=y;this.rays.push(ray);
   }
   /** Return all live rays/waves to their pools (match end). */
@@ -146,6 +150,7 @@ export class Chains {
     this.rays.pop();
   }
   advance(t:TerritoryGrid,now:number,dt:number,colors:string[],alive:(side:number)=>boolean,beam:(r:Ray,a:Point,b:Point)=>void,onBounce?:(r:Ray)=>void){
+    const left=ARENA.x+.001,top=ARENA.y+.001,right=ARENA.x+ARENA.w-.001,bottom=ARENA.y+ARENA.h-.001;
     for(let k=this.waves.length-1;k>=0;k--)if(now/1000-this.waves[k].start>this.waves[k].duration){this.waves[k]=this.waves[this.waves.length-1];this.waves.pop();}
     for(let k=this.rays.length-1;k>=0;k--){
       const r=this.rays[k];r.age+=dt;r.flash=Math.max(0,r.flash-dt);

@@ -31,13 +31,8 @@ export const MAX_SPEED = 720;
 export const WALL_RESTITUTION = 1.0;
 export const DOUBLE_INTERVAL_SECONDS = 5.0;
 export const WIN_TERRITORY_PCT = 100.0;
-/** Above this many active summons per fighter, new units merge into Mega units (power stays uncapped). */
-export const MAX_POOL = 512;
-export const SQUADRON_MERGE_LIMIT = MAX_POOL;
-/** Fixed clone pool boundary; never merge/hide below the pool ceiling. */
-export const CLONE_MERGE_LIMIT = MAX_POOL;
-/** Fixed pooled capacity; never early-merge or hide live projectiles. */
-export const PER_FIGHTER_PROJECTILES = MAX_POOL;
+/** Startup reservations, never a reason to retire a live entity. */
+export const MAX_POOL = 4096;
 export const MAX_LIVE_PROJECTILES = MAX_POOL;
 /** Rebound angle from the wall normal stays inside 38deg..58deg. */
 export const REBOUND_MIN_DEG = 38;
@@ -662,6 +657,7 @@ export class MatchEngine {
     this.arena = { x: ARENA.x, y: ARENA.y, w: ARENA.w, h: ARENA.h };
     this.bounds = { x: ARENA.x, y: ARENA.y, w: ARENA.w, h: ARENA.h };
     this.territory = new TerritoryGrid();
+    for(let i=0;i<MAX_POOL;i++)this.summonPool.push({} as Summon);
     this.territory.reset(this.sideCount);
     this.territory.armoredSides=new Set(this.defs.flatMap((d,i)=>d.archetype==="shield"?[i]:[]));
     for(let i=0;i<this.territory.total;i++)if(this.territory.armoredSides.has(this.territory.owners[i]))this.territory.armor[i]=2;
@@ -1141,7 +1137,7 @@ export class MatchEngine {
     // Beams + FX + tile flip timers.
     this.updateBeams(dt);
     this.updateFx(dt);
-    this.capProjectiles();
+
     this.territory.step(this.time, this.rng, 0);
 
     // No relocation: a captured occupied pocket is handled at the claim site.
@@ -1785,7 +1781,7 @@ export class MatchEngine {
     return CELLS[best]?.center;
   }
 
-  private onWallBounce(b:FighterBody,inward:number):void {
+  private onWallBounce(b:FighterBody,_inward:number):void {
     const t=this.territory;
     if(b.role==='primary'){
       b.wallHits++;
@@ -1900,7 +1896,7 @@ export class MatchEngine {
     if(arch==='bow'){kit.bounces++;this.fireVolley(b);return;}
     if(arch==='vampire'){
       if(kit.hitCount%3===0)kit.batCount++;
-      this.spawnBat(b,kit.batCount);
+      this.spawnBat(b,Math.ceil(Math.sqrt(kit.batCount)));
     }else attack(this,b,_br*t.cols+_bc,ang);
     if(arch==='clone'&&kit.hitCount%2===0)this.splitColony(b,factor);
     if(arch==='hammer'){
@@ -1925,7 +1921,7 @@ export class MatchEngine {
       kit.siphonTimer-=dt;
       if(kit.siphonTimer<=0){
         kit.siphonTimer=.35;
-        const n=Math.max(1,Math.round((1+Math.floor(kit.hitCount/6))*f));
+        const n=Math.max(1,Math.round((1+Math.floor(Math.sqrt(kit.hitCount)))*f));
         kit.batCount=Math.max(kit.batCount,n);
         this.spawnBat(b,n);
       }
@@ -1949,9 +1945,9 @@ export class MatchEngine {
       return;
     }
     if(kit.fireTimer<=0){
-      const haste=1+Math.min(2.2,kit.hitCount*.05+this.time*.008);
+      const haste=1+Math.log1p(kit.hitCount*.05+this.time*.008);
       kit.fireTimer=(arch==='bow'?.28:arch==='boomerang'?.32:arch==='laser'?.5:arch==='dagger'?.4:99)/haste;
-      if(kit.fireTimer<90){autonomousShot(this,b,arch);this.emit({type:'shoot',side:b.side,uid:b.uid,x:b.x,y:b.y,kind:arch});}
+      if(arch==="bow"||arch==="laser"||arch==="dagger"||arch==="boomerang"){b.actionT=0;b.actionDur=.305;b.actionKind=arch==="laser"?"recoil":arch==="bow"?"draw":arch==="dagger"?"flurry":"fling";autonomousShot(this,b,arch);this.emit({type:'shoot',side:b.side,uid:b.uid,x:b.x,y:b.y,kind:arch});}
     }
   }
 
@@ -2042,23 +2038,11 @@ export class MatchEngine {
     const side=primary.side,t=this.territory;
     if(!t.counts[side])return;
     if(countSpawn){primary.kit.cloneCount+=add;this.clonesSpawned+=add;}
-    const living=this.bodies.filter(b=>b.alive&&b.side===side&&b.role==='clone');
-    const real=Math.min(add,Math.max(0,CLONE_MERGE_LIMIT-living.length));
-    for(let i=0;i<real;i++){
+    for(let i=0;i<add;i++){
       const clone=this.spawnBody(side,'clone','clone',primary.x,primary.y);
       clone.x=clone.prevX=primary.x;clone.y=clone.prevY=primary.y;
       clone.color=primary.color;clone.accent=primary.accent;
-      this.bodies.push(clone); living.push(clone);
-    }
-    const excess=add-real;
-    if(excess>0 && living.length){
-      const sorted=living.slice().sort((a,b)=>a.megaStacks-b.megaStacks);
-      for(let i=0;i<sorted.length;i++){
-        const n=Math.floor(excess/sorted.length)+(i<excess%sorted.length?1:0);
-        if(!n)continue;
-        const host=sorted[i];host.megaStacks+=n;
-        host.sizeMult=1+Math.log1p(host.megaStacks)*.16;host.tierPulse=0.5;
-      }
+      this.bodies.push(clone);
     }
     this.emit({type:'clone_spawn',side,uid:primary.uid,x:primary.x,y:primary.y,damage:primary.kit.cloneCount});
   }
@@ -2115,11 +2099,6 @@ export class MatchEngine {
     return fresh;
   }
 
-  private activeSummonsCount(side?: number): number {
-    let n = 0;
-    for (const s of this.summons) if (s.kind !== 'orb' && s.life > 0 && (side === undefined || s.side === side)) n++;
-    return n;
-  }
 
   /** Live visual projectiles (rays + summons + clones) for one fighter. */
   liveProjectiles(side: number): number {
@@ -2129,102 +2108,6 @@ export class MatchEngine {
     for (const b of this.bodies) if (b.alive && b.isMini && b.side === side) n++;
     return n;
   }
-
-  /** Merge excess entities into compatible hosts, preserving their accumulated weights. */
-  private capProjectiles(): void {
-    for (let guard = 0; guard < 1200; guard++) {
-      let dropSide = -1, count = 0;
-      for (let s = 0; s < this.sideCount; s++) {
-        const n = this.liveProjectiles(s);
-        if (n > PER_FIGHTER_PROJECTILES && n > count) { count = n; dropSide = s; }
-      }
-      const total = this.liveProjectiles(0) + (this.sideCount > 1 ? this.liveProjectiles(1) : 0) + (this.sideCount > 2 ? this.liveProjectiles(2) : 0) + (this.sideCount > 3 ? this.liveProjectiles(3) : 0);
-      if (dropSide < 0 && total <= MAX_LIVE_PROJECTILES) break;
-      if (!this.collapseOneProjectile(dropSide >= 0 ? dropSide : undefined) && (dropSide < 0 || !this.collapseOneProjectile())) break;
-    }
-  }
-
-  /** Merge or retire the oldest live projectile; returns false when nothing can be collapsed.
-   * Single-pass O(n) per kind (no nested some/find scans). */
-  private collapseOneProjectile(onlySide?: number): boolean {
-    const rays = this.chains.rays;
-    // Fixed scratch counters: no Map/string keys per tick.
-    const counts = this.collapseRayCounts;
-    const kindIndex = (k: string) => k === 'laser' ? 0 : k === 'arrow' ? 1 : k === 'glaive' ? 2 : k === 'shard' ? 3 : 4;
-    for (let pass = 0; pass < 2; pass++) {
-      const restrict = pass === 0 && onlySide !== undefined;
-      counts.fill(0);
-      for (const r of rays) counts[r.side * 5 + kindIndex(r.kind)]++;
-      let victimIdx = -1, bestAge = -1;
-      for (let i = 0; i < rays.length; i++) {
-        const r = rays[i];
-        if (restrict && r.side !== onlySide) continue;
-        if (counts[r.side * 5 + kindIndex(r.kind)] < 2) continue;
-        if (r.age > bestAge) { bestAge = r.age; victimIdx = i; }
-      }
-      if (victimIdx >= 0) {
-        const victim = rays[victimIdx];
-        let host: (typeof rays)[number] | null = null;
-        for (const r of rays) {
-          if (r === victim || r.side !== victim.side || r.kind !== victim.kind) continue;
-          if (!host || r.age < host.age) host = r;
-        }
-        if (host) host.weight += victim.weight;
-        this.chains.retire(victimIdx);
-        return true;
-      }
-      // If the preferred side had nothing to collapse, fall back to any side when
-      // the global cap is the reason we are here.
-      if (!restrict) continue;
-    }
-    // Merge the oldest bat into a same-side Mega bat (power preserved).
-    const batCounts = this.collapseSideCounts;batCounts.fill(0);
-    for (const s of this.summons) if (s.kind === 'bat' && s.life > 0) batCounts[s.side]++;
-    let bat: (typeof this.summons)[number] | null = null;
-    for (const s of this.summons) {
-      if (s.kind !== 'bat' || s.life <= 0) continue;
-      if (onlySide !== undefined && s.side !== onlySide) continue;
-      if (batCounts[s.side] < 2) continue;
-      if (!bat || s.mega < bat.mega) bat = s;
-    }
-    if (bat) {
-      let host: (typeof this.summons)[number] | null = null;
-      for (const s of this.summons) {
-        if (s === bat || s.kind !== 'bat' || s.side !== bat.side || s.life <= 0) continue;
-        if (!host || s.mega > host.mega) host = s;
-      }
-      if (host) { host.mega += bat.mega; host.life = Math.max(host.life, 3); }
-      bat.life = 0;
-      return true;
-    }
-    // Merge the oldest mini clone into a same-side Mega clone.
-    const cloneCounts = this.collapseSideCounts;cloneCounts.fill(0);
-    for (const b of this.bodies) if (b.alive && b.isMini) cloneCounts[b.side]++;
-    let mini: FighterBody | null = null;
-    for (const b of this.bodies) {
-      if (!b.alive || !b.isMini) continue;
-      if (onlySide !== undefined && b.side !== onlySide) continue;
-      if (cloneCounts[b.side] < 2) continue;
-      if (!mini || b.megaStacks > mini.megaStacks) mini = b;
-    }
-    if (mini) {
-      let host: FighterBody | null = null;
-      for (const b of this.bodies) {
-        if (b === mini || !b.alive || !b.isMini || b.side !== mini.side) continue;
-        host = b; break;
-      }
-      if (host) {
-        host.megaStacks += mini.megaStacks + 1;
-        host.sizeMult = 1 + Math.log1p(host.megaStacks) * 0.16;
-        host.tierPulse = 0.5;
-      }
-      mini.alive = false;
-      return true;
-    }
-    return false;
-  }
-  private readonly collapseRayCounts = new Int32Array(20);
-  private readonly collapseSideCounts = new Int32Array(4);
 
   /**
    * Wildcard Gambler roll with mild shuffle-bag variance: normal rolls stay
@@ -2252,44 +2135,18 @@ export class MatchEngine {
     return roll * factor;
   }
 
-  /** Merge one more unit into the smallest active Mega candidate of the same kind/side. */
-  private mergeIntoMega(side: number, kind: SummonKind, weight=1): Summon | null {
-    let host: Summon | null = null;
-    for (const s of this.summons) {
-      if (s.kind !== kind || s.side !== side || s.life<=0) continue;
-      if (!host || s.mega < host.mega) host = s;
-    }
-    if (!host) return null;
-    host.mega += weight;
-    host.life = Math.max(host.life, 3);
-    return host;
-  }
-
   private spawnBat(owner: FighterBody, count=1): void {
     const side = owner.side;
     count*=this.powerFactor(side);
-    if(this.activeSummonsCount(side)>=SQUADRON_MERGE_LIMIT){
-      const mega=this.mergeIntoMega(side,'bat',count);
-      if(mega)this.emit({type:'shoot',side,uid:owner.uid,x:owner.x,y:owner.y,kind:'bat'});
-      return;
-    }
-    const visual=Math.min(count,Math.max(1,SQUADRON_MERGE_LIMIT-this.activeSummonsCount(side)));
+    const visual=Math.ceil(count);
     for(let v=0;v<visual;v++){
-    const weight=Math.floor(count/visual)+(v<count%visual?1:0);
+    const weight=1;
     const target = this.pickEnemyTileNear(owner.x, owner.y, side, 2.5, 7.5);
     if (!target) return;
     const dx = target.x - owner.x;
     const dy = target.y - owner.y;
     const len = Math.hypot(dx, dy) || 1;
-    if (this.activeSummonsCount(side) >= SQUADRON_MERGE_LIMIT) {
-      const mega = this.mergeIntoMega(side, 'bat',weight);
-      if (mega) {
-        this.addFx({ kind: 'spark', x: mega.x, y: mega.y, side, life: 0.22, size: 0.8, color: P.BADGE_RED, accent: P.WARM_PAPER });
-        this.emit({ type: 'shoot', side, uid: owner.uid, x: owner.x, y: owner.y, kind: 'bat' });
-        continue;
-      }
-    }
-    const k=Math.ceil(v/2),ox=owner.x+(v%2?1:-1)*16*k,oy=owner.y-14*k;
+    const k=Math.ceil((v%15)/2),ox=clamp(owner.x+(v%2?1:-1)*16*k,ARENA.x+1,ARENA.x+ARENA.w-1),oy=Math.max(ARENA.y+1,owner.y-14*k);
     const curve = this.rng.sign() * this.rng.range(0.18, 0.42) * len;
     this.spawnSummon({
       kind: 'bat',

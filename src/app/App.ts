@@ -1058,7 +1058,10 @@ export class App {
       const p=this.profiler.latest;
       const speed=wallDt>0.05?simDt/wallDt:p.simSpeed;
       this.perfAt=ts+500;this.perfWallAt=ts;this.perfSimAt=simT;
-      this.perfLabel.textContent=`${p.fps.toFixed(0)} FPS · ${speed.toFixed(2)}×`;
+      const engine=this.director.engine;
+      let active=0;
+      for(let i=0;i<engine.sideCount;i++)active+=engine.liveProjectiles(i);
+      this.perfLabel.textContent=`${p.fps.toFixed(0)} FPS · ${speed.toFixed(2)}× · ${active} active`;
     }
     this.updateControls();
   }; 

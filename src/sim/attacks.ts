@@ -4,16 +4,16 @@ import {CELLS,cellAt} from '../physics/boardGeometry';
 import {bfs,crescent,fan,nearestFront,orbit,tangent,zipper} from './geometricMath';
 
 export function volley(e:MatchEngine,b:FighterBody){
-  const count=Math.max(1,Math.round((2+Math.floor(b.kit.hitCount/2))*e.powerFactor(b.side)));
-  const angle=nearestFront(e.territory,b,b.side);
+  const count=Math.max(1,Math.round((2+Math.floor(Math.sqrt(b.kit.hitCount*2+b.kit.bounces)))*e.powerFactor(b.side)));
+  const angle=nearestFront(e.territory,b,b.side,true);
   b.weaponAngle=angle;b.aimTimer=.35;
-  for(let i=0;i<count;i++)e.chains.launch('arrow',b.side,b,fan(angle,i,count),920,0,5*e.territory.tileW,Math.ceil((count-i)/Math.max(1,count)));
+  for(let i=0;i<count;i++)e.chains.launch('arrow',b.side,b,angle+(i-(count-1)/2)*Math.min(Math.PI/20,1.6/count),920,0,Math.hypot(e.territory.cols,e.territory.rows)*e.territory.tileW,1);
 }
 
 /** Continuous, wall-independent ranged cadence for Bow, Boomerang, Laser and Dagger. */
 export function autonomousShot(e:MatchEngine,b:FighterBody,arch:string){
   const t=e.territory,side=b.side,kit=b.kit,h=kit.hitCount,f=e.powerFactor(side);
-  const angle=nearestFront(t,b,side);
+  const angle=nearestFront(t,b,side,true);
   b.weaponAngle=angle;b.aimTimer=.28;
   if(arch==='bow'){volley(e,b);return;}
   if(arch==='boomerang'){
@@ -25,15 +25,15 @@ export function autonomousShot(e:MatchEngine,b:FighterBody,arch:string){
     return;
   }
   if(arch==='laser'){
-    const tier=Math.floor(h/3),n=Math.max(1,Math.round((2+tier)*f));kit.laserShots++;
-    const width=(kit.tuning.beamWidth??5)+Math.min(18,h*2);
-    for(let i=0;i<n;i++)e.chains.launch('laser',side,{x:b.x,y:b.y},fan(angle,i,n),980,2+Math.floor(h/2),Infinity,Math.ceil((n-i)/Math.max(1,n)),width);
+    const n=Math.max(1,Math.round((2+Math.floor(Math.sqrt(h)))*f));kit.laserShots++;
+    const width=(kit.tuning.beamWidth??5)+2*Math.sqrt(h);
+    for(let i=0;i<n;i++)e.chains.launch('laser',side,{x:b.x,y:b.y},fan(angle,i,n),980,2+Math.floor(Math.sqrt(h*2)),Infinity,Math.ceil((n-i)/Math.max(1,n)),width);
     return;
   }
   if(arch==='dagger'){
-    const flurry=2+Math.floor(h*.85);kit.flurry=flurry;
-    const n=Math.max(1,Math.round(flurry*f)),spokes=32;
-    for(let i=0;i<n&&i<spokes;i++)e.chains.launch('shard',side,b,angle+(i-(n-1)/2)*2*Math.PI/spokes,1050,3,920,Math.ceil((n-i)/spokes),5);
+    const flurry=2+Math.floor(2*Math.sqrt(h));kit.flurry=flurry;
+    const n=Math.max(1,Math.round(flurry*f)),spokes=Math.max(32,n);
+    for(let i=0;i<n;i++)e.chains.launch('shard',side,b,angle+(i-(n-1)/2)*2*Math.PI/spokes,1050,3,920,1,5);
   }
 }
 
@@ -53,9 +53,9 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
   };
   switch(kind){
     case 'laser':{
-      const n=Math.max(1,Math.round((2+tier)*f));kit.laserShots++;
+      const n=Math.max(1,Math.round((2+Math.floor(Math.sqrt(h)))*f));kit.laserShots++;
       // 40 steps of 9 degrees are exactly one turn. Wider early beams + ricochets.
-      for(let i=0;i<n;i++)e.chains.launch('laser',side,origin,fan(angle,i,n),980,2+Math.floor(h/2),Infinity,Math.ceil((n-i)/Math.max(1,n)),(kit.tuning.beamWidth??5)+Math.min(18,h*2));
+      for(let i=0;i<n;i++)e.chains.launch('laser',side,origin,fan(angle,i,n),980,2+Math.floor(Math.sqrt(h*2)),Infinity,Math.ceil((n-i)/Math.max(1,n)),(kit.tuning.beamWidth??5)+2*Math.sqrt(h));
       break;
     }
     case 'boomerang':{
@@ -69,7 +69,7 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
     case 'sword':{
       kit.cleaveDepth=4+3*Math.floor(h/2);
       const reach=kit.cleaveDepth*f*unit;
-      const w=wave(reach,unit*1.75*boost,reach*.00045+.16);
+      const w=wave(reach,unit*(1.75+Math.sqrt(h)*.14)*boost,reach*.00045+.16);
       crescent(t,w,(id,d)=>push(id,Math.floor(d/unit),d*.45,P.BADGE_RED));
       // Fading slash imprint on the cut tiles.
       e.spawnFx({kind:'imprint',x:origin.x,y:origin.y,side,angle,life:1.4,size:1.1,color:P.DEEP_INK,accent:P.BADGE_RED});
@@ -85,9 +85,9 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
     case 'wildcard':{
       const wildBase=10+5*Math.floor(h/5);
       kit.wildRoll=e.rollWildcard(wildBase,f);
-      const wildFrac=kit.wildRoll/Math.max(1,wildBase*f);
+
       kit.wildBadgeT=.8;
-      kit.wildLabel=wildFrac>.72?'CRATER!':wildFrac>.48?'VOLLEY!':wildFrac>.28?'BURST!':'POP!';
+      kit.wildLabel='ROLL '+kit.wildRoll;
       const cells=bfs(start,enemy,kit.wildRoll);
       for(const {id,d} of cells)push(id,d,d*28,P.WARM_PAPER);
       wave((1+(cells.at(-1)?.d??0))*unit,unit,((cells.at(-1)?.d??0)*28+140)/1000);
@@ -116,11 +116,11 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
       wave(kit.magnetRadius,unit,.5);break;
     }
     case 'dagger':{
-      kit.flurry=2+Math.floor(h*.85);
+      kit.flurry=2+Math.floor(2*Math.sqrt(h));
       const n=Math.max(1,Math.round(kit.flurry*f));
       // Exact full turns coincide. Retain multiplicity for armor and hijacks.
-      const spokes=32;
-      for(let i=0;i<n&&i<spokes;i++)e.chains.launch('shard',side,b,angle+(i-(n-1)/2)*2*Math.PI/spokes,1050,3,920,Math.ceil((n-i)/spokes),5);
+      const spokes=Math.max(32,n);
+      for(let i=0;i<n;i++)e.chains.launch('shard',side,b,angle+(i-(n-1)/2)*2*Math.PI/spokes,1050,3,920,1,5);
       push(start,0,0);break;
     }
     case 'clone':{
@@ -146,7 +146,7 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
     const dx=b.x-a.x,dy=b.y-a.y;
     shatter(r.side,(x,y)=>{
       const q=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));
-      return Math.hypot(x-a.x-q*dx,y-a.y-q*dy)<20;
+      return Math.hypot(x-a.x-q*dx,y-a.y-q*dy)<20+r.width*.5;
     });
   });
   e.chains.queue.drain(e.time*1000,f=>{
