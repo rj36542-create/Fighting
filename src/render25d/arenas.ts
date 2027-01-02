@@ -36,8 +36,8 @@ export class ArenaArt {
 
   }
 
-  paintBoardFrame(ctx: CanvasRenderingContext2D): void {
-    const { x, y, w, h } = ARENA;
+  paintBoardFrame(ctx: CanvasRenderingContext2D, bounds:Rect=ARENA): void {
+    const { x, y, w, h } = bounds;
     ctx.save();
     // Deep drop shadow on the table.
     ctx.fillStyle = '#1C1C18';

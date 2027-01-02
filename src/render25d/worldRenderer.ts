@@ -116,7 +116,10 @@ export class WorldRenderer {
     // Strict arena clip: no sprite, FX or juice can leak outside the board frame.
     const {boardX,boardY,boardW,boardH}=ARENA_GRID;
     ctx.save();
-    ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
+    const t=engine.territory;
+    const w=t.duelViewport?18*ARENA_GRID.cellW:boardW;
+    const h=t.duelViewport?26*ARENA_GRID.cellH:boardH;
+    ctx.beginPath();ctx.rect(boardX+(boardW-w)/2,boardY+(boardH-h)/2,w,h);ctx.clip();
     if(engine.finished){
       // Combat simulation has stopped. Never leave its final projectiles frozen behind the cut.
       if(this.koAge<scoreAt(engine)+.2){

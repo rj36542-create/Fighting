@@ -159,10 +159,19 @@ export class BoardCache {
     sc.setTransform(1,0,0,1,0,0);
     sc.fillStyle='#A85D35';sc.fillRect(0,0,w,h);
     sc.setTransform(sx,0,0,sy,-(G.boardX-M)*sx,-(G.boardY-M)*sy);
-    this.arena?.paintBoardFrame(sc);
+    // Reuse the original frame at the final playable bounds. Keep the same
+    // full-size tile caches, world coordinates and single presentation blit.
+    sc.save();
+    if(this.match?.territory.duelViewport){
+      const w=18*G.cellW,h=26*G.cellH;
+      const x=G.boardX+(G.boardW-w)/2,y=G.boardY+(G.boardH-h)/2;
+      this.arena?.paintBoardFrame(sc,{x,y,w,h});
+      sc.beginPath();sc.rect(x,y,w,h);sc.clip();
+    }else this.arena?.paintBoardFrame(sc);
     sc.drawImage(this.boardCache,G.boardX,G.boardY,G.boardW,G.boardH);
     sc.drawImage(this.borderCache,G.boardX,G.boardY,G.boardW,G.boardH);
     sc.setTransform(1,0,0,1,0,0);
+    sc.restore();
     this.sceneRebuilds++;
   }
   drawScene(c:C,e:MatchEngine,arena:ArenaArt){

@@ -133,6 +133,10 @@ export class TerritoryGrid {
     this.toxicPools = [];
   }
 
+  /** The final neutral perimeter is outside the standard duel viewport. */
+  get duelViewport(){
+    return this.total>18*26 && this.openCols===18 && this.openRows===26;
+  }
   get openCols(){return this.activeMaxCol-this.activeMinCol+1;}
   get openRows(){return this.activeMaxRow-this.activeMinRow+1;}
   get playable(){
