@@ -36,7 +36,7 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
   waveCount.fill(0);
   for(let i=e.chains.waves.length-1;i>=0;i--){
     const w=e.chains.waves[i];
-    if(waveCount[w.side]>=24)continue;
+
     waveCount[w.side]++;
     const age=e.time-w.start,u=age/w.duration;
     if(u<0||u>=1)continue;
@@ -68,56 +68,61 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
     }
     c.restore();
   }
-  // Every live ray is drawn (no representative sampling, no hiding). Dense
-  // paths are batched per side; heads use pre-baked offscreen cutout stamps.
+  // All logical trajectories are simulated. Batch dense paths into one
+  // additive pass per side and use every sprite head.
   for(let side=0;side<e.sideCount;side++){
     const rays=visibleRays;rays.length=0;for(const r of e.chains.rays)if(r.side===side)rays.push(r);
     if(!rays.length)continue;
-    c.save();c.globalCompositeOperation='source-over';
-    for(const r of rays){
-      const speed=Math.hypot(r.vx,r.vy)||1;
+    c.save();c.globalCompositeOperation='source-over';c.beginPath();
+    const step=1;
+    let batched=false;
+    for(let k=0;k<rays.length;k+=step){
+      const r=rays[k];
+      // Dagger shards are rendered with short local motion tails below,
+      // never through Laser's full-arena 3-vertex polyline renderer.
+      if(r.kind==='shard')continue;
       if(r.kind==='laser'){
-        c.beginPath();
-        const start=Math.max(0,r.vn-8);c.moveTo(r.vertices[start].x,r.vertices[start].y);
+        const start=Math.max(0,r.vn-3);c.moveTo(r.vertices[start].x,r.vertices[start].y);
         for(let i=start+1;i<r.vn;i++)c.lineTo(r.vertices[i].x,r.vertices[i].y);
-        c.lineTo(r.x,r.y);
-        const w=Math.max(3.5,r.width??5);
-        c.strokeStyle=P.DEEP_INK;c.lineWidth=w+2*CUT.line;c.stroke();
-        c.strokeStyle=e.sideColors[side];c.lineWidth=w;c.stroke();
-        c.strokeStyle=P.WARM_PAPER;c.lineWidth=w*.32;c.stroke();
-        c.beginPath();c.arc(r.x,r.y,w*.9,0,Math.PI*2);c.fillStyle=P.WARM_PAPER;c.fill();
-        c.strokeStyle=P.DEEP_INK;c.lineWidth=CUT.line;c.stroke();
-        continue;
-      }
-      const tail=r.kind==='arrow'?Math.min(.075,r.age,64/speed):r.kind==='glaive'?.04:Math.min(.055,r.age,70/speed);
-      const tx=r.x-r.vx*tail,ty=r.y-r.vy*tail;
-      c.save();c.lineCap='round';
-      c.beginPath();c.moveTo(tx,ty);c.lineTo(r.x,r.y);
-      c.strokeStyle=P.DEEP_INK;c.lineWidth=(r.kind==='shard'?4.5:5.5)+2*CUT.line;c.stroke();
-      c.strokeStyle=r.kind==='arrow'?P.GOLD:r.kind==='glaive'?P.BOOMERANG:e.sideColors[side];c.lineWidth=r.kind==='shard'?4.5:5.5;c.stroke();
-      c.restore();
-      c.save();
-      if(r.flash>0&&r.vn>1){const v=r.vertices[r.vn-1];vfx.draw(c,'clash',v.x,v.y,82,0,Math.max(0,1-r.flash/.25),e.sideColors[side]);}
-      c.translate(r.x,r.y);
-      const sprite=getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
-      if(sprite){
-        const size=r.kind==='arrow'?44:r.kind==='shard'?36:46;
-        c.rotate(r.kind==='glaive'?r.age*18:Math.atan2(r.vy,r.vx)+Math.PI/2);
-        c.drawImage(sprite,-size/2,-size/2,size,size);
-      }else{
-        c.fillStyle=P.WARM_PAPER;c.beginPath();c.arc(0,0,7,0,Math.PI*2);c.fill();
-        c.strokeStyle=P.DEEP_INK;c.lineWidth=CUT.line;c.stroke();
-      }
-      c.restore();
+      }else {const tail=Math.min(.105,r.age,70/(Math.hypot(r.vx,r.vy)||1));c.moveTo(r.x-r.vx*tail,r.y-r.vy*tail);}
+      c.lineTo(r.x,r.y);batched=true;
+    }
+    if(batched){
+      c.globalAlpha=1;
+      const color=rays[0].kind==="arrow"?P.GOLD:e.sideColors[side];stroke(c,color,4.5);
     }
     c.restore();
+    // Dagger shards: short, crisp, fading local motion tails (~45-70px).
+    for(const r of rays){
+      if(r.kind!=='shard')continue;
+      const speed=Math.hypot(r.vx,r.vy)||1;
+      const len=Math.max(45,Math.min(70,speed*.055));
+      const fade=Math.max(.12,1-r.age/1.15);
+      const tx=r.x-r.vx/speed*len*fade,ty=r.y-r.vy/speed*len*fade;
+      c.save();c.globalAlpha=1;c.lineCap='round';
+      c.beginPath();c.moveTo(tx,ty);c.lineTo(r.x,r.y);
+      c.strokeStyle=P.DEEP_INK;c.lineWidth=4.5+2*CUT.line;c.stroke();
+      c.strokeStyle=e.sideColors[side];c.lineWidth=4.5;c.stroke();
+      c.restore();
+    }
+    for(let i=0;i<rays.length;i+=step){
+      const r=rays[i];c.save();
+      c.fillStyle=P.WARM_PAPER;
+      if(r.flash>0&&r.vn>1){const v=r.vertices[r.vn-1];vfx.draw(c,'clash',v.x,v.y,82,0,Math.max(0,1-r.flash/.25),e.sideColors[side]);}c.translate(r.x,r.y);
+      const sprite=r.kind==='laser'||r.kind==='reversed'?null:getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
+      if(sprite){
+        const size=r.kind==='shard'?36:47;
+        c.rotate(r.kind==='glaive'?snapTurn(e.time,9):Math.atan2(r.vy,r.vx)+Math.PI/2);c.drawImage(sprite,-size/2,-size/2,size,size);
+      }else{c.fillStyle=P.WARM_PAPER;c.beginPath();c.arc(0,0,7,0,Math.PI*2);c.fill();}
+      c.restore();
+    }
   }
   c.restore();
 }
 export function orbitSprites(c:C,e:MatchEngine){
   for(const b of e.bodies){
     if(!b.alive||b.emblem!=='boomerang'||b.actionDur>0&&b.actionT<.16)continue;
-    const n=Math.max(1,Math.round((2+Math.floor(b.kit.hitCount/2))*e.powerFactor(b.side)));
+    const n=Math.max(1,b.kit.boomGlaives);
     const sprite=getCachedSprite(spriteUrl('weapons','boomerang'));if(!sprite)continue;
     for(let i=0;i<n;i++){
       const a=orbit(i,n,e.time);c.save();c.translate(b.x+34*Math.cos(a),b.y+34*Math.sin(a));

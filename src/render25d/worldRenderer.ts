@@ -400,7 +400,7 @@ export class WorldRenderer {
     if (!spr) { ctx.restore(); return; }
     for (const s of engine.summons) {
       if (s.kind !== 'bat' || s.life <= 0) continue;
-      const flap = 0.45 + 0.55 * Math.abs(Math.sin(time * 24 + s.uid * .7));
+      const flap = 0.45 + 0.55 * Math.abs(Math.sin(time * 24));
       const dir = s.angle + Math.sin(time*19+s.uid)*.12;
       const sc = (s.hijacked ? 1.08 : 1) * Math.min(3.2, 1 + (s.mega - 1) * 0.05);
       ctx.save();

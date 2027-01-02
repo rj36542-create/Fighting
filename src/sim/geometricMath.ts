@@ -191,7 +191,8 @@ export class Chains {
         if(r.bounces--<=0){r.remaining=0;break;}
         if(block){const dot=r.vx*nx+r.vy*ny;r.vx-=2*dot*nx;r.vy-=2*dot*ny;}
         else {if(tx<=ty+1e-7)r.vx=-r.vx;if(ty<=tx+1e-7)r.vy=-r.vy;}
-        if(r.vn<VERTEX_CAP){const v=r.vertices[r.vn];v.x=r.x;v.y=r.y;r.vn++;}r.flash=.25;onBounce?.(r);
+        if(r.vn===VERTEX_CAP){for(let j=0;j<2;j++){const src=r.vertices[r.vn-2+j];r.vertices[j].x=src.x;r.vertices[j].y=src.y;}r.vn=2;}
+        {const v=r.vertices[r.vn];v.x=r.x;v.y=r.y;r.vn++;}r.flash=.25;onBounce?.(r);
       }
       if(r.remaining<=1e-7){this.free.push(r);this.rays[k]=this.rays[this.rays.length-1];this.rays.pop();}
     }
