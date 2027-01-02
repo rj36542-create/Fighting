@@ -577,6 +577,7 @@ export class MatchEngine {
   readonly beams: Beam[] = [];
   readonly summons: Summon[] = [];
   private readonly miniFree:FighterBody[]=[];
+  readonly chainContacts=new Uint8Array(936);
   private readonly frontDistance=new Int16Array(936);
   private fieldFrame=-1;
   private fieldSide=-1;
@@ -1156,7 +1157,18 @@ export class MatchEngine {
     }
     const shrinkLocked = t.updateShrink(this.time);
     const locked = t.updateLocks(this.time,idx=>this.canLock(idx));
-    if(shrinkLocked)this.emit({type:'cell_lock',damage:shrinkLocked});
+    if(shrinkLocked){
+      this.cutsDirty=true;
+      this.emit({type:'cell_lock',damage:shrinkLocked});
+      for(const b of this.bodies){
+        if(!b.alive||!t.neutral[cellAt(b.x,b.y)])continue;
+        const id=cellAt(b.x,b.y);
+        const next=CELLS[id].neighbors.find(j=>t.passable(j,b.side));
+        if(b.isMini||next===undefined){this.popBody(b);continue;}
+        const p=CELLS[next].center;
+        b.x=p.x;b.y=p.y;
+      }
+    }
     if(locked)this.emit({type:'cell_lock',damage:locked});
     if(t.flipsThisStep)this.emit({type:'cell_flip',damage:t.flipsThisStep,value:String(this.chainStep)});
     for(let s=0;s<this.sideCount;s++)this.cellSeconds[s]+=t.counts[s]*dt;
@@ -1473,12 +1485,12 @@ export class MatchEngine {
         this.emit({type:'supply_reconnect',side,damage:saved,x:core.x,y:core.y});
       }
       for(let idx=0;idx<t.total;idx++){
-        if(t.owners[idx]!==side||visited.has(idx))continue;
+        if(t.neutral[idx]||t.owners[idx]!==side||visited.has(idx))continue;
         const island=t.pocket(idx,side);island.forEach(i=>visited.add(i));
         const adjacent=new Map<number,number>();
         let wall=false,cutter=this.eliminatedBy.get(side)??-1,latest=-Infinity;
         for(const i of island)for(const e of CELLS[i].edges){
-          const n=e.neighbor;if(n<0){wall=true;continue;}
+          const n=e.neighbor;if(n<0||t.neutral[n]){wall=true;continue;}
           const owner=t.owners[n];if(owner===side)continue;
           adjacent.set(owner,(adjacent.get(owner)??0)+1);
           if(this.primaryOf(owner)&&t.previousOwner[n]===side&&t.changedAt[n]>latest){latest=t.changedAt[n];cutter=owner;}
@@ -1625,6 +1637,12 @@ export class MatchEngine {
       for(const j of CELLS[idx].neighbors)if(d[j]<d[best])best=j;
       const p=CELLS[best].center;
       b.heading=Math.atan2(p.y-b.y,p.x-b.x)+.42*Math.sin(b.uid+this.time*6);
+    }
+    for(let i=0;i<this.sideCount;i++){
+      const magnet=this.bodies[i];
+      if(i===b.side||!magnet.alive||magnet.emblem!=='magnet'||magnet.kit.magnetTimer<=0)continue;
+      const dx=magnet.x-b.x,dy=magnet.y-b.y;
+      if(dx*dx+dy*dy<magnet.kit.magnetRadius**2)b.heading+=.44*wrapAngle(Math.atan2(dy,dx)+.8-b.heading);
     }
     const speed=390*(this.finalRushActive()?FINAL_RUSH_MULTIPLIER:this.arenaSurge?.kind==='hyper_speed'?2:1);
     b.vx=speed*Math.cos(b.heading);b.vy=speed*Math.sin(b.heading);
@@ -1790,6 +1808,15 @@ export class MatchEngine {
         };
         recoil(a, nx, ny); recoil(c, -nx, -ny);
         const ix = (a.x + c.x) / 2, iy = (a.y + c.y) / 2;
+        // A clash counts as an impact even when neither center crosses the seam.
+        for(const body of [a,c]){
+          const other=body===a?c:a;
+          const id=cellAt(other.x,other.y);
+          if(id<0||this.time<body.borderCooldown)continue;
+          const angle=Math.atan2(other.y-body.y,other.x-body.x);
+          body.borderCooldown=this.time+.06;
+          this.dispatchAttack(body,other.x,other.y,angle,id%t.cols,Math.floor(id/t.cols));
+        }
         // Sharp 4-point comic-ink star burst + white shock ring at the impact point.
         this.addFx({ kind: 'clashStar', x: ix, y: iy, side: a.side, angle: Math.atan2(ny, nx), life: 0.18, size: 1.35, color: P.WARM_PAPER, accent: P.GOLD });
         this.addFx({ kind: 'ring', x: ix, y: iy, side: a.side, life: 0.26, size: 1.5, color: P.WARM_PAPER, accent: P.GOLD });
@@ -2025,8 +2052,8 @@ export class MatchEngine {
     const res=t.tryClaim(best,side);
     if(res!=='flip')return false;
     const p=CELLS[best].center;
-    t.flipGlow[best]=tint;this.chainStep++;t.flipsThisStep++;
-    for(const n of CELLS[best].neighbors)if(t.owners[n]!==side&&t.owners[n]<t.sideCount&&!t.locked[n])t.infect(n,side);
+    t.flipGlow[best]=tint;this.chainStep++;
+    if(tag==='poison')for(const n of CELLS[best].neighbors)if(t.owners[n]!==side&&t.owners[n]<t.sideCount&&!t.locked[n])t.infect(n,side);
     this.addFx({kind:'spark',x:p.x,y:p.y,side,life:.24,size:.9,color:tint,accent:P.WARM_PAPER});
     return true;
   }
@@ -2251,7 +2278,7 @@ export class MatchEngine {
 
     for (let i = this.summons.length - 1; i >= 0; i--) {
       const s = this.summons[i];
-      const owner = this.bodies.find((b) => b.uid === s.ownerUid && b.alive) ?? null;
+      const owner = this.primaryOf(s.side);
       if(s.life>0&&owner)switch (s.kind) {
         case 'bat':
           this.updateBat(s, dt, t);

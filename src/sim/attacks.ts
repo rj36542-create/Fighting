@@ -20,7 +20,7 @@ export function autonomousShot(e:MatchEngine,b:FighterBody,arch:string){
     const n=Math.max(1,Math.round((2+Math.floor(h/2))*f));kit.boomGlaives=n;
     for(let i=0;i<n;i++){
       const phi=orbit(i,n,e.time),v=tangent(phi);
-      e.chains.launch('glaive',side,{x:b.x+34*Math.cos(phi),y:b.y+34*Math.sin(phi)},Math.atan2(v.y,v.x),760,0,900,1,6);
+      e.chains.launch('glaive',side,{x:b.x+34*Math.cos(phi),y:b.y+34*Math.sin(phi)},Math.atan2(v.y,v.x),760,1,1650,1,6);
     }
     return;
   }
@@ -62,7 +62,7 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
       const n=Math.max(1,Math.round((2+Math.floor(h/2))*f));kit.boomGlaives=n;
       for(let i=0;i<n;i++){
         const phi=orbit(i,n,e.time),v=tangent(phi);
-        e.chains.launch('glaive',side,{x:b.x+34*Math.cos(phi),y:b.y+34*Math.sin(phi)},Math.atan2(v.y,v.x),760,0,900,1,6);
+        e.chains.launch('glaive',side,{x:b.x+34*Math.cos(phi),y:b.y+34*Math.sin(phi)},Math.atan2(v.y,v.x),760,1,1650,1,6);
       }
       break;
     }
@@ -84,7 +84,7 @@ export function attack(e:MatchEngine,b:FighterBody,start:number,angle:number){
     }
     case 'wildcard':{
       const wildBase=10+5*Math.floor(h/5);
-      kit.wildRoll=e.rollWildcard(wildBase,f);
+      kit.wildRoll=Math.ceil(e.rollWildcard(wildBase,f));
 
       kit.wildBadgeT=.8;
       kit.wildLabel='ROLL '+kit.wildRoll;
@@ -140,19 +140,34 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
       if(!snapped){snapped=true;e.spawnFx({kind:'hijackSnap',x:r.x,y:r.y,side:m.side,life:.15,size:1,color:m.color,accent:P.DAGGER});}
     }
   }
-  const hasTargets=e.summons.length>0||e.bodies.some(b=>b.isMini&&b.alive);
+  for(const r of e.chains.rays){
+    if(r.kind!=='glaive')continue;
+    const owner=e.getPrimary(r.side);
+    if(!owner)continue;
+    const dx=owner.x-r.x,dy=owner.y-r.y;
+    if(r.age>.45&&dx*dx+dy*dy<28*28){r.remaining=0;continue;}
+    const angle=r.age<.45?Math.atan2(r.vy,r.vx)+dt*2.6:Math.atan2(dy,dx);
+    r.vx=Math.cos(angle)*r.speed;r.vy=Math.sin(angle)*r.speed;
+  }
+  // Accumulate side bits per struck cell. Resolve a swarm once per tick,
+  // independent of the number of rays and shockwave cells crossing it.
+  const hits=e.chainContacts;
+  hits.fill(0);
+  const hasTargets=e.summons.length>0||e.bodies.length>e.sideCount;
   e.chains.advance(t,e.time*1000,dt,e.sideColors,s=>!!e.getPrimary(s)?.alive,(r,a,b)=>{
     if(!hasTargets)return;
-    const dx=b.x-a.x,dy=b.y-a.y;
-    shatter(r.side,(x,y)=>{
-      const q=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)));
-      return Math.hypot(x-a.x-q*dx,y-a.y-q*dy)<20+r.width*.5;
-    });
+    const id=cellAt(b.x,b.y),start=cellAt(a.x,a.y);
+    if(id>=0)hits[id]|=1<<r.side;
+    if(start>=0)hits[start]|=1<<r.side;
+    if(id>=0)for(const j of CELLS[id].neighbors){
+      const pt=CELLS[j].center;
+      if(Math.hypot(pt.x-b.x,pt.y-b.y)<20+r.width*.5)hits[j]|=1<<r.side;
+    }
   });
   e.chains.queue.drain(e.time*1000,f=>{
     const {cellId:id,newOwner:side,kind}=f;
     if(!e.getPrimary(side)?.alive||t.locked[id])return;
-    if(hasTargets&&(kind==='sword'||kind==='shield'||kind==='hammer'||kind==='pulsar'))shatter(side,(x,y)=>cellAt(x,y)===id);
+    if(hasTargets&&(kind==='sword'||kind==='shield'||kind==='hammer'||kind==='pulsar'))hits[id]|=1<<side;
     const res=t.tryClaim(id,side,kind==='shield'?{armor:2}:{});
     if(res==='flip'){
       if(kind==='bat'){
@@ -164,4 +179,8 @@ export function advanceChains(e:MatchEngine,dt:number,shatter:(side:number,test:
       e.chainStep=Math.max(e.chainStep,f.chainStep);
     }
   });
+  if(hasTargets)for(let side=0;side<e.sideCount;side++){
+    const bit=1<<side;
+    shatter(side,(x,y)=>(hits[cellAt(x,y)]&bit)!==0);
+  }
 }

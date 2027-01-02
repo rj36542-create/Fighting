@@ -70,7 +70,7 @@ export const tangent=(phi:number)=>({x:-Math.sin(phi),y:Math.cos(phi)});
 export const fan=(a:number,i:number,n:number)=>a+(i-(n-1)/2)*Math.PI/20;
 export function nearestFront(t:TerritoryGrid,p:Point,side:number,toward=false){
   let best=Infinity,normal=0;
-  for(let i=0;i<t.total;i++)if(t.owners[i]===side)for(const e of CELLS[i].edges){
+  for(let i=0;i<t.total;i++)if(!t.locked[i]&&t.owners[i]===side)for(const e of CELLS[i].edges){
     if(e.neighbor<0||t.owners[e.neighbor]===side||t.locked[e.neighbor])continue;
     const dist=((e.a.x+e.b.x)/2-p.x)**2+((e.a.y+e.b.y)/2-p.y)**2;
     if(dist<best){best=dist;normal=toward?Math.atan2((e.a.y+e.b.y)/2-p.y,(e.a.x+e.b.x)/2-p.x):Math.atan2(e.ny,e.nx);}

@@ -373,10 +373,10 @@ export class TerritoryGrid {
   /** Graph traversal uses cardinal edges, never grid-diagonal guesses. */
   pocket(start:number, side:number, passableOnly=false, excluded=-1): Set<number> {
     const seen=new Set<number>();
-    if(start<0 || start===excluded || this.owners[start]!==side || (passableOnly && this.locked[start]))return seen;
+    if(start<0 || this.neutral[start] || start===excluded || this.owners[start]!==side || (passableOnly && this.locked[start]))return seen;
     const queue=[start]; seen.add(start);
     for(let i=0;i<queue.length;i++)for(const n of CELLS[queue[i]].neighbors){
-      if(n===excluded || seen.has(n) || this.owners[n]!==side || (passableOnly && this.locked[n]))continue;
+      if(this.neutral[n] || n===excluded || seen.has(n) || this.owners[n]!==side || (passableOnly && this.locked[n]))continue;
       queue.push(n);seen.add(n);
     }
     return seen;

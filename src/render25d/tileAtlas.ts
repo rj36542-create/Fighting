@@ -201,7 +201,7 @@ export class BoardCache {
       if(cut!==this.cutKeys[i]){this.cutKeys[i]=cut;cutChanged=true;}
       const key=t.owners[i]*5+face;
       if(key!==this.keys[i]){
-        if(Math.floor(this.keys[i]/5)!==t.owners[i])changed=true;
+        if(t.neutral[i]||Math.floor(this.keys[i]/5)!==t.owners[i])changed=true;
         this.dirtyCells.add(i);this.keys[i]=key;
       }
     }
@@ -219,7 +219,7 @@ export class BoardCache {
       const path=new Path2D();
       // Use the simulation's actual shared edge coordinates, once per edge.
       for(let i=0;i<t.total;i++)for(const edge of CELLS[i].edges){
-        if(edge.neighbor>i&&t.owners[i]!==t.owners[edge.neighbor]){
+        if(edge.neighbor>i&&!t.neutral[i]&&!t.neutral[edge.neighbor]&&t.owners[i]!==t.owners[edge.neighbor]){
           path.moveTo(edge.a.x,edge.a.y);path.lineTo(edge.b.x,edge.b.y);
         }
       }

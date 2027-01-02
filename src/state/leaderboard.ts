@@ -49,7 +49,7 @@ export function normalizeLeaderboard(raw:Partial<LeaderboardData>|null|undefined
 export function unplayedIds(data:LeaderboardData):string[]{
   const ids=fighterIdsAvailable();
   const out=ids.filter(id=>(data.records[id]?.wins??0)+(data.records[id]?.losses??0)===0);
-  return out.length>=2?out:[...ids];
+  return out;
 }
 export async function fetchLeaderboardData():Promise<LeaderboardData>{return defaultLeaderboard();}
 export function loadLeaderboardFromStorage():LeaderboardData {
