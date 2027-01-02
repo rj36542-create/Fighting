@@ -28,7 +28,7 @@ function awning(c:CanvasRenderingContext2D,x:number,y:number,w:number,h:number){
 }
 
 // Accelerate into contact, then give the paper one small rebound.
-function fall(p:number,distance=VIEW.H as number){
+function fall(p:number,distance:number=VIEW.H){
   if(p<.68)return distance*((p/.68)**2-1);
   const u=Math.min(1,(p-.68)/.32);
   return -54*u*(1-u);
@@ -132,7 +132,7 @@ export const OUTRO_GEOM = {
   rowGap: 8,
   pad: 14,
   panelH: 556,
-  stripH: 124,
+  stripH: 152,
   stripGap: 14,
   nextH: 90,
   winnerStripH: 88,
@@ -963,13 +963,19 @@ export class HudRenderer {
     const stripY=panelBottom+(o.hasWinnerStrip?G.stripH+22:14);
     const lay={panelBottom,stripY,nextY:stripY+G.stripH+14,bannerY:G.bannerY};
 
-    // Scrim over the world.
+    // Recessed tabletop frame behind the standings.
     ctx.save();
-    const scrim = P.NIGHT_TEAL;ctx.fillStyle = scrim;
+    ctx.fillStyle=P.ROOF_RUST;
     ctx.fillRect(0, 0, VIEW.W, VIEW.H);
+    drawCard(ctx,16,20,VIEW.W-32,VIEW.H-40,34,{fill:P.NIGHT_TEAL,stroke:P.DEEP_INK,strokeWidth:8,shadowY:0});
+    for(const x of [54,VIEW.W-54])for(const y of [58,VIEW.H-58]){
+      ctx.beginPath();ctx.arc(x,y,12,0,Math.PI*2);ctx.fillStyle=P.GOLD;ctx.fill();
+      ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=4;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(x-6,y+6);ctx.lineTo(x+6,y-6);ctx.stroke();
+    }
     ctx.restore();
 
-    const bannerY=lay.nextY+G.nextH+184;
+    const bannerY=lay.nextY+G.nextH+68;
     ctx.save();
     ctx.translate(0,Math.max(0,(VIEW.H-bannerY-G.bannerH)*.38));
 
@@ -1304,16 +1310,6 @@ export class HudRenderer {
     ctx.rotate(rot);
     ctx.translate(-G.cx, -(cy + G.bannerH / 2));
 
-    // Comment slips fan out with a 0.25s stagger after the banner pops up.
-    for(const n of [-1,0,1]){
-      const slipP=springPop(local-0.25*(n+2),0.26);
-      if(slipP<=0.001)continue;
-      ctx.save();ctx.translate(G.cx+n*235,cy+26);ctx.rotate(n*.19);ctx.scale(slipP,slipP);
-      drawCard(ctx,-158,-129,316,160,12,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:5});
-      ctx.fillStyle=[P.BADGE_RED,P.BOW,P.HAMMER][n+1];ctx.fillRect(-132,-100,26,26);
-      ctx.fillStyle=P.POISON;ctx.fillRect(-92,-94,193,8);ctx.fillRect(-132,-53,240,6);
-      ctx.restore();
-    }
     // Cut-out paper banner on a wood tabletop mat with a hard ink drop shadow.
     drawCard(ctx, G.x - 12, cy - 8, G.w + 24, G.bannerH + 18, 30, { fill: P.ROOF_RUST, stroke: P.DEEP_INK, strokeWidth: 7, shadowColor: P.DEEP_INK, shadowY: 14 });
     drawCard(ctx, G.x, cy, G.w, G.bannerH, 26, { fill: PALETTE.paper, stroke: PALETTE.ink, strokeWidth: 7, shadowColor: P.DEEP_INK, shadowY: 0 });

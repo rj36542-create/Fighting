@@ -117,6 +117,15 @@ export class WorldRenderer {
     const {boardX,boardY,boardW,boardH}=ARENA_GRID;
     ctx.save();
     ctx.beginPath();ctx.rect(boardX,boardY,boardW,boardH);ctx.clip();
+    if(engine.finished){
+      // Combat simulation has stopped. Never leave its final projectiles frozen behind the cut.
+      if(this.koAge<scoreAt(engine)+.2){
+        this.drawFinish(ctx,engine,time);
+        this.juice.drawWorld(ctx,this.vfx);
+      }
+      ctx.restore();ctx.restore();ctx.restore();
+      return;
+    }
     const outer = engine.arena;
     if(engine.arenaSurge?.kind==='meteor_burst'){
       const u=(time*.7)%1;
@@ -175,8 +184,7 @@ export class WorldRenderer {
 
     // 9. World-space juice (rings, shards, sparks, floating numbers).
     this.juice.drawWorld(ctx,this.vfx);
-    if(engine.finished)this.drawFinish(ctx,engine,time);
-    else for (const b of bodies) {
+    for (const b of bodies) {
       // Only the intro adds a count-in transform. Combat uses the legacy animator directly.
       const beat=engine.time===0&&time>=3.6&&time<5;
       if(beat){
@@ -217,7 +225,7 @@ export class WorldRenderer {
           :t<.14?between(from,a,t/.14):t<.28?between(a,c,(t-.14)/.14):between(c,windup,(t-.28)/.135);
       }
       if(age>=0 && age<.13){
-        if(age<.06)this.drawKoFlash(ctx,hit.x,hit.y,b.radius,age,winner.accent);
+        if(age<.1)this.drawKoFlash(ctx,hit.x,hit.y,Math.max(120,b.radius*2),age,winner.accent);
         ctx.save();
         ctx.translate(hit.x,hit.y);ctx.rotate(-.626);
         for(const [width,color] of [[24,P.DEEP_INK],[16,winner.color],[8,P.WARM_PAPER]] as const){
@@ -232,7 +240,7 @@ export class WorldRenderer {
     drawFighter(ctx,{...winner,...pose,flashFrames:0},time,undefined,this.vfx);
   }
 
-  /** Knockout Shatter: 1-frame opaque white-gold vector flash + starburst at the loser. */
+  /** Knockout Shatter: Opaque white-gold vector flash + starburst at the loser. */
   private drawKoFlash(ctx:CanvasRenderingContext2D,x:number,y:number,radius:number,t:number,accent:string):void{
     const p=clamp(t/0.12,0,1);
     const step=Math.ceil((1-p)*4)/4;
