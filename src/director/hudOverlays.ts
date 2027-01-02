@@ -1,3 +1,4 @@
+import {cardStart} from './introTiming';
 import { scoreAt } from './finish';
 import {CUT} from '../theme/cutoutStyle';
 import { P, alpha as paintAlpha } from '../theme/palette';
@@ -108,6 +109,7 @@ export interface HudState {
   defB: FighterDef;
   chaos: ChaosRuleDef;
   engine: MatchEngine;
+  ranks?: (number|null)[];
   rankA: number | null;
   rankB: number | null;
   banners: Banner[];
@@ -367,6 +369,7 @@ export class HudRenderer {
       const root=document.createElement('div');
       root.id='paper-score';
       root.classList.toggle('many',e.sideCount>2);
+      root.classList.toggle('trio',e.sideCount===3);
       root.innerHTML='<div class="mode"></div><div class="lineup"></div><time></time><div class="meter"></div><div class="readings"></div><footer></footer><span class="seam-ball" aria-hidden="true"><i></i></span>';
       const [mode,row,,bar,values,footer]=Array.from(root.children);
       mode.textContent='● CHAOS: '+s.chaos.shortName+' RANKED '+(e.sideCount===2?'DUEL':e.sideCount+'-WAY');
@@ -375,7 +378,7 @@ export class HudRenderer {
           row.append(document.createElement('em'));
           footer.append(document.createElement('em'));
         }
-        const rank=i===0?s.rankA:i===1?s.rankB:null;
+        const rank=s.ranks?.[i]??(i===0?s.rankA:i===1?s.rankB:null);
         const label=document.createElement('b'),badge=document.createElement('span');
         badge.textContent=rank?'#'+rank:'NEW';
         badge.style.borderColor=e.sideColors[i];
@@ -417,7 +420,7 @@ export class HudRenderer {
     }
     // Tug-of-war divider ball rides the live territory seam (side 0 share).
     const seam=2.52+clamp(e.territory.frac(0),0,1)*94.96;
-    if(Math.abs(this.seamLeft-seam)>.02){
+    if(e.sideCount===2 && Math.abs(this.seamLeft-seam)>.02){
       const ball=root.lastElementChild as HTMLElement;
       if(ball)ball.style.left=seam.toFixed(2)+'%';
       const values=root.children[4];
@@ -508,16 +511,18 @@ export class HudRenderer {
     if (s.engine.sideCount > 2) {
       const cols = 2, w = 468, h = 235;
       for (let i = 0; i < s.engine.sideCount; i++) {
-        const start = 0.06 + i * 0.09;
+        const start = cardStart(s.engine.sideCount,i);
         const drop = clamp((t - start) / 0.46, 0, 1);
         if (drop <= 0) continue;
-        const d = s.engine.defs[i], x = 44 + (i % cols) * 524, yBase = 292 + Math.floor(i / cols) * 248;
+        const d = s.engine.defs[i], x = s.engine.sideCount===3 && i===2?306:44 + (i % cols) * 524, yBase = 260 + Math.floor(i / cols) * 280;
         const loc = Math.max(0, t - start);
-        const y = yBase + fall(drop,1.2*VIEW.H) - whip * 900;
+        const leave=power3In(clamp((t-3.18)/.4,0,1));
+        const y = yBase + fall(drop,1.2*VIEW.H) - leave * 900;
         const wob = lerp(6, 1.5, clamp(loc / 0.85, 0, 1)) * (Math.PI / 180);
         const rot = Math.sin(loc * 19) * wob * Math.exp(-loc * 1.8);
         const sq = loc > 0.3 ? Math.exp(-(loc - 0.3) * 11) * Math.sin((loc - 0.3) * 42) : 0;
-        ctx.save(); ctx.globalAlpha = clamp(drop * 5, 0, 1) * (1 - whip);
+        if(leave>=1)continue;
+        ctx.save(); ctx.globalAlpha = clamp(drop * 5, 0, 1) * (1 - leave);
         ctx.translate(x + w / 2, y + h / 2); ctx.rotate(rot); ctx.scale(1 + 0.045 * sq, 1 - 0.07 * sq); ctx.translate(-(x + w / 2), -(y + h / 2));
         drawCard(ctx, x, y, w, h, 18, { fill: P.DEEP_INK, stroke: s.engine.sideColors[i], strokeWidth: 4, shadowY: 4 });
         drawFighterBadge(ctx, x + 92, y + 94, 54, d.color, d.accent, { emblem: d.archetype });

@@ -1,7 +1,8 @@
+import {cardStart,LAND} from './introTiming';
 import { targets, impact, contact, scoreAt } from './finish';
 import {TileBatch} from '../audio/tileBatch';
 import { SfxEngine, type SfxType } from '../audio/sfxEngine';
-import { ARENA, DT, DIRECTOR, VIEW } from '../config/layout';
+import { ARENA, DT, DIRECTOR } from '../config/layout';
 import { defaultArenaForChaos, getChaosRule } from '../fighters/chaosRules';
 import { getFighter } from '../fighters/registry';
 import { type ArenaTheme, type ChaosRuleDef, type ChaosRuleId, type FighterDef } from '../fighters/types';
@@ -101,6 +102,7 @@ export class Director {
   banners: Banner[] = [];
   debugShowSafe = false;
 
+  private readonly ranks:(number|null)[];
   private readonly rankA: number | null;
   private readonly rankB: number | null;
   private readonly ranksBefore: Record<string, number>;
@@ -163,11 +165,12 @@ export class Director {
     const ranked = rankedEntries(this.leaderboardBefore);
     this.ranksBefore = {};
     for (const e of ranked) this.ranksBefore[e.id] = e.rank;
+    this.ranks=this.engine.defs.map(d=>this.rankBadge(d));
     this.rankA = this.rankBadge(opts.defA);
     this.rankB = this.rankBadge(opts.defB);
 
     // Open on the centered 1.03x intro push (clamped 1.00 → 1.08 micro-zoom camera).
-    this.renderer.camera.snap(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, Math.min(1, VIEW.W / ARENA.w));
+    this.renderer.camera.snap(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, 1);
   }
 
   private rankBadge(def: FighterDef): number | null {
@@ -227,6 +230,7 @@ export class Director {
       defB: this.opts.defB,
       chaos: this.chaos,
       engine: this.engine,
+      ranks:this.ranks,
       rankA: this.rankA,
       rankB: this.rankB,
       banners: this.banners,
@@ -289,25 +293,17 @@ export class Director {
     const t = this.introT;
     // 0.0-1.2s fighters lock in; 1.2-3.6s WHAT DO YOU THINK? / WHO WILL WIN + ?;
     // 3.6-5.0s 3-2-1-FIGHT! and whip-off launch.
-    if (!this.introCues.has('banner')) {
-      this.introCues.add('banner');
-      this.playSfx('card_drop_thud', { gain: 0.95 });
-    }
-    if (t >= 0.16 && !this.introCues.has('cardL')) {
-      this.introCues.add('cardL');
-      this.playSfx('whoosh', { pan: -0.55, gain: 0.7 });
-    }
-    if (t >= 0.26 && !this.introCues.has('cardR')) {
-      this.introCues.add('cardR');
-      this.playSfx('whoosh', { pan: 0.55, gain: 0.7 });
-    }
-    if(t>=.503 && !this.introCues.has('rightLand')){
-      this.introCues.add('rightLand');
-      this.playSfx('card_drop_thud',{pan:.46,gain:.72,pitch:.97});
-    }
-    if (t >= 0.413 && !this.introCues.has('cardsLand')) {
-      this.introCues.add('cardsLand');
-      this.playSfx('card_drop_thud', { gain: 0.55 });
+    for(let i=0;i<this.engine.sideCount;i++){
+      const start=cardStart(this.engine.sideCount,i);
+      const pan=this.engine.sideCount===3&&i===2?0:i%2?.5:-.5;
+      if(t>=start+.08&&!this.introCues.has('fall'+i)){
+        this.introCues.add('fall'+i);
+        this.playSfx('whoosh',{pan,gain:.44});
+      }
+      if(t>=start+LAND&&!this.introCues.has('land'+i)){
+        this.introCues.add('land'+i);
+        this.playSfx('card_drop_thud',{pan,gain:.72,pitch:.95+.035*i});
+      }
     }
     if (t >= 1.2 && !this.introCues.has('think')) {
       this.introCues.add('think');

@@ -1841,3 +1841,11 @@ html,body { background:#3a2113; }
 #paper-score.many .readings b {justify-content:center}
 #paper-score.many footer>* {padding:0 .65cqw;font-size:1.97cqw}
 #paper-score.many footer em {margin:0}
+
+/* The two-sided knot has no unique seam in a three- or four-way match. */
+#paper-score.many .seam-ball {display:none}
+#paper-score.many .lineup b {min-width:0;justify-content:center}
+#paper-score.many footer>* {font-size:1.75cqw;padding:0 .4cqw}
+#paper-score.trio .lineup em {display:none}
+#paper-score.trio time {top:.1cqw;left:auto;right:2%;height:3.3cqw;font-size:2.6cqw}
+#paper-score.trio .lineup b {flex-direction:row}
