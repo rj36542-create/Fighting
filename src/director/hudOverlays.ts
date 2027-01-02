@@ -373,8 +373,9 @@ export class HudRenderer {
       }
       // Default: the fighter's crisp power hook. Only a real live boost on
       // this fighter flips the pill to a bold multiplier badge.
-      const boost=e.arenaSurge?.kind==='hyper_speed'||e.finalRushActive()?'2× SPEED!'
-        :e.overdriveSide===i&&e.time<e.overdriveUntil-1e-7?'2× POWER!'
+      const boost=e.finalRushActive()?'1.7× SPEED!':e.arenaSurge?.kind==='hyper_speed'?'2× SPEED!'
+        :e.arenaSurge?.kind==='double_impact'?'2× POWER!'
+        :e.overdriveSide===i&&e.time<e.overdriveUntil-1e-7?'ORB BOOST!'
         :e.defs[i].hook;
       if(this.scoreValues[6+i]!==boost){
         const pill=root.children[5].children[i< middle?i:i+1] as HTMLElement;
@@ -384,7 +385,7 @@ export class HudRenderer {
       }
     }
     // Tug-of-war divider ball rides the live territory seam (side 0 share).
-    const seam=Math.max(3,Math.min(97,2+clamp(e.territory.pct(0),0,1)*96));
+    const seam=2.52+clamp(e.territory.frac(0),0,1)*94.96;
     if(Math.abs(this.seamLeft-seam)>.02){
       const ball=root.lastElementChild as HTMLElement;
       if(ball)ball.style.left=seam.toFixed(2)+'%';
@@ -476,7 +477,7 @@ export class HudRenderer {
         if (drop <= 0) continue;
         const d = s.engine.defs[i], x = 44 + (i % cols) * 524, yBase = 292 + Math.floor(i / cols) * 248;
         const loc = Math.max(0, t - start);
-        const y = yBase + (1 - backOut14(drop)) * -1250 - whip * 900;
+        const y = yBase + (1 - backOut14(drop)) * (-1.2*VIEW.H) - whip * 900;
         const wob = lerp(6, 1.5, clamp(loc / 0.85, 0, 1)) * (Math.PI / 180);
         const rot = Math.sin(loc * 19) * wob * Math.exp(-loc * 1.8);
         const sq = loc > 0.3 ? Math.exp(-(loc - 0.3) * 11) * Math.sin((loc - 0.3) * 42) : 0;
@@ -496,10 +497,10 @@ export class HudRenderer {
         const drop = clamp((t - start) / 0.46, 0, 1);
         if (drop <= 0) return;
         const loc = Math.max(0, t - start);
-        const y = cardY + (1 - backOut14(drop)) * -1250 - whip * 90;
+        const y = cardY + (1 - backOut14(drop)) * (-1.2*VIEW.H) - whip * 90;
         const sgn = side === 'left' ? -1 : 1;
         const wob = lerp(6, 1.5, clamp(loc / 0.85, 0, 1)) * (Math.PI / 180);
-        const rot = sgn * 0.03 + Math.sin(loc * 19) * wob * Math.exp(-loc * 1.6) - whip * 0.2 * sgn;
+        const rot = sgn * (Math.PI/120 + .75*Math.cos(loc*19)*wob*Math.exp(-loc*4)) - whip * 0.2 * sgn;
         const sq = loc > 0.3 ? Math.exp(-(loc - 0.3) * 11) * Math.sin((loc - 0.3) * 42) : 0;
         ctx.save();
         ctx.globalAlpha = clamp(drop * 5, 0, 1) * (1 - whip);
@@ -614,12 +615,12 @@ export class HudRenderer {
       const sq = sinceChange < 0.3 ? Math.exp(-sinceChange * 12) * Math.sin(sinceChange * 46) : 0;
       ctx.save();
       ctx.globalAlpha = clamp(pickT / 0.06, 0, 1) * (1 - whip);
-      ctx.translate(OUTRO_GEOM.cx, 838 + dropY + thump - whip * 1100);
+      ctx.translate(OUTRO_GEOM.cx, VIEW.H/2 + dropY + thump - whip * 1100);
       ctx.rotate(-0.03 + 0.025 * Math.sin(pickT * 11));
       ctx.scale(1 + 0.06 * sq, 1 - 0.08 * sq);
-      // Hard shadow of the sunburst badge (offset +4,+9, zero blur).
+      // Hard shadow of the sunburst badge (offset +4,+5, zero blur).
       ctx.save();
-      ctx.translate(4, 9);
+      ctx.translate(4, 5);
       starburst(ctx, 0, 0, 194, 194, 16, P.DEEP_INK, P.DEEP_INK, 9, pickT * 0.35);
       ctx.restore();
       // Gold sunburst plate + cream die-cut face.
@@ -806,7 +807,7 @@ export class HudRenderer {
   private drawSurgeStamp(ctx: CanvasRenderingContext2D, s: HudState): void {
     const e = s.engine, warning = e.surgeWarning, active = e.arenaSurge;
     if (!warning && !active) {
-      if (e.time >= DIRECTOR.OVERTIME_SECONDS && e.time < DIRECTOR.OVERTIME_SECONDS + 2.2) {
+      if (e.sideCount===2 && e.time >= DIRECTOR.OVERTIME_SECONDS && e.time < DIRECTOR.OVERTIME_SECONDS + 2.2) {
         drawCard(ctx, 340, 227, 400, 36, 6, { fill: P.WARM_PAPER, stroke: P.DEEP_INK, strokeWidth: 3, shadowY: 3 });
         drawText(ctx, 'LOCK-IN ACTIVE', 540, 245, { size: 25, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null });
       }
@@ -826,11 +827,11 @@ export class HudRenderer {
     }
     if (!active) return;
     const age = e.time - active.start;
-    // First surge (t=30s only): big physical overhead ink-stamp slam.
+    // Every 30-second surge: big physical overhead ink-stamp slam.
     // Tilted -5deg cardstock, double ink border, striped awning accent.
     // scale 2.5 -> 0.96 -> 1.0, y -120 -> 0 in 150ms, 1.1s hold, then the
     // compact top pill takes over for the rest of the surge.
-    if (e.surgeOrdinal === 1 && age < 1.55) {
+    if (age < 1.5) {
       const p = stampPose(age);
       if (p.alpha <= 0.001) return;
       const w = 810, h = 176;
@@ -858,7 +859,7 @@ export class HudRenderer {
         ctx.fillStyle = P.ROOF_RUST; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
       }
       drawText(ctx, copy.title, 0, 2, { size: 58, role: 'display', fill: P.DEEP_INK, strokeWidth: 0, shadow: null, maxWidth: w - 150, minSize: 34 });
-      drawText(ctx, copy.sub, 0, 48, { size: 22, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null, maxWidth: w - 150, minSize: 14 });
+      drawText(ctx, copy.sub.replace("BOTH FIGHTERS",e.sideCount>2?"ALL FIGHTERS":"BOTH FIGHTERS"), 0, 48, { size: 22, role: 'mono', weight: 800, fill: P.ROOF_RUST, strokeWidth: 0, shadow: null, maxWidth: w - 150, minSize: 14 });
       ctx.fillStyle = P.DEEP_INK; ctx.fillRect(-w / 2 + 62, 64, w - 124, 8);
       ctx.fillStyle = P.BURNT_ORANGE; ctx.fillRect(-w / 2 + 64, 66, (w - 128) * clamp(remain / 5, 0, 1), 4);
       // Corner dust bursts on impact: opaque cream paper puffs, ink outlined.
@@ -882,7 +883,7 @@ export class HudRenderer {
     }
     // Compact top countdown pill for the rest of the surge.
     const short = surgeCopy(active.kind, remain).short;
-    const pop = backOut16(clamp((age - (e.surgeOrdinal === 1 ? 1.28 : 0)) / .18, 0, 1));
+    const pop = backOut16(clamp((age - 1.28) / .18, 0, 1));
     if (pop <= 0) return;
     ctx.save();
     ctx.translate(540, 252 - (1 - pop) * 30);
@@ -1028,16 +1029,21 @@ export class HudRenderer {
       ctx.fillStyle = i % 2 ? P.WARM_PAPER : P.BURNT_ORANGE; ctx.fill();
       ctx.lineWidth = 4; ctx.strokeStyle = P.DEEP_INK; ctx.stroke();
     }
-    drawText(ctx, 'LEADERBOARD', 0, 0, {
-      size: 80,
-      role: 'display',
-      fill: P.GOLD,
-      stroke: PALETTE.ink,
-      strokeWidth: 12,
-      shadow: { dx: 0, dy: 6, color: PALETTE.ink },
-      maxWidth: 840,
-      minSize: 54,
-    });
+    const title='LEADERBOARD';
+    ctx.font=fontString(80,'display');
+    let pen=-ctx.measureText(title).width/2;
+    for(let i=0;i<title.length;i++){
+      const width=ctx.measureText(title[i]).width;
+      const progress=clamp((t-.06-i*.023)/.29,0,1);
+      if(progress>0){
+        ctx.save();
+        ctx.translate(pen+width/2,-190*(1-backOut16(progress)));
+        ctx.rotate((1-progress)*(i%2?.12:-.12));
+        drawText(ctx,title[i],0,0,{size:80,role:'display',fill:P.GOLD,stroke:PALETTE.ink,strokeWidth:10,shadow:{dx:4,dy:5,color:PALETTE.ink}});
+        ctx.restore();
+      }
+      pen+=width;
+    }
     ctx.restore();
     const subA = clamp((t - 0.12) / 0.25, 0, 1);
     if (subA > 0) {
@@ -1106,8 +1112,7 @@ export class HudRenderer {
       ctx.restore();
       drawText(ctx, 'STILL IN THE ARENA', G.x + 24, sy + 46, { size: 28, role: 'display', fill: PALETTE.gold, stroke: PALETTE.ink, strokeWidth: 6, shadow: { dx: 0, dy: 2, color: PALETTE.ink }, align: 'left' });
       // Count only fighters who have not yet played this season (5 played -> 7 left).
-      const unplayed = o.rowsAfter.filter((r) => r.wins + r.losses === 0).map((r) => r.id);
-      const remainingIds = unplayed.length ? unplayed : o.summary.remaining.filter((id) => id !== o.summary.winnerId && id !== o.summary.loserId);
+      const remainingIds = o.summary.remaining;
       const cnt = `${remainingIds.length} REMAINING`;
       drawText(ctx, cnt, G.x + G.w - 24, sy + 47, { size: 21, role: 'mono', weight: 800, fill: PALETTE.paper, align: 'right', strokeWidth: 0, shadow: null });
       // Cream token medallions for every unplayed fighter.
@@ -1119,7 +1124,7 @@ export class HudRenderer {
         const def = getFighter(ids[i]);
         if (!def) continue;
         const popT = t - 0.72 - i * 0.03;
-        const pop = springPop(popT, 0.22);
+        const pop = 1 + .14*Math.sin(Math.PI*clamp(popT/.22,0,1));
         if (pop <= 0.001) continue;
         const cx = startX + i * slotW;
         const cy = sy + 88 + Math.sin(t * 3.4 + i * 0.75) * 2.6;
@@ -1330,7 +1335,7 @@ export class HudRenderer {
   private drawCommentBait(ctx: CanvasRenderingContext2D, o: OutroData, local: number,bannerY:number): void {
     const G = OUTRO_GEOM;
     const drop = clamp(local / 0.34, 0, 1);
-    const yOff = (1 - backOut14(drop)) * 200;
+    const yOff = (1 - backOut14(drop)) * -VIEW.H;
     const cy = bannerY + yOff;
     const rot = -0.022 + (1 - drop) * -0.06;
 
@@ -1394,7 +1399,7 @@ export class HudRenderer {
     const tag='TOP COMMENT FIGHTS NEXT';
     const tw=measureText(ctx,tag,{size:20,role:'mono',weight:800})+44;
     drawCard(ctx,G.cx-tw/2,cy+194,tw,34,17,{fill:PALETTE.gold,stroke:PALETTE.ink,strokeWidth:3.5,shadowY:0});
-    drawText(ctx,tag,G.cx,cy+212,{size:20,role:'mono',weight:800,fill:PALETTE.ink,strokeWidth:0,shadow:null});
+    fallLine(tag,G.cx,cy+212,20,baitT-.38,{size:20,role:'display',weight:800,fill:PALETTE.ink,strokeWidth:0,shadow:null});
     ctx.restore();
     void o;
   }

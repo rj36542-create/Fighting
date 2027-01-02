@@ -100,5 +100,5 @@ export function applyMatchResult(data:LeaderboardData,winnerId:string,loserId:st
   winner.newFirst=winnerRankAfter===1&&beforeRanks.get(winnerId)!==1;
   return {data:next,summary:{winnerId,loserId,winnerName:getFighter(winnerId)?.name??winnerId.toUpperCase(),loserName:getFighter(loserId)?.name??loserId.toUpperCase(),
     winnerRankBefore,winnerRankAfter,loserRankBefore:beforeRanks.get(loserId)??before.length+1,loserRankAfter:ranks.get(loserId)??after.length,
-    rankUp:winnerRankAfter<winnerRankBefore,streakBefore,streakAfter:winner.streak,seasonBefore:1,seasonAfter:1,seasonReset:false,nextMatchup:nextFromRemaining(remaining),remaining:[...remaining]}};
+    rankUp:winnerRankAfter<winnerRankBefore,streakBefore,streakAfter:winner.streak,seasonBefore:1,seasonAfter:1,seasonReset:false,nextMatchup:nextFromRemaining(remaining),remaining:[...unplayed]}};
 }
