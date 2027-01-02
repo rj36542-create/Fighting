@@ -133,6 +133,8 @@ export class TerritoryGrid {
     this.toxicPools = [];
   }
 
+  get openCols(){return this.activeMaxCol-this.activeMinCol+1;}
+  get openRows(){return this.activeMaxRow-this.activeMinRow+1;}
   get playable(){
     return (this.activeMaxCol-this.activeMinCol+1)*(this.activeMaxRow-this.activeMinRow+1);
   }

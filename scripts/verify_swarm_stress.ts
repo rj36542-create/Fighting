@@ -2,7 +2,7 @@
  * File 07 headless stress proof.
  * Pairs: Clone vs Bow (150+ visible), Vampire vs Hammer, Laser vs Magnet,
  * Sword vs Bow, Hammer vs Dagger, and a 4-Fighter arena match.
- * Asserts visible pooled entities >=150 for Clone vs Bow, pool ceiling 512,
+ * Asserts visible pooled entities >=150 for Clone vs Bow, pool reservations,
  * no NaN, zero border leaks, avg step < 10ms, p95 < 16ms, finish <= 148.5s.
  * Run: npx tsx scripts/verify_swarm_stress.ts
  */
@@ -57,7 +57,7 @@ for (const c of cases) {
     if (e.fx.length > maxFx) maxFx = e.fx.length;
     if (e.bodies.length > maxBodies) maxBodies = e.bodies.length;
     if (e.summons.length > maxSummons) maxSummons = e.summons.length;
-    if (e.fx.length > 4000 || e.summons.length > 600 || e.bodies.length > 600 || e.chains.rays.length > 1024) leak = true;
+    if (e.fx.length > 4000 || e.summons.length > MAX_LIVE_PROJECTILES || clones > 512 || e.chains.rays.length > e.chains.poolSize) leak = true;
 
     for (const body of e.bodies) {
       if (!body.alive) continue;

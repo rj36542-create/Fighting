@@ -1,3 +1,4 @@
+import {tinyStamp} from './tinyStamp';
 import {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
 import {BoardCache} from './tileAtlas';
@@ -57,14 +58,15 @@ export class WorldRenderer {
 
   updateCamera(engine: MatchEngine, _dt: number, focus: CameraFocus = {}): void {
     const cx = ARENA.x + ARENA.w / 2, cy = ARENA.y + ARENA.h / 2;
-    const fit = Math.min(1, VIEW.W / ARENA.w);
+    const t=engine.territory;
+    const fit = Math.min(1,18/t.openCols,26/t.openRows);
     const zoomBias = clamp(focus.zoomBias ?? 0, 0, 0.08);
     let zoom: number;
     if (focus.intro) {
       if (fit < 1) {
         // 3p/4p: ~0.8s opening zoom-out from the 2p framing to the whole board.
         const k = clamp(1 - (focus.introT ?? 0) / 0.8, 0, 1);
-        zoom = fit + (1.06 - fit) * k;
+        zoom = fit + (1 - fit) * k*k*(3-2*k);
       } else {
         zoom = 1.03 + 0.02 * clamp((focus.introT ?? 0) / 4, 0, 1);
       }
@@ -95,8 +97,8 @@ export class WorldRenderer {
     // Intro and knockout retain their cinematic camera movement.
     // A stable projection keeps the frame, tiles and safe zones pixel-aligned.
     // 4px tabletop micro-shake synchronized with the 30s stamp impact frame.
-    const age=engine.time-30.15;
-    if(engine.surgeOrdinal===1&&age>=0&&age<.22){
+    const age=engine.time-(engine.arenaSurge?.start??Infinity)-.15;
+    if(age>=0&&age<.22){
       const decay=1-age/.22;
       ctx.fillStyle="#A85D35";ctx.fillRect(0,0,W,H);
       ctx.translate(Math.round(4*decay*Math.cos(age*150)),Math.round(4*decay*Math.sin(age*125)));
@@ -172,17 +174,20 @@ export class WorldRenderer {
     // 9. World-space juice (rings, shards, sparks, floating numbers).
     this.juice.drawWorld(ctx,this.vfx);
     const kAge=this.koAge;
-    const sliceLoser=engine.finished&&engine.finishReason==='count'?engine.loserBody:null;
+
     for (const b of bodies) {
       // Final Count slice: from 0.14s the loser is redrawn as two clipped halves below.
-      if (sliceLoser===b && kAge>=0.14) continue;
+      if(b.isMini){
+        const sprite=tinyStamp('clone');
+        if(sprite)ctx.drawImage(sprite,Math.round(b.x)-16,Math.round(b.y)-16);
+        continue;
+      }
       // The weapon pivot belongs to the simulation point. The arena clip
       // trims edge-reaching blades and trails without shifting their anchor.
       drawFighter(ctx,b,time,engine.time===0?time:undefined,this.vfx);
       if(b.kit.wildIs&&b.kit.wildBadgeT>0)this.drawWildBadge(ctx,b);
-      else if(b.kit.wildIs&&b.kit.hitCount)drawText(ctx,String(b.kit.wildRoll),b.x,Math.max(ARENA.y+32,b.y-b.radius*2.55),{size:44,role:'display',weight:400,fill:P.WARM_PAPER,stroke:P.NIGHT_TEAL_DEEP,strokeWidth:7,shadow:{dx:0,dy:3,color:P.LIGHT_AQUA}});
     }
-    if (sliceLoser) {
+    for(const sliceLoser of engine.countLosers){
       if (kAge < 0.14) {
         // Cut beat: body still whole under the slash line.
         sliceLoser.alive = true;
@@ -191,7 +196,7 @@ export class WorldRenderer {
       }
       this.drawSlice(ctx, engine, sliceLoser, time, kAge);
     }
-    if (engine.finished && isKnockoutFinish(engine) && engine.loserBody && kAge<0.12) {
+    if (engine.finished && isKnockoutFinish(engine) && engine.loserBody && kAge<1/60) {
       this.drawKoFlash(ctx, engine.loserBody.x, engine.loserBody.y, engine.loserBody.radius, kAge, engine.winnerBody?.accent ?? P.GOLD);
     }
 
@@ -202,7 +207,7 @@ export class WorldRenderer {
 
   /** Final 3-2-1 slice: 0-0.14s razor cut line, 0.14-0.65s two clipped halves slide + cut edge. */
   private drawSlice(ctx:CanvasRenderingContext2D,e:MatchEngine,loser:MatchEngine['bodies'][number],time:number,kAge:number):void{
-    if(kAge>0.65)return;
+    if(kAge>=.4)return;
     const angle=-0.62;
     const dx=Math.cos(angle),dy=Math.sin(angle);
     const nx=-dy,ny=dx;
@@ -238,16 +243,20 @@ export class WorldRenderer {
       for(const sign of [-1,1]){
         ctx.save();
         ctx.beginPath();
+        ctx.translate(nx*sign*slide,ny*sign*slide);
         const fx=px+nx*sign*2000,fy=py+ny*sign*2000;
         ctx.moveTo(px-dx*2000,py-dy*2000);
         ctx.lineTo(px+dx*2000,py+dy*2000);
         ctx.lineTo(px+dx*2000+fx-px,py+dy*2000+fy-py);
         ctx.lineTo(px-dx*2000+fx-px,py-dy*2000+fy-py);
         ctx.closePath();ctx.clip();
-        ctx.translate(nx*sign*slide,ny*sign*slide);
+
         loser.alive = true;
         drawFighter(ctx,loser,time,undefined,this.vfx);
         loser.alive = false;
+        ctx.beginPath();ctx.moveTo(px-dx*reach*.5,py-dy*reach*.5);
+        ctx.lineTo(px+dx*reach*.5,py+dy*reach*.5);
+        ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=6;ctx.stroke();
         ctx.restore();
       }
       // Sharp cut edge between the halves (ink + cream + winner accent).
@@ -396,7 +405,7 @@ export class WorldRenderer {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const spr = getCachedSprite(spriteUrl('weapons','vampire_bat'));
+    const spr = tinyStamp('vampire_bat');
     if (!spr) { ctx.restore(); return; }
     for (const s of engine.summons) {
       if (s.kind !== 'bat' || s.life <= 0) continue;

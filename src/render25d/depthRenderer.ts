@@ -1,3 +1,4 @@
+import {tinyStamp} from './tinyStamp';
 import {CUT,snapTurn} from '../theme/cutoutStyle';
 import type {SpriteSheetVFXPlayer} from './vfxSpritePlayer';
 import { P } from '../theme/palette';
@@ -109,7 +110,7 @@ export function drawChains(c:C,e:MatchEngine,vfx:SpriteSheetVFXPlayer){
       const r=rays[i];c.save();
       c.fillStyle=P.WARM_PAPER;
       if(r.flash>0&&r.vn>1){const v=r.vertices[r.vn-1];vfx.draw(c,'clash',v.x,v.y,82,0,Math.max(0,1-r.flash/.25),e.sideColors[side]);}c.translate(r.x,r.y);
-      const sprite=r.kind==='laser'||r.kind==='reversed'?null:getCachedSprite(spriteUrl('weapons',r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang'));
+      const sprite=r.kind==='laser'||r.kind==='reversed'?null:tinyStamp(r.kind==='arrow'?'bow_arrow':r.kind==='shard'?'dagger':'boomerang');
       if(sprite){
         const size=r.kind==='shard'?36:47;
         c.rotate(r.kind==='glaive'?snapTurn(e.time,9):Math.atan2(r.vy,r.vx)+Math.PI/2);c.drawImage(sprite,-size/2,-size/2,size,size);

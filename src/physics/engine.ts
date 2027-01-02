@@ -34,6 +34,7 @@ export const WIN_TERRITORY_PCT = 100.0;
 /** Startup reservations, never a reason to retire a live entity. */
 export const MAX_POOL = 4096;
 export const MAX_LIVE_PROJECTILES = MAX_POOL;
+export const PER_FIGHTER_PROJECTILES = MAX_POOL;
 /** Rebound angle from the wall normal stays inside 38deg..58deg. */
 export const REBOUND_MIN_DEG = 38;
 export const REBOUND_MAX_DEG = 58;
@@ -575,6 +576,10 @@ export class MatchEngine {
   readonly pillars: Pillar[] = [];
   readonly beams: Beam[] = [];
   readonly summons: Summon[] = [];
+  private readonly miniFree:FighterBody[]=[];
+  private readonly frontDistance=new Int16Array(936);
+  private fieldFrame=-1;
+  private fieldSide=-1;
   private readonly summonPool: Summon[] = [];
   private readonly fxPool: EngineFx[] = [];
   readonly fx: EngineFx[] = [];
@@ -682,6 +687,8 @@ export class MatchEngine {
       }
       body.prevX=body.x;body.prevY=body.y;
     }
+    const cloneSide=this.defs.findIndex(d=>d.archetype==='clone');
+    if(cloneSide>=0)for(let i=0;i<512;i++)this.miniFree.push(this.spawnBody(cloneSide,'clone','clone',0,0));
     this.territory.claimGuard=(idx,side,opts)=>this.guardClaim(idx,side,opts);
     this.territory.onFlip=(idx,prev,side)=>this.onCellCaptured(idx,prev,side);
   }
@@ -1115,6 +1122,7 @@ export class MatchEngine {
     for(let i=0,count=this.bodies.length;i<count;i++){
       const b=this.bodies[i];
       this.updateBody(b,dt);
+      if(b.isMini)continue;
       this.flushPendingClaims();
       if(this.checkCoreEnd())return;
     }
@@ -1165,6 +1173,7 @@ export class MatchEngine {
     this.checkEnd();
     if(!this.finished){
       for(let i=this.bodies.length-1;i>=0;i--)if(this.bodies[i].isMini&&!this.bodies[i].alive){
+        this.miniFree.push(this.bodies[i]);
         this.bodies[i]=this.bodies[this.bodies.length-1];this.bodies.pop();
       }
     }
@@ -1595,10 +1604,45 @@ export class MatchEngine {
     st.targetX=target.x;st.targetY=target.y;
   }
 
+  // A multi-source distance field is shared by the colony for a full tick.
+  // Each unit reads four neighbors and tests just its destination cell.
+  private stepMini(b:FighterBody,dt:number){
+    const t=this.territory,d=this.frontDistance,q=this.frontQueue;
+    if(this.fieldFrame!==this.frame||this.fieldSide!==b.side){
+      this.fieldFrame=this.frame;this.fieldSide=b.side;
+      d.fill(32767);
+      let n=0;
+      for(let i=0;i<t.total;i++)if(!t.locked[i]&&t.owners[i]!==b.side){d[i]=0;q[n++]=i;}
+      for(let k=0;k<n;k++){
+        const id=q[k];
+        for(const j of CELLS[id].neighbors)if(!t.locked[j]&&d[j]===32767){d[j]=d[id]+1;q[n++]=j;}
+      }
+    }
+    const idx=cellAt(b.x,b.y);
+    b.snapBoost-=dt;
+    if(b.snapBoost<=0){
+      let best=idx;
+      for(const j of CELLS[idx].neighbors)if(d[j]<d[best])best=j;
+      const p=CELLS[best].center;
+      b.heading=Math.atan2(p.y-b.y,p.x-b.x)+.42*Math.sin(b.uid+this.time*6);
+    }
+    const speed=390*(this.finalRushActive()?FINAL_RUSH_MULTIPLIER:this.arenaSurge?.kind==='hyper_speed'?2:1);
+    b.vx=speed*Math.cos(b.heading);b.vy=speed*Math.sin(b.heading);
+    const x=b.x+b.vx*dt,y=b.y+b.vy*dt,id=cellAt(x,y);
+    if(t.passable(id,b.side)){b.x=x;b.y=y;return;}
+    b.heading+=Math.PI+.55*Math.sin(b.uid);b.snapBoost=.19;
+    if(id<0||t.locked[id])return;
+    this.chains.queue.push(id,b.side,this.time*1000,0,b.color,'clone');
+    this.hits[b.side]++;
+    this.emit({type:'hit',side:b.side,uid:b.uid,x,y,kind:'melee'});
+    if(--b.durability<=0)this.popBody(b);
+  }
+
   private updateBody(b: FighterBody, dt: number): void {
     if(!b.alive)return;
     if(!this.territory.passable(cellAt(b.x,b.y),b.side)){this.popBody(b);return;}
     b.prevX=b.x; b.prevY=b.y;
+    if(b.isMini){this.stepMini(b,dt);return;}
     b.flashFrames=Math.max(0,b.flashFrames-1);
     b.squashFrames=Math.max(0,b.squashFrames-1);
     b.tierPulse=Math.max(0,b.tierPulse-dt);
@@ -1914,7 +1958,7 @@ export class MatchEngine {
     const arch=this.effectiveArchetype(b),kit=b.kit,t=this.territory,f=this.powerFactor(b.side);
     if(arch==='clone'){
       kit.cloneSpawnTimer-=dt;
-      if(kit.cloneSpawnTimer<=0){kit.cloneSpawnTimer=Math.max(.03,.1-Math.min(.06,kit.hitCount*.004+this.time*.0009));this.splitColony(b,1);}
+      if(kit.cloneSpawnTimer<=0){kit.cloneSpawnTimer=Math.max(.03,.1-Math.min(.06,kit.hitCount*.004+this.time*.0009));this.splitColony(b,3);}
       return;
     }
     if(arch==='vampire'){
@@ -2039,7 +2083,9 @@ export class MatchEngine {
     if(!t.counts[side])return;
     if(countSpawn){primary.kit.cloneCount+=add;this.clonesSpawned+=add;}
     for(let i=0;i<add;i++){
-      const clone=this.spawnBody(side,'clone','clone',primary.x,primary.y);
+      const clone=this.miniFree.pop()??this.spawnBody(side,'clone','clone',primary.x,primary.y);
+      clone.uid=this.nextUid++;clone.side=side;clone.alive=true;clone.durability=12;
+      clone.heading=clone.uid*2.399963;clone.snapBoost=.14;clone.steering.timer=0;
       clone.x=clone.prevX=primary.x;clone.y=clone.prevY=primary.y;
       clone.color=primary.color;clone.accent=primary.accent;
       this.bodies.push(clone);
