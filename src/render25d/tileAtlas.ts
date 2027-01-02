@@ -7,7 +7,7 @@ import {drawBeveledTile} from './territoryTiles';
 import type {ArenaArt} from './arenas';
 
 type C=CanvasRenderingContext2D;
-export const enum TileFace { NORMAL, FLIP_FLASH, ARMORED, UNSTABLE_CUT, LOCKED_WALL }
+export const enum TileFace { NORMAL, FLIP_FLASH, ARMORED, UNSTABLE_CUT, LOCKED_WALL, OWNED_LOCK }
 const Face= {
   NORMAL:TileFace.NORMAL, FLIP_FLASH:TileFace.FLIP_FLASH,
   ARMORED:TileFace.ARMORED, UNSTABLE_CUT:TileFace.UNSTABLE_CUT,
@@ -51,7 +51,7 @@ function makeTinted(img:HTMLImageElement,color:string):HTMLCanvasElement{
 
 function sheet(color:string,dark:string){
   const key=color+'|'+dark,cached=atlas.get(key);if(cached)return cached;
-  const cv=document.createElement('canvas');cv.width=S*10;cv.height=H*2;
+  const cv=document.createElement('canvas');cv.width=S*12;cv.height=H*2;
   const c=cv.getContext('2d')!;
   c.scale(2,2);
   // Sleek deep ink-steel for locked outer tiles: dark-beveled, never muddy brown.
@@ -59,7 +59,7 @@ function sheet(color:string,dark:string){
   function box(x:number,y:number,w:number,h:number,r:number,fill:string){
     c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();
   }
-  for(let k=0;k<5;k++){
+  for(let k=0;k<6;k++){
     c.save();c.translate(k*S,0);
     c.beginPath();c.rect(0,0,S,H);c.clip();
     c.fillStyle=k===Face.LOCKED_WALL?'#0E141D':GAP;c.fillRect(0,0,S,H);
@@ -68,11 +68,14 @@ function sheet(color:string,dark:string){
     drawBeveledTile(c,0,0,S,H-4,faceColor,k===Face.LOCKED_WALL?lightness(faceColor,.28):lightness(faceColor,.20),
       {flash:k===Face.FLIP_FLASH?.65:0});
 
-    const template=templates.get(k===Face.FLIP_FLASH?Face.NORMAL:k);
+    const template=templates.get(k===Face.FLIP_FLASH||k===TileFace.OWNED_LOCK?Face.NORMAL:k);
     if(template&&k!==Face.LOCKED_WALL){
       c.drawImage(makeTinted(template,color),0,0);
     }
-    if(k===Face.ARMORED&&!template){
+    if(k===TileFace.OWNED_LOCK){
+      c.lineWidth=3.5;c.strokeStyle='#FFFFFF';c.beginPath();
+      c.roundRect(5,5,S-10,H-13,4);c.stroke();
+    }else if(k===Face.ARMORED&&!template){
       c.strokeStyle=P.LIGHT_AQUA;c.lineWidth=1.7;c.strokeRect(6,6,S-12,H-14);
       c.fillStyle=P.DEEP_INK;
       for(const x of [8,S-11])for(const y of [8,H-14])c.fillRect(x,y,3,3);
@@ -204,13 +207,13 @@ export class BoardCache {
     let changed=false,cutChanged=false;this.cutCount=0;
     for(let i=0;i<t.total;i++){
       const warn=t.shrinkWarnSet.has(i);
-      const face=t.locked[i]?Face.LOCKED_WALL:(t.cutSince[i]>=0||warn)?Face.UNSTABLE_CUT:t.armor[i]>1?Face.ARMORED:Face.NORMAL;
+      const face=t.locked[i]?(t.neutral[i]?Face.LOCKED_WALL:TileFace.OWNED_LOCK):(t.cutSince[i]>=0||warn)?Face.UNSTABLE_CUT:t.armor[i]>1?Face.ARMORED:Face.NORMAL;
       const cut=face===Face.UNSTABLE_CUT?(t.cutSince[i]>=0?(e.time-t.cutSince[i]>=2.2?2:1):(Math.floor((t.shrinkAt-e.time)*2)%2?2:1)):0;
       if(cut)this.cutCount++;
       if(cut!==this.cutKeys[i]){this.cutKeys[i]=cut;cutChanged=true;}
-      const key=t.owners[i]*5+face;
+      const key=t.owners[i]*6+face;
       if(key!==this.keys[i]){
-        if(t.neutral[i]||Math.floor(this.keys[i]/5)!==t.owners[i])changed=true;
+        if(t.neutral[i]||Math.floor(this.keys[i]/6)!==t.owners[i])changed=true;
         this.dirtyCells.add(i);this.keys[i]=key;
       }
     }
@@ -219,7 +222,7 @@ export class BoardCache {
       const col=i%GRID_COLS,row=Math.floor(i/GRID_COLS);
       const x=Math.round(col*S*sx),y=Math.round(row*H*sy);
       const x2=Math.round((col+1)*S*sx),y2=Math.round((row+1)*H*sy);
-      this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%5*S*2,0,S*2,H*2,x,y,x2-x,y2-y);
+      this.layer.drawImage(this.tiles[t.owners[i]],this.keys[i]%6*S*2,0,S*2,H*2,x,y,x2-x,y2-y);
     }
     if(this.redraws>0)this.sceneDirty=true;
     this.dirtyCells.clear();

@@ -1684,6 +1684,18 @@ export class MatchEngine {
       const turn=b.isMini?4.2:b.emblem==='dagger'?3.2:b.emblem==='hammer'?1.25:b.emblem==='shield'?2.5:b.emblem==='bow'?1.15:2.1;
       b.heading=wrapAngle(b.heading+clamp(wrapAngle(desired-b.heading),-turn*dt,turn*dt));
     }
+    // Commit to alternating straight diagonal legs during the live three-second rush.
+    // Normal substep collisions still own the rebounds and all scoring.
+    if(this.finalCountStarted!==null && !b.isMini){
+      const age=this.time-this.finalCountStarted;
+      const leg=Math.floor((age+1e-7)/.2);
+      if(leg!==Math.floor((age-dt+1e-7)/.2)){
+        const aim=Math.atan2(st.targetY-b.y,st.targetX-b.x);
+        const base=Math.round(aim/(Math.PI/2))*Math.PI/2;
+        b.heading=wrapAngle(base+((leg+b.side)%2?1:-1)*Math.PI/4);
+        b.snapBoost=.2;
+      }
+    }
     let speed=this.movementSpeed(b);
     let remaining=dt;
     while(remaining>1e-7&&b.alive){

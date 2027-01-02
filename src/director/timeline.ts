@@ -1,3 +1,4 @@
+import {TimeStop,SHARDS} from './clutch';
 import {cardStart,LAND} from './introTiming';
 import { targets, impact, contact, scoreAt } from './finish';
 import {TileBatch} from '../audio/tileBatch';
@@ -108,6 +109,9 @@ export class Director {
   private readonly ranksBefore: Record<string, number>;
 
   // Cue bookkeeping (deterministic, frame-based).
+  readonly stop=new TimeStop();
+  private readonly testStop=typeof location!=='undefined' && new URLSearchParams(location.search).get('testTimeStop')==='1';
+  private stillTime=0;
   private introCues = new Set<string>();
   private outroCues = new Set<string>();
   private microZoomT = 0;
@@ -211,13 +215,14 @@ export class Director {
 
   /** Render the current frame (world + HUD overlays) at 1080×1920. */
   render(ctx: CanvasRenderingContext2D): void {
-    this.renderer.render(ctx, this.engine, this.timelineT);
+    this.renderer.render(ctx, this.engine, this.timelineT-this.stillTime);
     this.hud.draw(ctx, this.hudState());
   }
 
   hudState(): HudState {
     return {
       phase: this.phase,
+      stop:this.stop,
       introT: this.introT,
       exitT: this.exitT,
       fightElapsed: this.fightElapsed,
@@ -370,6 +375,11 @@ export class Director {
   private beatAt=0;
   private beat=0;
   private stepFight(dt: number): void {
+    if(this.stop.pause(this.engine,dt,this.testStop && this.engine.time>=2)){
+      this.stillTime+=dt;
+      if(this.stop.elapsed===0)this.playSfx('surge_stamp',{pitch:.94});
+      return;
+    }
     if(this.timelineT>=this.beatAt){
       const interval=this.engine.arenaSurge ? .34 : this.engine.territory.lockActive ? .44 : .64;
       this.sfx.play('ambient_pulse',{t:this.timelineT,gain:.12,pitch:this.beat++%4===3?82.4/55:1});
@@ -693,13 +703,19 @@ export class Director {
     this.renderer.juice.update(dt);
     while(this.strikes<foes.length && this.koT>=contact(this.strikes)){
       const i=this.strikes++, point=impact(this.engine,i);
-      this.renderer.juice.shatter({...foes[i],...point},6,{rim:true});
-      this.renderer.juice.addShake(.9);
+      this.renderer.juice.shatter({...foes[i],...point},SHARDS,{rim:true});
+      this.renderer.juice.addShake(Math.sqrt(1.5));
       this.playSfx('blade_slice',{pan:this.panFor(point.x)});
       this.playSfx('ko_shatter',{pan:this.panFor(point.x),gain:.86});
     }
     const reveal=scoreAt(this.engine);
-    if(this.koT>=reveal && this.koT-dt<reveal)this.playSfx('victory_chord',{});
+    const age=this.koT-reveal-.25;
+    if(age>=0&&age<.8&&Math.floor(age*15)>Math.floor((age-dt)*15))
+      this.playSfx('tile_pop',{pitch:.94+age*.16,gain:.42});
+    if(age>=.8&&age-dt<.8){
+      this.playSfx('card_drop_thud',{gain:.9});
+      this.playSfx('victory_chord',{});
+    }
     this.renderer.camera.update(dt, this.renderer.juice.shake, this.opts.seed + this.frame);
     if (this.koT >= DIRECTOR.KO_SLOWMO_SECONDS) this.beginOutro();
   }

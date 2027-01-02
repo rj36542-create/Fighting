@@ -1,3 +1,4 @@
+import {tally,type TimeStop} from './clutch';
 import {cardStart} from './introTiming';
 import { scoreAt } from './finish';
 import {CUT} from '../theme/cutoutStyle';
@@ -95,6 +96,7 @@ export interface OutroData {
 export interface HudState {
   phase: DirectorPhase;
   arenaTheme?:string;
+  stop?:TimeStop;
   introT: number;
   /** Seconds since the bell (used for the intro card exit animation). */
   exitT: number;
@@ -459,7 +461,15 @@ export class HudRenderer {
       this.drawIntro(ctx, s);
     } else if (s.phase === 'fight') {
       if(!live)this.cachedHud(ctx,s);
-      this.drawSurgeStamp(ctx,s);
+      if(s.stop?.active){
+        const u=clamp(s.stop.elapsed/.13,0,1);
+        ctx.save();ctx.translate(540,384-132*(1-u*u));ctx.rotate(-.064);
+        ctx.scale(1.4-.4*u,1.4-.4*u);
+        drawCard(ctx,-359,-99,718,198,14,{fill:P.WARM_PAPER});
+        drawText(ctx,'TIME STOP',0,-16,{size:94,role:'display',fill:P.BADGE_RED,stroke:P.DEEP_INK,strokeWidth:7,shadow:null});
+        drawText(ctx,s.engine.defs[s.stop.side].name.toUpperCase()+'  ·  0.8s',0,62,{size:37,role:'mono',weight:800,fill:P.DEEP_INK,strokeWidth:0,shadow:null});
+        ctx.restore();
+      }else this.drawSurgeStamp(ctx,s);
     } else if (s.phase === 'ko') {
       this.drawKo(ctx, s);
     } else {
@@ -945,14 +955,20 @@ export class HudRenderer {
     ctx.translate(VIEW.W/2,960-height/2-1350*(1-clamp(t/.25,0,1)**2));
     drawCard(ctx,-424,0,848,height,26,{fill:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:8,shadowColor:P.DEEP_INK,shadowY:14});
     drawCard(ctx,-405,18,810,132,14,{fill:P.GOLD,stroke:P.DEEP_INK,strokeWidth:6,shadowY:0});
-    drawText(ctx,winner.name.toUpperCase()+' WINS',0,83,{size:84,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:766});
+    const landed=t>=1.05;
+    const scale=landed?1+.24*(1-clamp((t-1.05)/.14,0,1)):1;
+    ctx.save();ctx.translate(0,83);ctx.scale(scale,scale);
+    drawText(ctx,landed?winner.name.toUpperCase()+' WINS':'FINAL CELLS',0,0,{size:84,role:'display',fill:P.DEEP_INK,strokeWidth:0,shadow:null,maxWidth:628});ctx.restore();
     e.defs.forEach((def,i)=>{
       const y=220+i*104;
-      drawCard(ctx,-390,y-39,780,78,14,{fill:i===e.winnerSide?P.GOLD:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:4,shadowY:0});
+      ctx.save();ctx.translate(0,y);
+      if(landed&&i===e.winnerSide)ctx.scale(1+(scale-1)*.28,scale);
+      ctx.translate(0,-y);
+      drawCard(ctx,-390,y-39,780,78,14,{fill:landed&&i===e.winnerSide?P.GOLD:P.WARM_PAPER,stroke:P.DEEP_INK,strokeWidth:4,shadowY:0});
       ctx.fillStyle=def.color;ctx.beginPath();ctx.arc(-341,y,23,0,Math.PI*2);ctx.fill();
       ctx.lineWidth=4;ctx.strokeStyle=P.DEEP_INK;ctx.stroke();
       drawText(ctx,def.name.toUpperCase(),-295,y,{size:51,role:'display',fill:P.DEEP_INK,align:'left',strokeWidth:0,shadow:null,maxWidth:365});
-      drawText(ctx,e.territory.counts[i]+' CELLS',355,y,{size:44,role:'mono',weight:800,fill:P.DEEP_INK,align:'right',strokeWidth:0,shadow:null,maxWidth:275});
+      drawText(ctx,tally(e.territory.counts[i],t)+' CELLS',355,y,{size:44,role:'mono',weight:800,fill:P.DEEP_INK,align:'right',strokeWidth:0,shadow:null,maxWidth:275});ctx.restore();
     });
     ctx.restore();
   }

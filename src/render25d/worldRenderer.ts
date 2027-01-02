@@ -227,12 +227,12 @@ export class WorldRenderer {
           :i?between(from,windup,(age+.185)/.12)
           :t<.14?between(from,a,t/.14):t<.28?between(a,c,(t-.14)/.14):between(c,windup,(t-.28)/.135);
       }
-      if(age>=0 && age<.13){
-        if(age<.1)this.drawKoFlash(ctx,hit.x,hit.y,Math.max(120,b.radius*2),age,winner.accent);
+      if(age>=0 && age<.19){
+        if(age<.19)this.drawKoFlash(ctx,hit.x,hit.y,Math.max(120,b.radius*2),age,winner.accent);
         ctx.save();
         ctx.translate(hit.x,hit.y);ctx.rotate(-.626);
         for(const [width,color] of [[24,P.DEEP_INK],[16,winner.color],[8,P.WARM_PAPER]] as const){
-          const h=width*(1-age/.13);
+          const h=width*Math.max(0,1-age/.13);
           ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-315,0);ctx.lineTo(0,-h);
           ctx.lineTo(315,0);ctx.lineTo(0,h);ctx.fill();
         }
@@ -249,6 +249,11 @@ export class WorldRenderer {
     const step=Math.ceil((1-p)*4)/4;
     const grow=0.72+0.4*p;
     ctx.save();ctx.translate(x,y);
+    for(const radiusScale of [1.85,1.34]){
+      ctx.beginPath();ctx.arc(0,0,radius*radiusScale*(.66+t*3.2),0,Math.PI*2);
+      ctx.strokeStyle=P.DEEP_INK;ctx.lineWidth=16;ctx.stroke();
+      ctx.strokeStyle=P.WARM_PAPER;ctx.lineWidth=7;ctx.stroke();
+    }
     // Opaque cream disc with ink border.
     ctx.fillStyle=P.WARM_PAPER;ctx.beginPath();ctx.arc(0,0,radius*grow*1.25,0,Math.PI*2);ctx.fill();
     ctx.lineWidth=7;ctx.strokeStyle=P.DEEP_INK;ctx.stroke();
@@ -269,7 +274,9 @@ export class WorldRenderer {
       ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr);
     }
     ctx.closePath();ctx.stroke();
-    ctx.fillStyle=P.WARM_PAPER;ctx.beginPath();ctx.arc(0,0,radius*0.62*step*grow,0,Math.PI*2);ctx.fill();
+    if(t<1/60){
+      ctx.fillStyle='#FFFFFF';ctx.beginPath();ctx.arc(0,0,radius*.62*step*grow,0,Math.PI*2);ctx.fill();
+    }
     ctx.restore();
   }
 
